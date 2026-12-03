@@ -125,9 +125,9 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.text('Тестландия'), findsWidgets);
-    expect(find.text('Следующий день'), findsOneWidget);
+    expect(find.text('День'), findsOneWidget);
 
-    await tester.tap(find.text('Следующий день'));
+    await tester.tap(find.text('День'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('день 2'), findsOneWidget);

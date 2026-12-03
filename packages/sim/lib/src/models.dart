@@ -286,8 +286,12 @@ class WorldState {
     required this.news,
     required this.config,
     this.relations = const {},
+    this.influence = 5,
     this.schemaVersion = currentSaveSchemaVersion,
   });
+
+  static const int maxInfluence = 10;
+  static const int influencePerDay = 3;
 
   final int seed;
   final int day;
@@ -299,6 +303,9 @@ class WorldState {
 
   /// Разреженные отношения: ключ `AAA|BBB` -> значение −100…100.
   final Map<String, int> relations;
+
+  /// Очки влияния: тратятся на дипломатические действия.
+  final int influence;
   final int schemaVersion;
 
   static final DateTime startDate = DateTime.utc(2027, 1, 1);
@@ -322,6 +329,7 @@ class WorldState {
     List<NewsItem>? news,
     EconomyConfig? config,
     Map<String, int>? relations,
+    int? influence,
   }) {
     return WorldState(
       seed: seed ?? this.seed,
@@ -332,6 +340,7 @@ class WorldState {
       news: news ?? this.news,
       config: config ?? this.config,
       relations: relations ?? this.relations,
+      influence: influence ?? this.influence,
       schemaVersion: schemaVersion,
     );
   }
@@ -350,6 +359,7 @@ class WorldState {
     },
     'news': [for (final item in news) item.toJson()],
     'relations': relations,
+    'influence': influence,
   };
 
   factory WorldState.fromJson(Map<String, dynamic> json) {
@@ -413,6 +423,10 @@ class WorldState {
           ? EconomyConfig.fromJson(rawConfig)
           : EconomyConfig.defaults,
       relations: relations,
+      influence: _asInt(
+        json['influence'],
+        5,
+      ).clamp(0, WorldState.maxInfluence).toInt(),
     );
   }
 }

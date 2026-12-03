@@ -299,6 +299,11 @@ class _GameScreenState extends State<GameScreen> {
                   label: 'Технологии',
                   value: country.tech.toStringAsFixed(1),
                 ),
+                _Metric(
+                  label: 'Влияние',
+                  value:
+                      '${controller.state.influence}/${sim.WorldState.maxInfluence}',
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -451,20 +456,7 @@ class _GameScreenState extends State<GameScreen> {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Row(
         children: [
-          Expanded(
-            child: FilledButton.icon(
-              onPressed: _advanceDay,
-              icon: const Icon(Icons.skip_next),
-              label: const Text('Следующий день'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
+          const Spacer(),
           IconButton.filledTonal(
             onPressed: _save,
             icon: const Icon(Icons.save_outlined),
@@ -475,6 +467,19 @@ class _GameScreenState extends State<GameScreen> {
             onPressed: _load,
             icon: const Icon(Icons.folder_open),
             tooltip: 'Загрузить',
+          ),
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            onPressed: _advanceDay,
+            icon: const Icon(Icons.skip_next, size: 20),
+            label: const Text('День'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
           ),
         ],
       ),

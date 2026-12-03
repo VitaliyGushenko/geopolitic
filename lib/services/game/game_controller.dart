@@ -38,12 +38,24 @@ class GameController extends ChangeNotifier {
     _updatePlayer(_state.player.copyWith(infraShare: value.clamp(0.01, 0.08)));
   }
 
+  int get influence => _state.influence;
+
+  int get maxInfluence => sim.WorldState.maxInfluence;
+
   int relationWith(String other) =>
       sim.relationBetween(_state, _state.playerCountryId, other);
 
-  void improveRelations(String other) => _changeRelation(other, 5);
+  bool improveRelations(String other) {
+    if (_state.influence <= 0) return false;
+    _changeRelation(other, 5);
+    return true;
+  }
 
-  void worsenRelations(String other) => _changeRelation(other, -5);
+  bool worsenRelations(String other) {
+    if (_state.influence <= 0) return false;
+    _changeRelation(other, -5);
+    return true;
+  }
 
   void advanceDay() {
     final result = sim.advanceDay(_state);
@@ -59,6 +71,7 @@ class GameController extends ChangeNotifier {
   }
 
   void _changeRelation(String other, int delta) {
+    if (_state.influence <= 0) return;
     final key = sim.relationKey(_state.playerCountryId, other);
     final value = (((_state.relations[key] ?? 0) + delta).clamp(
       -100,
@@ -69,7 +82,7 @@ class GameController extends ChangeNotifier {
       sim.NewsItem(
         day: _state.day,
         title: 'Дипломатия',
-        body: 'Отношения с $target: $value.',
+        body: 'Отношения с $target: $value. Влияние: ${_state.influence - 1}.',
         type: 'diplomacy',
       ),
       ..._state.news,
@@ -78,6 +91,7 @@ class GameController extends ChangeNotifier {
     _state = _state.copyWith(
       relations: {..._state.relations, key: value},
       news: news,
+      influence: _state.influence - 1,
     );
     notifyListeners();
   }

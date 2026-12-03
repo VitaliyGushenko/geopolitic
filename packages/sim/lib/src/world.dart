@@ -39,9 +39,17 @@ WorldTickResult advanceDay(WorldState state) {
   );
 
   final news = [newsItem, ...state.news].take(80).toList(growable: false);
+  final influence = (state.influence + WorldState.influencePerDay)
+      .clamp(0, WorldState.maxInfluence)
+      .toInt();
 
   return WorldTickResult(
-    state: state.copyWith(day: state.day + 1, countries: countries, news: news),
+    state: state.copyWith(
+      day: state.day + 1,
+      countries: countries,
+      news: news,
+      influence: influence,
+    ),
     summary: summary,
   );
 }

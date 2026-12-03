@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
@@ -505,6 +506,12 @@ class _MapScreenState extends State<MapScreen> {
                         label: 'Стабильность',
                         value: player.stability.toStringAsFixed(0),
                       ),
+                      const SizedBox(width: 6),
+                      _GameChip(
+                        label: 'Влияние',
+                        value:
+                            '${game.state.influence}/${sim.WorldState.maxInfluence}',
+                      ),
                     ],
                   ),
                 ),
@@ -529,31 +536,30 @@ class _MapScreenState extends State<MapScreen> {
       bottom: 16,
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(
-              'Своя страна — экономика · чужая — дипломатия',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
-                fontSize: 11,
-                shadows: const [
-                  Shadow(color: Color(0xCC000000), blurRadius: 4),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            FilledButton.icon(
-              onPressed: _advanceDay,
-              icon: const Icon(Icons.skip_next),
-              label: const Text('Следующий день'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+            Expanded(
+              child: Text(
+                'Своя страна — экономика · чужая — дипломатия',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 11,
+                  shadows: const [
+                    Shadow(color: Color(0xCC000000), blurRadius: 4),
+                  ],
                 ),
               ),
+            ),
+            const SizedBox(width: 12),
+            FloatingActionButton.extended(
+              onPressed: _advanceDay,
+              icon: const Icon(Icons.skip_next, size: 20),
+              label: const Text('День'),
+              tooltip: 'Следующий день',
+              elevation: 3,
             ),
           ],
         ),
@@ -817,6 +823,7 @@ class _ForeignCountrySheet extends StatelessWidget {
               }
 
               final relation = game.relationWith(countryId);
+              final influence = game.influence;
               final relationColor = relation > 20
                   ? const Color(0xFF9FE3B0)
                   : relation < -20
@@ -903,29 +910,40 @@ class _ForeignCountrySheet extends StatelessWidget {
                         label: 'Технологии',
                         value: country.tech.toStringAsFixed(1),
                       ),
+                      _SheetMetric(
+                        label: 'Влияние',
+                        value: '$influence / ${game.maxInfluence}',
+                      ),
                     ],
                   ),
                   const SizedBox(height: 18),
                   FilledButton.icon(
-                    onPressed: () => game.improveRelations(countryId),
+                    onPressed: influence > 0
+                        ? () => game.improveRelations(countryId)
+                        : null,
                     icon: const Icon(Icons.handshake_outlined),
-                    label: const Text('Улучшить отношения'),
+                    label: const Text('Улучшить отношения (−1)'),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
                     ),
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
-                    onPressed: () => game.worsenRelations(countryId),
+                    onPressed: influence > 0
+                        ? () => game.worsenRelations(countryId)
+                        : null,
                     icon: const Icon(Icons.trending_down),
-                    label: const Text('Ухудшить отношения'),
+                    label: const Text('Ухудшить отношения (−1)'),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Базовая дипломатия. Союзы, торговля и санкции — следующий этап.',
+                    influence > 0
+                        ? 'Очки влияния восстанавливаются каждый день. '
+                              'Базовая дипломатия; союзы и санкции — следующий этап.'
+                        : 'Очки влияния закончились. Заверши день, чтобы восстановить их.',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.4),
                       fontSize: 11,

@@ -1,0 +1,14 @@
+{
+  "versionCode": 400,
+  "versionName": "0.4.0",
+  "channel": "stable",
+  "apkAsset": "geopolitica-0.4.0.apk",
+  "apkUrl": "https://github.com/VitaliyGushenko/geopolitic/releases/download/game-v0.4.0/geopolitica-0.4.0.apk",
+  "sha256": "8888380b701fd76d3b8418f96cdef61f971665001399392345f56c4b8d72a619",
+  "sizeBytes": 51713966,
+  "minSupportedVersionCode": 100,
+  "force": false,
+  "rolloutPercent": 100,
+  "changelog": "Карта — основной игровой экран: своя страна открывает экономику, чужая — дипломатию.",
+  "publishedAt": "2026-12-03T14:32:01Z"
+}

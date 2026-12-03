@@ -1,0 +1,47 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:geopolitica/services/game/game_controller.dart';
+
+sim.CountryState country(String id) {
+  return sim.CountryState(
+    id: id,
+    name: id,
+    population: 10,
+    gdp: 100,
+    taxRate: 0.28,
+    militaryShare: 0.02,
+    socialShare: 0.12,
+    intelShare: 0.005,
+    infraShare: 0.03,
+    debt: 40,
+    treasury: 2,
+    stability: 60,
+    infrastructure: 50,
+    tech: 5,
+    manpower: 0.05,
+  );
+}
+
+void main() {
+  test('дипломатия тратит влияние и не уходит в минус', () {
+    final state = sim.WorldState(
+      seed: 1,
+      day: 0,
+      playerCountryId: 'AAA',
+      countries: {'AAA': country('AAA'), 'BBB': country('BBB')},
+      regions: const {},
+      news: const [],
+      config: sim.EconomyConfig.defaults,
+      influence: 1,
+    );
+    final controller = GameController(state);
+
+    expect(controller.improveRelations('BBB'), isTrue);
+    expect(controller.influence, 0);
+    expect(controller.relationWith('BBB'), 5);
+
+    expect(controller.improveRelations('BBB'), isFalse);
+    expect(controller.relationWith('BBB'), 5);
+    expect(controller.influence, 0);
+  });
+}

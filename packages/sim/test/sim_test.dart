@@ -150,12 +150,19 @@ void main() {
       );
     });
 
-    test('отношения сохраняются и загружаются', () {
+    test('отношения и влияние сохраняются и загружаются', () {
       final state = world().copyWith(
         relations: {relationKey('AAA', 'BBB'): 25},
+        influence: 2,
       );
       final decoded = SaveCodec.decode(SaveCodec.encode(state));
       expect(relationBetween(decoded, 'AAA', 'BBB'), 25);
+      expect(decoded.influence, 2);
+    });
+
+    test('влияние восстанавливается за день', () {
+      final state = advanceDay(world().copyWith(influence: 0)).state;
+      expect(state.influence, 3);
     });
   });
 }
