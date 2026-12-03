@@ -313,7 +313,9 @@ for (const country of Object.values(countries)) {
 // Для стран с сотнями мелких единиц (Великобритания, Франция, Италия)
 // используется группировка по полю region — это уровень реальных регионов.
 const AGGREGATE_BELOW_KM2 = 200000;
-const GROUP_REGION_ABOVE = 60;
+// 100, а не 60: у России 86 субъектов — это уже нормальный игровой уровень.
+// Группировка нужна только странам с сотнями мелких единиц (Франция, Италия, UK).
+const GROUP_REGION_ABOVE = 100;
 
 const rawRegions = regions;
 const rawIndicesByCountry = new Map();

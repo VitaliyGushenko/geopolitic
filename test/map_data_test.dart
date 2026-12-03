@@ -20,6 +20,8 @@ void main() {
     expect(data.countries['CHE']!.regionCount, 1);
     expect(data.countries['GRC']!.regionCount, 1);
     expect(data.countries['DEU']!.regionCount, 16);
+    expect(data.countries['RUS']!.regionCount, greaterThan(50));
+    expect(data.countries['TUR']!.regionCount, greaterThan(50));
     expect(data.countries['FRA']!.regionCount, lessThan(30));
     expect(data.countries['GBR']!.regionCount, lessThan(30));
   });
