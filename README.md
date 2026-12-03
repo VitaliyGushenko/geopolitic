@@ -21,6 +21,7 @@
 
 Дипломатия, разведка и войны — следующие этапы.
 
+- Описание игры, механик и история разработки: [GAME.md](GAME.md)
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
 - Релизы и APK: [GitHub Releases](https://github.com/VitaliyGushenko/geopolitic/releases)
 
