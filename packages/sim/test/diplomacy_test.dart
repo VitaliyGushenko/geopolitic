@@ -1,0 +1,301 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart';
+import 'package:test/test.dart';
+
+CountryState country(
+  String id, {
+  double gdp = 1000,
+  double population = 50,
+  double treasury = 20,
+  double stability = 60,
+}) {
+  return CountryState(
+    id: id,
+    name: id,
+    population: population,
+    gdp: gdp,
+    taxRate: 0.28,
+    militaryShare: 0.02,
+    socialShare: 0.12,
+    intelShare: 0.005,
+    infraShare: 0.03,
+    debt: gdp * 0.4,
+    treasury: treasury,
+    stability: stability,
+    infrastructure: 50,
+    tech: 5,
+    manpower: population * 0.005,
+  );
+}
+
+WorldState world({Map<String, CountryState> extra = const {}}) {
+  final countries = <String, CountryState>{
+    'AAA': country('AAA', gdp: 1200, population: 60),
+    'BBB': country('BBB', gdp: 300, population: 20),
+    ...extra,
+  };
+  final regions = <String, RegionState>{};
+  for (final entry in countries.entries) {
+    regions['${entry.key}-1'] = RegionState(
+      id: '${entry.key}-1',
+      name: '${entry.key}-1',
+      countryId: entry.key,
+      ownerId: entry.key,
+      population: entry.value.population,
+      gdp: entry.value.gdp,
+      unrest: 0,
+      fortification: 0,
+    );
+  }
+  return WorldState(
+    seed: 42,
+    day: 0,
+    playerCountryId: 'AAA',
+    countries: countries,
+    regions: regions,
+    news: const [],
+    config: EconomyConfig.defaults,
+    influence: 10,
+  );
+}
+
+WorldState withRelation(WorldState state, int value) {
+  return state.copyWith(
+    relations: {relationKey(state.playerCountryId, 'BBB'): value},
+  );
+}
+
+void main() {
+  group('базовые действия', () {
+    test('улучшение отношений тратит влияние и деньги', () {
+      final before = world();
+      final result = improveRelations(before, 'BBB');
+
+      expect(result.ok, isTrue);
+      expect(result.state.influence, 9);
+      expect(relationBetween(result.state, 'AAA', 'BBB'), 8);
+      expect(result.state.player.treasury, lessThan(before.player.treasury));
+      expect(result.state.news.first.type, 'diplomacy');
+    });
+
+    test('помощь даёт +15 и стоит дороже', () {
+      final result = sendAid(world(), 'BBB');
+      expect(result.ok, isTrue);
+      expect(relationBetween(result.state, 'AAA', 'BBB'), 15);
+      expect(result.state.player.treasury, lessThan(20));
+    });
+
+    test('осуждение ухудшает отношения и добавляет стабильность', () {
+      final before = world();
+      final result = condemn(before, 'BBB');
+
+      expect(result.ok, isTrue);
+      expect(relationBetween(result.state, 'AAA', 'BBB'), -15);
+      expect(result.state.player.stability, closeTo(62, 1e-9));
+      expect(result.state.influence, 9);
+    });
+
+    test('без влияния действие не проходит', () {
+      final result = improveRelations(world().copyWith(influence: 0), 'BBB');
+      expect(result.ok, isFalse);
+      expect(result.state.influence, 0);
+      expect(relationBetween(result.state, 'AAA', 'BBB'), 0);
+    });
+  });
+
+  group('договоры', () {
+    test('предложение ниже порога отклоняется без траты влияния', () {
+      final result = proposeTreaty(
+        withRelation(world(), 9),
+        'BBB',
+        TreatyType.tradeAgreement,
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.state.influence, 10);
+      expect(result.state.treaties, isEmpty);
+    });
+
+    test('при высоких отношениях торговое соглашение принимают', () {
+      final result = proposeTreaty(
+        withRelation(world(), 50),
+        'BBB',
+        TreatyType.tradeAgreement,
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.accepted, isTrue);
+      expect(result.state.treaties, hasLength(1));
+      expect(result.state.treaties.first.type, TreatyType.tradeAgreement);
+      expect(result.state.influence, 9);
+    });
+
+    test('перегруженный обязательствами ИИ отказывает', () {
+      final extra = <String, CountryState>{
+        for (final id in ['CCC', 'DDD', 'EEE', 'FFF', 'GGG'])
+          id: country(id, gdp: 100),
+      };
+      final treaties = <Treaty>[
+        for (final id in extra.keys)
+          Treaty.between(TreatyType.militaryAlliance, 'BBB', id, startDay: 0),
+      ];
+      final state = withRelation(
+        world(extra: extra),
+        40,
+      ).copyWith(treaties: treaties);
+
+      final result = proposeTreaty(state, 'BBB', TreatyType.militaryAlliance);
+
+      expect(result.ok, isTrue);
+      expect(result.accepted, isFalse);
+      expect(result.state.treaties, hasLength(5));
+      expect(result.state.influence, 8);
+      expect(
+        diplomacyAcceptanceChance(state, 'BBB', TreatyType.militaryAlliance),
+        0,
+      );
+    });
+
+    test('торговое соглашение ускоряет рост обеих стран', () {
+      final base = advanceDay(world()).state;
+      final withTrade = advanceDay(
+        world().copyWith(
+          treaties: [
+            Treaty.between(
+              TreatyType.tradeAgreement,
+              'AAA',
+              'BBB',
+              startDay: 0,
+            ),
+          ],
+        ),
+      ).state;
+
+      expect(
+        withTrade.countries['AAA']!.gdp,
+        greaterThan(base.countries['AAA']!.gdp),
+      );
+      expect(
+        withTrade.countries['BBB']!.gdp,
+        greaterThan(base.countries['BBB']!.gdp),
+      );
+    });
+
+    test('экономический союз добавляет технологии', () {
+      final state = world().copyWith(
+        treaties: [
+          Treaty.between(TreatyType.economicUnion, 'AAA', 'BBB', startDay: 0),
+        ],
+      );
+      final result = advanceDay(state).state;
+
+      expect(result.countries['AAA']!.tech, greaterThan(5));
+      expect(diplomacyTechBonus(state, 'AAA'), greaterThan(0));
+    });
+
+    test('договор истекает и исчезает из состояния', () {
+      var state = world().copyWith(
+        treaties: [
+          Treaty.between(TreatyType.tradeAgreement, 'AAA', 'BBB', startDay: 0),
+        ],
+      );
+      expect(state.treaties, hasLength(1));
+
+      for (var day = 0; day < 181; day += 1) {
+        state = advanceDay(state).state;
+      }
+
+      expect(state.treaties, isEmpty);
+      expect(state.news.any((item) => item.title == 'Договор истёк'), isTrue);
+    });
+  });
+
+  group('санкции', () {
+    test('санкции рвут торговлю и бьют по росту обеих сторон', () {
+      final state = withRelation(world(), 50).copyWith(
+        treaties: [
+          Treaty.between(TreatyType.tradeAgreement, 'AAA', 'BBB', startDay: 0),
+        ],
+      );
+
+      final result = imposeSanctions(state, 'BBB');
+
+      expect(result.ok, isTrue);
+      expect(result.state.sanctions, hasLength(1));
+      expect(result.state.sanctions.first.severity, 3);
+      expect(result.state.treaties, isEmpty);
+      expect(relationBetween(result.state, 'AAA', 'BBB'), 30);
+      expect(diplomacyGrowthBonus(result.state, 'BBB'), lessThan(0));
+      expect(diplomacyGrowthBonus(result.state, 'AAA'), lessThan(0));
+    });
+
+    test('санкции можно снять за влияние', () {
+      final imposed = imposeSanctions(world(), 'BBB').state;
+      final result = liftSanctions(imposed, 'BBB');
+
+      expect(result.ok, isTrue);
+      expect(result.state.sanctions, isEmpty);
+      expect(relationBetween(result.state, 'AAA', 'BBB'), -10);
+    });
+
+    test('санкции истекают по сроку', () {
+      var state = world().copyWith(
+        sanctions: [
+          const Sanction(
+            senderId: 'AAA',
+            targetId: 'BBB',
+            startDay: 0,
+            expiresDay: 1,
+            severity: 2,
+          ),
+        ],
+      );
+
+      state = advanceDay(state).state;
+
+      expect(state.sanctions, isEmpty);
+      expect(state.news.any((item) => item.title == 'Санкции истекли'), isTrue);
+    });
+  });
+
+  group('сохранения', () {
+    test('договоры и санкции переживают сохранение и загрузку', () {
+      final state = world().copyWith(
+        treaties: [
+          Treaty.between(TreatyType.economicUnion, 'AAA', 'BBB', startDay: 0),
+        ],
+        sanctions: [
+          const Sanction(
+            senderId: 'BBB',
+            targetId: 'AAA',
+            startDay: 0,
+            expiresDay: 180,
+            severity: 1,
+          ),
+        ],
+        influence: 7,
+      );
+
+      final decoded = SaveCodec.decode(SaveCodec.encode(state));
+
+      expect(decoded.treaties, hasLength(1));
+      expect(decoded.treaties.first.type, TreatyType.economicUnion);
+      expect(decoded.sanctions, hasLength(1));
+      expect(decoded.sanctions.first.severity, 1);
+      expect(decoded.influence, 7);
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+    });
+
+    test('сохранение v1 мигрирует в v2 с пустой дипломатией', () {
+      final json = SaveCodec.encode(world());
+      json['schemaVersion'] = 1;
+      json.remove('treaties');
+      json.remove('sanctions');
+
+      final decoded = SaveCodec.decode(json);
+
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+      expect(decoded.treaties, isEmpty);
+      expect(decoded.sanctions, isEmpty);
+    });
+  });
+}

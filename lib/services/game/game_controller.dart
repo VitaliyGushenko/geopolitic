@@ -13,8 +13,13 @@ class GameController extends ChangeNotifier {
 
   sim.DaySummary? get lastSummary => _lastSummary;
 
-  sim.DaySummary get preview =>
-      sim.previewCountryDay(_state.player, _state.config, day: _state.day + 1);
+  sim.DaySummary get preview => sim.previewCountryDay(
+    _state.player,
+    _state.config,
+    day: _state.day + 1,
+    growthBonus: sim.diplomacyGrowthBonus(_state, _state.playerCountryId),
+    techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
+  );
 
   void setTaxRate(double value) {
     _updatePlayer(_state.player.copyWith(taxRate: value.clamp(0.15, 0.45)));
@@ -45,17 +50,49 @@ class GameController extends ChangeNotifier {
   int relationWith(String other) =>
       sim.relationBetween(_state, _state.playerCountryId, other);
 
-  bool improveRelations(String other) {
-    if (_state.influence <= 0) return false;
-    _changeRelation(other, 5);
-    return true;
-  }
+  sim.DiplomacyOutcome improveRelations(String other) =>
+      _applyDiplomacy(sim.improveRelations(_state, other));
 
-  bool worsenRelations(String other) {
-    if (_state.influence <= 0) return false;
-    _changeRelation(other, -5);
-    return true;
-  }
+  sim.DiplomacyOutcome sendAid(String other) =>
+      _applyDiplomacy(sim.sendAid(_state, other));
+
+  sim.DiplomacyOutcome condemn(String other) =>
+      _applyDiplomacy(sim.condemn(_state, other));
+
+  sim.DiplomacyOutcome proposeTreaty(String other, sim.TreatyType type) =>
+      _applyDiplomacy(sim.proposeTreaty(_state, other, type));
+
+  sim.DiplomacyOutcome imposeSanctions(String other) =>
+      _applyDiplomacy(sim.imposeSanctions(_state, other));
+
+  sim.DiplomacyOutcome liftSanctions(String other) =>
+      _applyDiplomacy(sim.liftSanctions(_state, other));
+
+  List<sim.Treaty> treatiesWith(String other) =>
+      sim.treatiesBetween(_state, _state.playerCountryId, other);
+
+  List<sim.Treaty> get activeTreaties =>
+      sim.activeTreatiesOf(_state, _state.playerCountryId);
+
+  List<sim.Sanction> get activeSanctions =>
+      sim.sanctionsBy(_state, _state.playerCountryId);
+
+  List<sim.Sanction> sanctionsAgainst(String other) =>
+      sim.sanctionsAgainst(_state, other);
+
+  List<sim.Sanction> mySanctionsAgainst(String other) => sim
+      .sanctionsBy(_state, _state.playerCountryId)
+      .where((sanction) => sanction.targetId == other)
+      .toList(growable: false);
+
+  bool hasSanctionsOn(String other) =>
+      sim.hasSanctionsBy(_state, _state.playerCountryId, other);
+
+  bool isSanctionedBy(String other) =>
+      sim.hasSanctionsBy(_state, other, _state.playerCountryId);
+
+  int treatyChance(String other, sim.TreatyType type) =>
+      sim.diplomacyAcceptanceChance(_state, other, type);
 
   void advanceDay() {
     final result = sim.advanceDay(_state);
@@ -70,30 +107,10 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _changeRelation(String other, int delta) {
-    if (_state.influence <= 0) return;
-    final key = sim.relationKey(_state.playerCountryId, other);
-    final value = (((_state.relations[key] ?? 0) + delta).clamp(
-      -100,
-      100,
-    )).toInt();
-    final target = _state.countries[other]?.name ?? other;
-    final news = [
-      sim.NewsItem(
-        day: _state.day,
-        title: 'Дипломатия',
-        body: 'Отношения с $target: $value. Влияние: ${_state.influence - 1}.',
-        type: 'diplomacy',
-      ),
-      ..._state.news,
-    ].take(80).toList(growable: false);
-
-    _state = _state.copyWith(
-      relations: {..._state.relations, key: value},
-      news: news,
-      influence: _state.influence - 1,
-    );
+  sim.DiplomacyOutcome _applyDiplomacy(sim.DiplomacyOutcome outcome) {
+    _state = outcome.state;
     notifyListeners();
+    return outcome;
   }
 
   void _updatePlayer(sim.CountryState player) {

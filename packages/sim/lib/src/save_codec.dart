@@ -16,13 +16,17 @@ class SaveCodec {
 
   static WorldState decode(Map<String, dynamic> json) {
     final version = (json['schemaVersion'] as num?)?.toInt() ?? 0;
-    if (version != currentSchemaVersion) {
+    if (version < 1 || version > currentSchemaVersion) {
       throw SaveFormatException(
         'Несовместимая версия сохранения: $version, ожидается $currentSchemaVersion',
       );
     }
 
-    final state = WorldState.fromJson(json);
+    var state = WorldState.fromJson(json);
+    if (version < currentSchemaVersion) {
+      // v1 → v2: договоры и санкции появляются пустыми списками.
+      state = state.copyWith(schemaVersion: currentSchemaVersion);
+    }
     if (state.playerCountryId.isEmpty ||
         !state.countries.containsKey(state.playerCountryId)) {
       throw const SaveFormatException('В сохранении нет страны игрока');

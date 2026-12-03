@@ -1,4 +1,4 @@
-const int currentSaveSchemaVersion = 1;
+const int currentSaveSchemaVersion = 2;
 
 double _asDouble(dynamic value, [double fallback = 0]) {
   if (value is num) return value.toDouble();
@@ -276,6 +276,152 @@ class NewsItem {
   }
 }
 
+enum TreatyType {
+  tradeAgreement('trade', 'Торговое соглашение', 1, 10, 180),
+  nonAggressionPact('nap', 'Пакт о ненападении', 1, 20, 365),
+  economicUnion('economic', 'Экономический союз', 2, 25, null),
+  militaryAlliance('military', 'Военный союз', 2, 40, null);
+
+  const TreatyType(
+    this.code,
+    this.label,
+    this.influenceCost,
+    this.relationThreshold,
+    this.durationDays,
+  );
+
+  final String code;
+  final String label;
+  final int influenceCost;
+  final int relationThreshold;
+  final int? durationDays;
+
+  static TreatyType? fromCode(String code) {
+    for (final type in values) {
+      if (type.code == code) return type;
+    }
+    return null;
+  }
+}
+
+class Treaty {
+  const Treaty({
+    required this.type,
+    required this.a,
+    required this.b,
+    required this.startDay,
+    this.expiresDay,
+  });
+
+  factory Treaty.between(
+    TreatyType type,
+    String x,
+    String y, {
+    required int startDay,
+  }) {
+    final a = x.compareTo(y) <= 0 ? x : y;
+    final b = a == x ? y : x;
+    final duration = type.durationDays;
+    return Treaty(
+      type: type,
+      a: a,
+      b: b,
+      startDay: startDay,
+      expiresDay: duration == null ? null : startDay + duration,
+    );
+  }
+
+  final TreatyType type;
+  final String a;
+  final String b;
+  final int startDay;
+  final int? expiresDay;
+
+  String get id => '${type.code}|$a|$b';
+
+  bool involves(String countryId) => a == countryId || b == countryId;
+
+  String other(String countryId) => a == countryId ? b : a;
+
+  bool isActiveOn(int day) => expiresDay == null || day < expiresDay!;
+
+  Map<String, dynamic> toJson() => {
+    'type': type.code,
+    'a': a,
+    'b': b,
+    'startDay': startDay,
+    'expiresDay': expiresDay,
+  };
+
+  factory Treaty.fromJson(Map<String, dynamic> json) {
+    final type = TreatyType.fromCode(json['type']?.toString() ?? '');
+    if (type == null) {
+      throw const FormatException('Неизвестный тип договора');
+    }
+    final first = json['a']?.toString() ?? '';
+    final second = json['b']?.toString() ?? '';
+    if (first.isEmpty || second.isEmpty) {
+      throw const FormatException('Договор без участников');
+    }
+    final a = first.compareTo(second) <= 0 ? first : second;
+    final b = a == first ? second : first;
+    final expires = json['expiresDay'];
+    return Treaty(
+      type: type,
+      a: a,
+      b: b,
+      startDay: _asInt(json['startDay']),
+      expiresDay: expires is num ? expires.toInt() : null,
+    );
+  }
+}
+
+class Sanction {
+  const Sanction({
+    required this.senderId,
+    required this.targetId,
+    required this.startDay,
+    required this.expiresDay,
+    required this.severity,
+  });
+
+  final String senderId;
+  final String targetId;
+  final int startDay;
+  final int expiresDay;
+
+  /// 1–3: насколько сильно санкции бьют по экономике цели.
+  final int severity;
+
+  bool involves(String countryId) =>
+      senderId == countryId || targetId == countryId;
+
+  bool isActiveOn(int day) => day < expiresDay;
+
+  Map<String, dynamic> toJson() => {
+    'senderId': senderId,
+    'targetId': targetId,
+    'startDay': startDay,
+    'expiresDay': expiresDay,
+    'severity': severity,
+  };
+
+  factory Sanction.fromJson(Map<String, dynamic> json) {
+    final senderId = json['senderId']?.toString() ?? '';
+    final targetId = json['targetId']?.toString() ?? '';
+    if (senderId.isEmpty || targetId.isEmpty) {
+      throw const FormatException('Санкции без участников');
+    }
+    return Sanction(
+      senderId: senderId,
+      targetId: targetId,
+      startDay: _asInt(json['startDay']),
+      expiresDay: _asInt(json['expiresDay']),
+      severity: _asInt(json['severity'], 1).clamp(1, 3).toInt(),
+    );
+  }
+}
+
 class WorldState {
   const WorldState({
     required this.seed,
@@ -287,6 +433,8 @@ class WorldState {
     required this.config,
     this.relations = const {},
     this.influence = 5,
+    this.treaties = const [],
+    this.sanctions = const [],
     this.schemaVersion = currentSaveSchemaVersion,
   });
 
@@ -306,6 +454,12 @@ class WorldState {
 
   /// Очки влияния: тратятся на дипломатические действия.
   final int influence;
+
+  /// Действующие и истёкшие договоры. Истёкшие удаляются на тике.
+  final List<Treaty> treaties;
+
+  /// Санкции: односторонние, с ограниченным сроком.
+  final List<Sanction> sanctions;
   final int schemaVersion;
 
   static final DateTime startDate = DateTime.utc(2027, 1, 1);
@@ -330,6 +484,9 @@ class WorldState {
     EconomyConfig? config,
     Map<String, int>? relations,
     int? influence,
+    List<Treaty>? treaties,
+    List<Sanction>? sanctions,
+    int? schemaVersion,
   }) {
     return WorldState(
       seed: seed ?? this.seed,
@@ -341,7 +498,9 @@ class WorldState {
       config: config ?? this.config,
       relations: relations ?? this.relations,
       influence: influence ?? this.influence,
-      schemaVersion: schemaVersion,
+      treaties: treaties ?? this.treaties,
+      sanctions: sanctions ?? this.sanctions,
+      schemaVersion: schemaVersion ?? this.schemaVersion,
     );
   }
 
@@ -360,6 +519,8 @@ class WorldState {
     'news': [for (final item in news) item.toJson()],
     'relations': relations,
     'influence': influence,
+    'treaties': [for (final treaty in treaties) treaty.toJson()],
+    'sanctions': [for (final sanction in sanctions) sanction.toJson()],
   };
 
   factory WorldState.fromJson(Map<String, dynamic> json) {
@@ -410,6 +571,34 @@ class WorldState {
       }
     }
 
+    final treaties = <Treaty>[];
+    final rawTreaties = json['treaties'];
+    if (rawTreaties is List) {
+      for (final item in rawTreaties) {
+        if (item is Map<String, dynamic>) {
+          try {
+            treaties.add(Treaty.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённый договор, остальное сохранение валидно.
+          }
+        }
+      }
+    }
+
+    final sanctions = <Sanction>[];
+    final rawSanctions = json['sanctions'];
+    if (rawSanctions is List) {
+      for (final item in rawSanctions) {
+        if (item is Map<String, dynamic>) {
+          try {
+            sanctions.add(Sanction.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённые санкции.
+          }
+        }
+      }
+    }
+
     final rawConfig = json['config'];
     return WorldState(
       schemaVersion: _asInt(json['schemaVersion'], currentSaveSchemaVersion),
@@ -427,6 +616,8 @@ class WorldState {
         json['influence'],
         5,
       ).clamp(0, WorldState.maxInfluence).toInt(),
+      treaties: treaties,
+      sanctions: sanctions,
     );
   }
 }

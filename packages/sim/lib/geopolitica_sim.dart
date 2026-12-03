@@ -1,5 +1,6 @@
 library;
 
+export 'src/diplomacy.dart';
 export 'src/economy.dart';
 export 'src/models.dart';
 export 'src/rng.dart';

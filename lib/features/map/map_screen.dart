@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
+import '../game/diplomacy_overview_sheet.dart';
 import '../game/game_screen.dart';
+import 'diplomacy_sheet.dart';
 import 'map_data.dart';
 import 'map_painter.dart';
 
@@ -270,6 +272,17 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  void _openDiplomacy() {
+    final game = _game;
+    if (game == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => DiplomacyOverviewSheet(controller: game),
+    );
+  }
+
   void _showForeignCountry(String countryId) {
     final game = _game;
     final data = _data;
@@ -279,7 +292,7 @@ class _MapScreenState extends State<MapScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) =>
-          _ForeignCountrySheet(game: game, data: data, countryId: countryId),
+          ForeignCountrySheet(game: game, data: data, countryId: countryId),
     );
   }
 
@@ -515,6 +528,12 @@ class _MapScreenState extends State<MapScreen> {
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                onPressed: _openDiplomacy,
+                icon: const Icon(Icons.handshake_outlined),
+                tooltip: 'Договоры и санкции',
               ),
               const SizedBox(width: 4),
               IconButton.filledTonal(
@@ -789,206 +808,6 @@ class _CountryPicker extends StatefulWidget {
 
   @override
   State<_CountryPicker> createState() => _CountryPickerState();
-}
-
-class _ForeignCountrySheet extends StatelessWidget {
-  const _ForeignCountrySheet({
-    required this.game,
-    required this.data,
-    required this.countryId,
-  });
-
-  final GameController game;
-  final WorldMapData data;
-  final String countryId;
-
-  @override
-  Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      heightFactor: 0.62,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: ListenableBuilder(
-            listenable: game,
-            builder: (context, _) {
-              final meta = data.country(countryId);
-              final country = game.state.countries[countryId];
-              if (country == null) {
-                return const Center(child: Text('Страна не найдена'));
-              }
-
-              final relation = game.relationWith(countryId);
-              final influence = game.influence;
-              final relationColor = relation > 20
-                  ? const Color(0xFF9FE3B0)
-                  : relation < -20
-                  ? const Color(0xFFFF9A9A)
-                  : Colors.white70;
-
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-                children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              meta?.nameRu ?? country.name,
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${country.id} · ${meta?.continent ?? ''}',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.5),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: relationColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'Отношения: ${relation > 0 ? '+' : ''}$relation',
-                          style: TextStyle(
-                            color: relationColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 24,
-                    runSpacing: 10,
-                    children: [
-                      _SheetMetric(label: 'ВВП', value: _money(country.gdp)),
-                      _SheetMetric(
-                        label: 'Население',
-                        value: '${_num(country.population)} млн',
-                      ),
-                      _SheetMetric(
-                        label: 'Стабильность',
-                        value: country.stability.toStringAsFixed(0),
-                      ),
-                      _SheetMetric(
-                        label: 'Технологии',
-                        value: country.tech.toStringAsFixed(1),
-                      ),
-                      _SheetMetric(
-                        label: 'Влияние',
-                        value: '$influence / ${game.maxInfluence}',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  FilledButton.icon(
-                    onPressed: influence > 0
-                        ? () => game.improveRelations(countryId)
-                        : null,
-                    icon: const Icon(Icons.handshake_outlined),
-                    label: const Text('Улучшить отношения (−1)'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: influence > 0
-                        ? () => game.worsenRelations(countryId)
-                        : null,
-                    icon: const Icon(Icons.trending_down),
-                    label: const Text('Ухудшить отношения (−1)'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(46),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    influence > 0
-                        ? 'Очки влияния восстанавливаются каждый день. '
-                              'Базовая дипломатия; союзы и санкции — следующий этап.'
-                        : 'Очки влияния закончились. Заверши день, чтобы восстановить их.',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.4),
-                      fontSize: 11,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SheetMetric extends StatelessWidget {
-  const _SheetMetric({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 130,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
-              fontSize: 10,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _GameChip extends StatelessWidget {

@@ -45,6 +45,8 @@ CountryDayResult applyCountryDay(
   CountryState country,
   EconomyConfig config, {
   required int day,
+  double growthBonus = 0,
+  double techBonus = 0,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
   final revenue = country.gdp * country.taxRate / 365 * stabilityFactor;
@@ -72,7 +74,8 @@ CountryDayResult applyCountryDay(
       config.baseGrowth +
       config.infraGrowthFactor * (country.infraShare - 0.02) +
       0.2 * ((country.stability - 50) / 100) -
-      (debtRatio > config.maxDebtRatioForPenalty ? 0.01 : 0.0);
+      (debtRatio > config.maxDebtRatioForPenalty ? 0.01 : 0.0) +
+      growthBonus;
   final growthAnnual = rawGrowth.clamp(config.minGrowth, config.maxGrowth);
   final gdp = math.max(0.1, country.gdp * (1 + growthAnnual / 365));
 
@@ -96,12 +99,15 @@ CountryDayResult applyCountryDay(
     country.population * 0.02,
   );
 
+  final tech = (country.tech + techBonus).clamp(1.0, 10.0);
+
   final updated = country.copyWith(
     gdp: gdp,
     debt: debt,
     treasury: treasury,
     stability: stability,
     infrastructure: infrastructure,
+    tech: tech,
     manpower: manpower,
   );
 
@@ -128,6 +134,14 @@ DaySummary previewCountryDay(
   CountryState country,
   EconomyConfig config, {
   int day = 0,
+  double growthBonus = 0,
+  double techBonus = 0,
 }) {
-  return applyCountryDay(country, config, day: day).summary;
+  return applyCountryDay(
+    country,
+    config,
+    day: day,
+    growthBonus: growthBonus,
+    techBonus: techBonus,
+  ).summary;
 }

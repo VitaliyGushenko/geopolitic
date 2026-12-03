@@ -36,12 +36,14 @@ void main() {
     );
     final controller = GameController(state);
 
-    expect(controller.improveRelations('BBB'), isTrue);
+    final first = controller.improveRelations('BBB');
+    expect(first.ok, isTrue);
     expect(controller.influence, 0);
-    expect(controller.relationWith('BBB'), 5);
+    expect(controller.relationWith('BBB'), 8);
 
-    expect(controller.improveRelations('BBB'), isFalse);
-    expect(controller.relationWith('BBB'), 5);
+    final second = controller.improveRelations('BBB');
+    expect(second.ok, isFalse);
+    expect(controller.relationWith('BBB'), 8);
     expect(controller.influence, 0);
   });
 }

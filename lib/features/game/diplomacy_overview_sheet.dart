@@ -1,0 +1,244 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/game/game_controller.dart';
+
+/// Сводка действующих договоров и санкций игрока.
+class DiplomacyOverviewSheet extends StatelessWidget {
+  const DiplomacyOverviewSheet({super.key, required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+      heightFactor: 0.72,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF111A2D),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              final state = controller.state;
+              final playerId = state.playerCountryId;
+              final treaties = sim.activeTreatiesOf(state, playerId);
+              final mySanctions = sim.sanctionsBy(state, playerId);
+              final against = sim.sanctionsAgainst(state, playerId);
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Дипломатия',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'Влияние: ${state.influence} / ${sim.WorldState.maxInfluence}',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.55),
+                          fontSize: 12,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _SectionTitle('Договоры'),
+                  const SizedBox(height: 8),
+                  if (treaties.isEmpty)
+                    const _EmptyRow(
+                      'Договоров пока нет. Предложи их в карточке страны.',
+                    )
+                  else
+                    for (final treaty in treaties) ...[
+                      _DiplomacyRow(
+                        icon: _treatyIcon(treaty.type),
+                        title: treaty.type.label,
+                        subtitle:
+                            '${state.countries[treaty.other(playerId)]?.name ?? treaty.other(playerId)} · '
+                            '${_expiry(treaty.expiresDay)}',
+                        color: const Color(0xFF9FE3B0),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  const SizedBox(height: 8),
+                  _SectionTitle('Ваши санкции'),
+                  const SizedBox(height: 8),
+                  if (mySanctions.isEmpty)
+                    const _EmptyRow('Вы не вводили санкции.')
+                  else
+                    for (final sanction in mySanctions) ...[
+                      _DiplomacyRow(
+                        icon: Icons.gavel,
+                        title:
+                            'Против ${state.countries[sanction.targetId]?.name ?? sanction.targetId}',
+                        subtitle:
+                            '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
+                        color: const Color(0xFFFFD166),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  const SizedBox(height: 8),
+                  _SectionTitle('Санкции против вас'),
+                  const SizedBox(height: 8),
+                  if (against.isEmpty)
+                    const _EmptyRow('Вас не ограничивают санкциями.')
+                  else
+                    for (final sanction in against) ...[
+                      _DiplomacyRow(
+                        icon: Icons.report_gmailerrorred,
+                        title:
+                            'От ${state.countries[sanction.senderId]?.name ?? sanction.senderId}',
+                        subtitle:
+                            '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
+                        color: const Color(0xFFFF9A9A),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DiplomacyRow extends StatelessWidget {
+  const _DiplomacyRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.5),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyRow extends StatelessWidget {
+  const _EmptyRow(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: 0.45),
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: Colors.white.withValues(alpha: 0.65),
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.4,
+      ),
+    );
+  }
+}
+
+IconData _treatyIcon(sim.TreatyType type) {
+  return switch (type) {
+    sim.TreatyType.tradeAgreement => Icons.local_shipping_outlined,
+    sim.TreatyType.nonAggressionPact => Icons.shield_outlined,
+    sim.TreatyType.economicUnion => Icons.hub_outlined,
+    sim.TreatyType.militaryAlliance => Icons.military_tech_outlined,
+  };
+}
+
+String _expiry(int? day) {
+  if (day == null) return 'бессрочно';
+  final date = sim.WorldState.startDate.add(Duration(days: day));
+  return 'до ${date.day}.${date.month.toString().padLeft(2, '0')}.${date.year}';
+}

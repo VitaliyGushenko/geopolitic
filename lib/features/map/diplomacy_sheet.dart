@@ -1,0 +1,593 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/game/game_controller.dart';
+import 'map_data.dart';
+
+/// Карточка чужой страны: отношения, договоры и санкции.
+class ForeignCountrySheet extends StatefulWidget {
+  const ForeignCountrySheet({
+    super.key,
+    required this.game,
+    required this.data,
+    required this.countryId,
+  });
+
+  final GameController game;
+  final WorldMapData data;
+  final String countryId;
+
+  @override
+  State<ForeignCountrySheet> createState() => _ForeignCountrySheetState();
+}
+
+class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
+  String? _message;
+  bool _messageOk = true;
+
+  GameController get game => widget.game;
+  WorldMapData get data => widget.data;
+  String get countryId => widget.countryId;
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+      heightFactor: 0.9,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF111A2D),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: game,
+            builder: (context, _) {
+              final meta = data.country(countryId);
+              final country = game.state.countries[countryId];
+              if (country == null) {
+                return const Center(child: Text('Страна не найдена'));
+              }
+
+              final relation = game.relationWith(countryId);
+              final influence = game.influence;
+              final relationColor = relation > 20
+                  ? const Color(0xFF9FE3B0)
+                  : relation < -20
+                  ? const Color(0xFFFF9A9A)
+                  : Colors.white70;
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              meta?.nameRu ?? country.name,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${country.id} · ${meta?.continent ?? ''}',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.5),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: relationColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'Отношения: ${relation > 0 ? '+' : ''}$relation',
+                          style: TextStyle(
+                            color: relationColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: 10),
+                    _buildMessage(),
+                  ],
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 24,
+                    runSpacing: 10,
+                    children: [
+                      _SheetMetric(label: 'ВВП', value: _money(country.gdp)),
+                      _SheetMetric(
+                        label: 'Население',
+                        value: '${_num(country.population)} млн',
+                      ),
+                      _SheetMetric(
+                        label: 'Стабильность',
+                        value: country.stability.toStringAsFixed(0),
+                      ),
+                      _SheetMetric(
+                        label: 'Технологии',
+                        value: country.tech.toStringAsFixed(1),
+                      ),
+                      _SheetMetric(
+                        label: 'Влияние',
+                        value: '$influence / ${game.maxInfluence}',
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _SectionTitle('Отношения'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: influence > 0
+                            ? () => _run(
+                                context,
+                                game.improveRelations(countryId),
+                              )
+                            : null,
+                        icon: const Icon(Icons.handshake_outlined, size: 18),
+                        label: const Text('Улучшить +8 · 1'),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: influence > 0
+                            ? () => _run(context, game.sendAid(countryId))
+                            : null,
+                        icon: const Icon(Icons.volunteer_activism, size: 18),
+                        label: const Text('Помощь +15 · 1'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: influence > 0
+                            ? () => _run(context, game.condemn(countryId))
+                            : null,
+                        icon: const Icon(
+                          Icons.thumb_down_alt_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Осудить −15 · 1'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _SectionTitle('Договоры'),
+                  const SizedBox(height: 8),
+                  for (final type in sim.TreatyType.values) ...[
+                    _buildTreatyRow(context, type, relation, influence),
+                    const SizedBox(height: 8),
+                  ],
+                  const SizedBox(height: 8),
+                  _SectionTitle('Санкции'),
+                  const SizedBox(height: 8),
+                  ..._buildSanctions(context, influence),
+                  const SizedBox(height: 14),
+                  Text(
+                    influence > 0
+                        ? 'Действия стоят очки влияния: +3 в день, максимум '
+                              '${game.maxInfluence}. ИИ оценивает договор по '
+                              'отношениям, силе сторон и обязательствам.'
+                        : 'Очки влияния закончились. Заверши день, чтобы '
+                              'восстановить их.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.4),
+                      fontSize: 11,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTreatyRow(
+    BuildContext context,
+    sim.TreatyType type,
+    int relation,
+    int influence,
+  ) {
+    sim.Treaty? active;
+    for (final treaty in game.treatiesWith(countryId)) {
+      if (treaty.type == type) {
+        active = treaty;
+        break;
+      }
+    }
+
+    final blocked = _proposalBlock(type, active);
+    final subtitle = active != null
+        ? (active.expiresDay == null
+              ? 'Бессрочно'
+              : 'Действует до ${_formatDate(_dateForDay(active.expiresDay!))}')
+        : blocked ??
+              'Шанс: ${game.treatyChance(countryId, type)}% · '
+                  'отношения ≥ ${type.relationThreshold}';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: active != null
+              ? const Color(0x559FE3B0)
+              : Colors.white.withValues(alpha: 0.05),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            _treatyIcon(type),
+            size: 20,
+            color: active != null
+                ? const Color(0xFF9FE3B0)
+                : Colors.white.withValues(alpha: 0.55),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  type.label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: active != null
+                        ? const Color(0xFF9FE3B0)
+                        : Colors.white.withValues(alpha: 0.5),
+                    fontSize: 11,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (active != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0x229FE3B0),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const Text(
+                'Действует',
+                style: TextStyle(
+                  color: Color(0xFF9FE3B0),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          else
+            FilledButton.tonal(
+              onPressed: blocked == null && influence >= type.influenceCost
+                  ? () => _run(context, game.proposeTreaty(countryId, type))
+                  : null,
+              child: Text('Предложить · ${type.influenceCost}'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildSanctions(BuildContext context, int influence) {
+    final widgets = <Widget>[];
+    final mySanctions = game.mySanctionsAgainst(countryId);
+    final sanctionedByTarget = game.isSanctionedBy(countryId);
+
+    for (final sanction in mySanctions) {
+      widgets.add(
+        _SanctionCard(
+          icon: Icons.gavel,
+          title: 'Ваши санкции действуют',
+          subtitle:
+              'до ${_formatDate(_dateForDay(sanction.expiresDay))} · '
+              'урон −${sanction.severity}% роста ВВП',
+          action: OutlinedButton(
+            onPressed: influence > 0
+                ? () => _run(context, game.liftSanctions(countryId))
+                : null,
+            child: const Text('Снять · 1'),
+          ),
+        ),
+      );
+      widgets.add(const SizedBox(height: 8));
+    }
+
+    if (sanctionedByTarget) {
+      widgets.add(
+        _SanctionCard(
+          icon: Icons.report_gmailerrorred,
+          title: 'Санкции против вас',
+          subtitle: 'Страна ограничивает вашу торговлю и рост экономики.',
+          color: const Color(0xFFFF9A9A),
+        ),
+      );
+      widgets.add(const SizedBox(height: 8));
+    }
+
+    if (mySanctions.isEmpty) {
+      widgets.add(
+        _SanctionCard(
+          icon: Icons.gavel,
+          title: 'Ввести санкции',
+          subtitle:
+              'Урон −1…−3% роста ВВП цели. Торговое соглашение и союз '
+              'будут разорваны.',
+          action: FilledButton.tonal(
+            onPressed: influence > 0
+                ? () => _run(context, game.imposeSanctions(countryId))
+                : null,
+            child: const Text('Ввести · 1'),
+          ),
+        ),
+      );
+    }
+    return widgets;
+  }
+
+  String? _proposalBlock(sim.TreatyType type, sim.Treaty? active) {
+    if (active != null) return 'Уже действует';
+    if (type == sim.TreatyType.nonAggressionPact &&
+        game
+            .treatiesWith(countryId)
+            .any((treaty) => treaty.type == sim.TreatyType.militaryAlliance)) {
+      return 'Военный союз уже даёт гарантии';
+    }
+    if (game.hasSanctionsOn(countryId)) return 'Сначала снимите санкции';
+    if (game.isSanctionedBy(countryId)) {
+      return 'Страна ввела санкции против вас';
+    }
+    final relation = game.relationWith(countryId);
+    if (relation < type.relationThreshold) {
+      return 'Нужны отношения ≥ ${type.relationThreshold}';
+    }
+    if (game.influence < type.influenceCost) {
+      return 'Нужно ${type.influenceCost} очк. влияния';
+    }
+    return null;
+  }
+
+  Widget _buildMessage() {
+    final color = _messageOk
+        ? const Color(0xFF9FE3B0)
+        : const Color(0xFFFFB4A9);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            _messageOk ? Icons.check_circle_outline : Icons.info_outline,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _message!,
+              style: TextStyle(color: color, fontSize: 12, height: 1.3),
+            ),
+          ),
+          IconButton(
+            onPressed: () => setState(() => _message = null),
+            icon: const Icon(Icons.close, size: 16),
+            visualDensity: VisualDensity.compact,
+            color: color,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _run(BuildContext context, sim.DiplomacyOutcome outcome) {
+    setState(() {
+      _message = outcome.message;
+      _messageOk = outcome.ok && outcome.accepted;
+    });
+  }
+}
+
+class _SanctionCard extends StatelessWidget {
+  const _SanctionCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.action,
+    this.color,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget? action;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = color ?? Colors.white.withValues(alpha: 0.55);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.5),
+                    fontSize: 11,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (action != null) ...[const SizedBox(width: 8), action!],
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: Colors.white.withValues(alpha: 0.65),
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.4,
+      ),
+    );
+  }
+}
+
+class _SheetMetric extends StatelessWidget {
+  const _SheetMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 130,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+IconData _treatyIcon(sim.TreatyType type) {
+  return switch (type) {
+    sim.TreatyType.tradeAgreement => Icons.local_shipping_outlined,
+    sim.TreatyType.nonAggressionPact => Icons.shield_outlined,
+    sim.TreatyType.economicUnion => Icons.hub_outlined,
+    sim.TreatyType.militaryAlliance => Icons.military_tech_outlined,
+  };
+}
+
+DateTime _dateForDay(int day) =>
+    sim.WorldState.startDate.add(Duration(days: day));
+
+const List<String> _months = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+];
+
+String _formatDate(DateTime date) =>
+    '${date.day} ${_months[date.month - 1]} ${date.year}';
+
+String _num(double value, [int digits = 1]) {
+  final text = value.toStringAsFixed(digits);
+  final parts = text.split('.');
+  final integer = parts[0].replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ' ',
+  );
+  return parts.length > 1 ? '$integer,${parts[1]}' : integer;
+}
+
+String _money(double value) => '${_num(value)} млрд';

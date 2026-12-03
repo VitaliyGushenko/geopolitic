@@ -1,0 +1,127 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geopolitica/features/map/diplomacy_sheet.dart';
+import 'package:geopolitica/features/map/map_data.dart';
+import 'package:geopolitica/services/game/game_controller.dart';
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+WorldMapData testMap() {
+  return WorldMapData.fromJson({
+    'version': 1,
+    'bounds': [0, 0, 1, 1],
+    'countries': {
+      'AAA': {
+        'nameRu': 'Тестландия',
+        'nameEn': 'Testland',
+        'continent': 'Test',
+        'population': 10000000,
+        'gdp': 100000,
+        'sovereign': true,
+        'label': [0.25, 0.25],
+        'regions': 0,
+        'rings': [],
+        'bbox': [0, 0, 0.5, 0.5],
+        'centroid': [0.25, 0.25],
+      },
+      'BBB': {
+        'nameRu': 'Соседия',
+        'nameEn': 'Neighbor',
+        'continent': 'Test',
+        'population': 5000000,
+        'gdp': 30000,
+        'sovereign': true,
+        'label': [0.75, 0.75],
+        'regions': 0,
+        'rings': [],
+        'bbox': [0.5, 0.5, 1, 1],
+        'centroid': [0.75, 0.75],
+      },
+    },
+    'regions': [],
+  });
+}
+
+sim.CountryState country(String id, {double gdp = 1000}) {
+  return sim.CountryState(
+    id: id,
+    name: id == 'AAA' ? 'Тестландия' : 'Соседия',
+    population: 10,
+    gdp: gdp,
+    taxRate: 0.28,
+    militaryShare: 0.02,
+    socialShare: 0.12,
+    intelShare: 0.005,
+    infraShare: 0.03,
+    debt: gdp * 0.4,
+    treasury: gdp * 0.02,
+    stability: 60,
+    infrastructure: 50,
+    tech: 5,
+    manpower: 0.05,
+  );
+}
+
+sim.WorldState world() {
+  return sim.WorldState(
+    seed: 42,
+    day: 0,
+    playerCountryId: 'AAA',
+    countries: {'AAA': country('AAA'), 'BBB': country('BBB', gdp: 300)},
+    regions: const {},
+    news: const [],
+    config: sim.EconomyConfig.defaults,
+    influence: 10,
+    relations: {sim.relationKey('AAA', 'BBB'): 50},
+  );
+}
+
+void main() {
+  testWidgets('карточка страны заключает договор и вводит санкции', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final game = GameController(world());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: ForeignCountrySheet(
+            game: game,
+            data: testMap(),
+            countryId: 'BBB',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Торговое соглашение'), findsOneWidget);
+    expect(find.text('Договоры'), findsOneWidget);
+
+    await tester.tap(find.text('Предложить · 1').first);
+    await tester.pumpAndSettle();
+
+    expect(game.state.treaties, hasLength(1));
+    expect(find.textContaining('Подписан договор'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final sanctions = find.text('Ввести · 1');
+    await tester.scrollUntilVisible(sanctions, 200);
+    await tester.tap(sanctions);
+    await tester.pumpAndSettle();
+
+    expect(game.state.sanctions, hasLength(1));
+    expect(game.state.treaties, isEmpty);
+    expect(find.text('Ваши санкции действуют'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

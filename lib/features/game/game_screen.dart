@@ -5,6 +5,7 @@ import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
 import '../map/map_data.dart';
+import 'diplomacy_overview_sheet.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({
@@ -92,6 +93,17 @@ class _GameScreenState extends State<GameScreen> {
     if (controller == null) return;
     controller.advanceDay();
     _saves.autosave(controller.state);
+  }
+
+  void _openDiplomacy() {
+    final controller = _controller;
+    if (controller == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => DiplomacyOverviewSheet(controller: controller),
+    );
   }
 
   Future<void> _save() async {
@@ -457,6 +469,12 @@ class _GameScreenState extends State<GameScreen> {
       child: Row(
         children: [
           const Spacer(),
+          IconButton.filledTonal(
+            onPressed: _openDiplomacy,
+            icon: const Icon(Icons.handshake_outlined),
+            tooltip: 'Договоры и санкции',
+          ),
+          const SizedBox(width: 4),
           IconButton.filledTonal(
             onPressed: _save,
             icon: const Icon(Icons.save_outlined),
