@@ -10,6 +10,7 @@
 ## Стек
 
 - Flutter 3.50.1 / Dart 3.14, Android 8.0+ (`minSdk 26`)
+- Только горизонтальная ориентация (`sensorLandscape`)
 - `material_ui`, `http`, `crypto`
 - GitHub Releases как источник APK и `update.json`
 - Подпись release-сборок постоянным ключом из GitHub Actions secrets

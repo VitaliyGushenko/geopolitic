@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'services/update/update_models.dart';
@@ -7,6 +8,10 @@ import 'services/update/update_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations(const [
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
   runApp(const GeopoliticaApp());
 }
 
@@ -233,6 +238,8 @@ class _UpdatePageState extends State<UpdatePage> {
   Widget build(BuildContext context) {
     final current = _current;
     final update = _update;
+    final width = MediaQuery.sizeOf(context).width;
+    final side = width > 860 ? (width - 820) / 2 : 20.0;
 
     return Scaffold(
       body: Container(
@@ -245,7 +252,7 @@ class _UpdatePageState extends State<UpdatePage> {
         ),
         child: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+            padding: EdgeInsets.fromLTRB(side, 24, side, 32),
             children: [
               _Header(current: current),
               const SizedBox(height: 28),
