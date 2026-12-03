@@ -6,6 +6,9 @@ import 'map_data.dart';
 
 /// Кэш цветов стран: один и тот же ISO-код всегда одного цвета.
 class MapColors {
+  MapColors(this.colorIndex);
+
+  final Map<String, int> colorIndex;
   final Map<String, ui.Color> _cache = {};
 
   static const List<ui.Color> _palette = [
@@ -33,7 +36,10 @@ class MapColors {
       hash = (hash * 31 + code) & 0x7fffffff;
     }
 
-    var color = _palette[hash % _palette.length];
+    final assigned = colorIndex[id];
+    var color = assigned == null
+        ? _palette[hash % _palette.length]
+        : _palette[assigned % _palette.length];
     if (selected) {
       color = ui.Color.lerp(color, const ui.Color(0xFFD7E3FF), 0.35)!;
     }

@@ -16,7 +16,7 @@ class _MapScreenState extends State<MapScreen> {
   static const double _mapSize = 2048;
 
   final TransformationController _controller = TransformationController();
-  final MapColors _colors = MapColors();
+  MapColors? _colors;
 
   WorldMapData? _data;
   MapRegion? _selectedRegion;
@@ -56,7 +56,10 @@ class _MapScreenState extends State<MapScreen> {
     try {
       final data = await WorldMapData.load();
       if (!mounted) return;
-      setState(() => _data = data);
+      setState(() {
+        _data = data;
+        _colors = MapColors(data.colorIndex);
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_fitted) _fitWorld();
       });
@@ -239,7 +242,7 @@ class _MapScreenState extends State<MapScreen> {
               painter: WorldMapPainter(
                 data: data,
                 cameraScale: _cameraScale,
-                colors: _colors,
+                colors: _colors!,
                 selectedCountry: _selectedCountry,
                 selectedRegion: _selectedRegion?.index,
               ),

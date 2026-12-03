@@ -102,20 +102,22 @@ class WorldMapData {
     required this.countries,
     required this.bounds,
     required this.regionsByCountry,
+    required this.colorIndex,
   });
 
   final List<MapRegion> regions;
   final Map<String, MapCountry> countries;
   final ui.Rect bounds;
   final Map<String, List<MapRegion>> regionsByCountry;
+  final Map<String, int> colorIndex;
 
   static Future<WorldMapData> load() async {
     final source = await rootBundle.loadString('assets/map/world.json');
     final json = await compute(_decodeWorld, source);
-    return WorldMapData._fromJson(json);
+    return WorldMapData.fromJson(json);
   }
 
-  factory WorldMapData._fromJson(Map<String, dynamic> json) {
+  factory WorldMapData.fromJson(Map<String, dynamic> json) {
     final countries = <String, MapCountry>{};
     final rawCountries = json['countries'] as Map<String, dynamic>? ?? {};
     rawCountries.forEach((id, value) {
@@ -161,6 +163,7 @@ class WorldMapData {
       countries: countries,
       bounds: _parseRect(json['bounds']),
       regionsByCountry: byCountry,
+      colorIndex: _colorCountries(countries.keys, regions),
     );
   }
 
@@ -187,6 +190,48 @@ class WorldMapData {
     }
     return best;
   }
+}
+
+/// Жадная раскраска графа стран: соседние страны получают разные индексы.
+Map<String, int> _colorCountries(
+  Iterable<String> countryIds,
+  List<MapRegion> regions,
+) {
+  final adjacency = <String, Set<String>>{
+    for (final id in countryIds) id: <String>{},
+  };
+
+  for (final region in regions) {
+    final a = region.country;
+    for (final neighborIndex in region.neighbors) {
+      if (neighborIndex < 0 || neighborIndex >= regions.length) continue;
+      final b = regions[neighborIndex].country;
+      if (a == b) continue;
+      adjacency[a]?.add(b);
+      adjacency[b]?.add(a);
+    }
+  }
+
+  final order = countryIds.toList()
+    ..sort(
+      (a, b) =>
+          (adjacency[b]?.length ?? 0).compareTo(adjacency[a]?.length ?? 0),
+    );
+
+  final colors = <String, int>{};
+  for (final id in order) {
+    final used = <int>{};
+    for (final neighbor in adjacency[id] ?? const <String>{}) {
+      final color = colors[neighbor];
+      if (color != null) used.add(color);
+    }
+    var color = 0;
+    while (used.contains(color)) {
+      color += 1;
+    }
+    colors[id] = color;
+  }
+  return colors;
 }
 
 Map<String, dynamic> _decodeWorld(String source) {

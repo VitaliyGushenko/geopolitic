@@ -115,6 +115,41 @@ function centroidOf(bounds) {
   return [round((bounds[0] + bounds[2]) / 2), round((bounds[1] + bounds[3]) / 2)];
 }
 
+/** Приблизительная площадь страны по сферической формуле, км². */
+function geometryAreaKm2(geometry) {
+  if (!geometry) return 0;
+  const earthRadius = 6371;
+
+  const ringArea = (ring) => {
+    if (!Array.isArray(ring) || ring.length < 3) return 0;
+    let area = 0;
+    for (let index = 0; index < ring.length; index += 1) {
+      const [lon1, lat1] = ring[index];
+      const [lon2, lat2] = ring[(index + 1) % ring.length];
+      area +=
+        ((lon2 - lon1) * Math.PI) / 180 *
+        (2 + Math.sin((lat1 * Math.PI) / 180) + Math.sin((lat2 * Math.PI) / 180));
+    }
+    return Math.abs((area * earthRadius * earthRadius) / 2);
+  };
+
+  const polygons =
+    geometry.type === 'Polygon'
+      ? [geometry.coordinates]
+      : geometry.type === 'MultiPolygon'
+        ? geometry.coordinates
+        : [];
+
+  let total = 0;
+  for (const polygon of polygons) {
+    for (let index = 0; index < polygon.length; index += 1) {
+      const area = ringArea(polygon[index]);
+      total += index === 0 ? area : -area;
+    }
+  }
+  return Math.abs(total);
+}
+
 function slug(value, fallback) {
   const slugged = String(value || '')
     .toLowerCase()
@@ -136,6 +171,7 @@ for (const feature of admin0.features || []) {
     continent: properties.CONTINENT || '',
     population: Number(properties.POP_EST) || 0,
     gdp: Number(properties.GDP_MD || properties.GDP_MD_EST) || 0,
+    areaKm2: geometryAreaKm2(feature.geometry),
     labelLon: Number(properties.LABEL_X),
     labelLat: Number(properties.LABEL_Y),
     sovereign:
@@ -187,6 +223,8 @@ for (let oldIndex = 0; oldIndex < sourceFeatures.length; oldIndex += 1) {
     id,
     country,
     name,
+    regionGroup: properties.region || '',
+    sourceIndex: oldIndex,
     rings,
     bbox: bounds,
     centroid: centroidOf(bounds),
@@ -203,7 +241,9 @@ for (let oldIndex = 0; oldIndex < sourceFeatures.length; oldIndex += 1) {
       continent: meta.continent || '',
       population: meta.population || 0,
       gdp: meta.gdp || 0,
+      areaKm2: meta.areaKm2 || 0,
       sovereign: meta.sovereign !== false,
+      aggregated: false,
       label: hasLabel ? project([meta.labelLon, meta.labelLat]) : null,
       regions: 0,
       rings: [],
@@ -266,26 +306,173 @@ for (const country of Object.values(countries)) {
   if (!country.label) country.label = country.centroid || [0.5, 0.5];
 }
 
+// --- Агрегация детализации --------------------------------------------------
+
+// Маленькие страны невозможно удобно тапать на телефоне. Если площадь
+// меньше 200 тыс. км², все ADM1-регионы страны сливаются в один регион.
+// Для стран с сотнями мелких единиц (Великобритания, Франция, Италия)
+// используется группировка по полю region — это уровень реальных регионов.
+const AGGREGATE_BELOW_KM2 = 200000;
+const GROUP_REGION_ABOVE = 60;
+
+const rawRegions = regions;
+const rawIndicesByCountry = new Map();
+for (let index = 0; index < rawRegions.length; index += 1) {
+  const countryId = rawRegions[index].country;
+  if (!rawIndicesByCountry.has(countryId)) rawIndicesByCountry.set(countryId, []);
+  rawIndicesByCountry.get(countryId).push(index);
+}
+
+const aggregateMode = new Map();
+
+for (const country of Object.values(countries)) {
+  const indices = rawIndicesByCountry.get(country.id) || [];
+  if (indices.length <= 1) continue;
+  if (country.rings.length === 0 || !country.bbox) continue;
+
+  if (country.areaKm2 > 0 && country.areaKm2 < AGGREGATE_BELOW_KM2) {
+    aggregateMode.set(country.id, 'all');
+    continue;
+  }
+
+  if (indices.length > GROUP_REGION_ABOVE) {
+    const groups = new Set(
+      indices.map((index) => rawRegions[index].regionGroup).filter(Boolean),
+    );
+    if (groups.size >= 3 && groups.size < indices.length * 0.7 && groups.size <= 40) {
+      aggregateMode.set(country.id, 'region');
+    }
+  }
+}
+
+const oldToNew = new Map();
+const groupToNew = new Map();
+const finalRegions = [];
+
+for (let index = 0; index < rawRegions.length; index += 1) {
+  const region = rawRegions[index];
+  const mode = aggregateMode.get(region.country);
+
+  if (!mode) {
+    oldToNew.set(index, finalRegions.length);
+    finalRegions.push({ ...region, neighbors: [] });
+    continue;
+  }
+
+  const groupKey =
+    mode === 'all' ? '__ALL__' : region.regionGroup || `__other-${index}`;
+  const mapKey = `${region.country}|${groupKey}`;
+  let targetIndex = groupToNew.get(mapKey);
+
+  if (targetIndex === undefined) {
+    const country = countries[region.country];
+    let rings = country.rings;
+    let bbox = country.bbox;
+    let centroid = country.label || country.centroid;
+    let name = country.nameRu;
+
+    if (mode === 'region') {
+      const groupIndices = (rawIndicesByCountry.get(region.country) || []).filter(
+        (oldIndex) =>
+          (rawRegions[oldIndex].regionGroup || `__other-${oldIndex}`) === groupKey,
+      );
+      try {
+        const merged = topojson.merge(
+          topo,
+          groupIndices.map(
+            (oldIndex) => object.geometries[rawRegions[oldIndex].sourceIndex],
+          ),
+        );
+        const mergedRings = geometryRings(merged);
+        const mergedBounds = boundsOf(mergedRings);
+        if (mergedBounds) {
+          rings = mergedRings;
+          bbox = mergedBounds;
+          centroid = centroidOf(mergedBounds);
+          name = groupKey;
+        }
+      } catch (error) {
+        const fallbackRings = groupIndices.flatMap(
+          (oldIndex) => rawRegions[oldIndex].rings,
+        );
+        const fallbackBounds = boundsOf(fallbackRings);
+        if (fallbackBounds) {
+          rings = fallbackRings;
+          bbox = fallbackBounds;
+          centroid = centroidOf(fallbackBounds);
+        }
+      }
+    }
+
+    if (!bbox) {
+      rings = country.rings;
+      bbox = country.bbox;
+      centroid = country.label || country.centroid;
+      name = country.nameRu;
+    }
+
+    targetIndex = finalRegions.length;
+    groupToNew.set(mapKey, targetIndex);
+    finalRegions.push({
+      id:
+        mode === 'all'
+          ? `${region.country}-ALL`
+          : `${region.country}-${slug(groupKey, String(targetIndex))}`,
+      country: region.country,
+      name,
+      rings,
+      bbox,
+      centroid,
+      neighbors: [],
+    });
+  }
+
+  oldToNew.set(index, targetIndex);
+}
+
+for (const [countryId] of aggregateMode) {
+  const country = countries[countryId];
+  country.regions = finalRegions.filter(
+    (region) => region.country === countryId,
+  ).length;
+  country.aggregated = true;
+}
+
+for (let index = 0; index < rawRegions.length; index += 1) {
+  const targetIndex = oldToNew.get(index);
+  const target = finalRegions[targetIndex];
+  for (const neighbor of rawRegions[index].neighbors) {
+    const mapped = oldToNew.get(neighbor);
+    if (mapped !== undefined && mapped !== targetIndex) {
+      target.neighbors.push(mapped);
+    }
+  }
+}
+
+for (const region of finalRegions) {
+  region.neighbors = [...new Set(region.neighbors)];
+}
+
 // --- Общие границы и валидация ---------------------------------------------
 
 let minX = Infinity;
 let minY = Infinity;
 let maxX = -Infinity;
 let maxY = -Infinity;
-for (const region of regions) {
+for (const region of finalRegions) {
   minX = Math.min(minX, region.bbox[0]);
   minY = Math.min(minY, region.bbox[1]);
   maxX = Math.max(maxX, region.bbox[2]);
   maxY = Math.max(maxY, region.bbox[3]);
 
   for (const neighbor of region.neighbors) {
-    if (!Number.isInteger(neighbor) || neighbor < 0 || neighbor >= regions.length) {
+    if (!Number.isInteger(neighbor) || neighbor < 0 || neighbor >= finalRegions.length) {
       throw new Error(`Некорректный сосед ${neighbor} у региона ${region.id}`);
     }
   }
 }
 
-if (regions.length === 0) {
+if (finalRegions.length === 0) {
   throw new Error('Не получилось ни одного региона');
 }
 
@@ -294,7 +481,7 @@ const output = {
   projection: 'web-mercator',
   bounds: [round(minX), round(minY), round(maxX), round(maxY)],
   countries,
-  regions,
+  regions: finalRegions,
 };
 
 fs.mkdirSync(require('path').dirname(outPath), { recursive: true });
@@ -302,6 +489,7 @@ fs.writeFileSync(outPath, JSON.stringify(output));
 
 const sizeMb = fs.statSync(outPath).size / (1024 * 1024);
 console.log(
-  `Готово: ${regions.length} регионов, ${Object.keys(countries).length} стран, ` +
+  `Готово: ${finalRegions.length} регионов, ${Object.keys(countries).length} стран, ` +
+    `${aggregateMode.size} стран упрощены, ` +
     `${sizeMb.toFixed(2)} МБ -> ${outPath}`,
 );
