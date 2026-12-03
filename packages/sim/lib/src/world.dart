@@ -2,6 +2,7 @@ import 'diplomacy.dart';
 import 'economy.dart';
 import 'intel.dart';
 import 'models.dart';
+import 'war.dart';
 
 class WorldTickResult {
   const WorldTickResult({required this.state, required this.summary});
@@ -23,7 +24,11 @@ WorldTickResult advanceDay(WorldState state) {
           diplomacyGrowthBonus(state, country.id) -
           intelGrowthPenalty(state, country.id),
       techBonus: diplomacyTechBonus(state, country.id),
-      stabilityBonus: -intelStabilityPenalty(state, country.id),
+      stabilityBonus:
+          -intelStabilityPenalty(state, country.id) -
+          warWeariness(state, country.id),
+      extraRevenue: occupationIncome(state, country.id),
+      extraSpending: occupationLoss(state, country.id),
     );
     countries[country.id] = result.country;
     if (country.id == state.playerCountryId) {
@@ -63,6 +68,7 @@ WorldTickResult advanceDay(WorldState state) {
   );
   next = _expireDiplomacy(next, nextDay);
   next = _expireIntel(next, nextDay);
+  next = advanceWarDay(next, nextDay);
 
   return WorldTickResult(state: next, summary: summary);
 }

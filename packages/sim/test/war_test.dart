@@ -1,0 +1,511 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart';
+import 'package:test/test.dart';
+
+CountryState country(
+  String id, {
+  required double gdp,
+  required double population,
+  double militaryShare = 0.02,
+  double treasury = 20,
+  double stability = 60,
+  double tech = 5,
+  double manpower = 0.5,
+}) {
+  return CountryState(
+    id: id,
+    name: id,
+    population: population,
+    gdp: gdp,
+    taxRate: 0.28,
+    militaryShare: militaryShare,
+    socialShare: 0.12,
+    intelShare: 0.005,
+    infraShare: 0.03,
+    debt: gdp * 0.4,
+    treasury: treasury,
+    stability: stability,
+    infrastructure: 50,
+    tech: tech,
+    manpower: manpower,
+  );
+}
+
+RegionState region(
+  String id, {
+  required String country,
+  required double gdp,
+  required double population,
+  List<String> neighbors = const [],
+  String occupierId = '',
+  double unrest = 0,
+}) {
+  return RegionState(
+    id: id,
+    name: id,
+    countryId: country,
+    ownerId: country,
+    occupierId: occupierId,
+    neighbors: neighbors,
+    population: population,
+    gdp: gdp,
+    unrest: unrest,
+    fortification: 0,
+  );
+}
+
+WorldState warWorld({
+  int seed = 42,
+  double attackerMilitary = 0.10,
+  double defenderMilitary = 0.01,
+  bool border = true,
+  List<Treaty> treaties = const [],
+  List<War> wars = const [],
+  Map<String, int> relations = const {},
+}) {
+  return WorldState(
+    seed: seed,
+    day: 0,
+    playerCountryId: 'AAA',
+    countries: {
+      'AAA': country(
+        'AAA',
+        gdp: 5000,
+        population: 100,
+        militaryShare: attackerMilitary,
+        treasury: 100,
+        manpower: 0.5,
+      ),
+      'BBB': country(
+        'BBB',
+        gdp: 300,
+        population: 40,
+        militaryShare: defenderMilitary,
+        treasury: 30,
+        manpower: 0.2,
+      ),
+      'CCC': country('CCC', gdp: 1000, population: 60, treasury: 40),
+    },
+    regions: {
+      'AAA-1': region(
+        'AAA-1',
+        country: 'AAA',
+        gdp: 5000,
+        population: 100,
+        neighbors: border ? ['BBB-1'] : const [],
+      ),
+      'BBB-1': region(
+        'BBB-1',
+        country: 'BBB',
+        gdp: 150,
+        population: 20,
+        neighbors: border ? ['AAA-1', 'BBB-2'] : ['BBB-2'],
+      ),
+      'BBB-2': region(
+        'BBB-2',
+        country: 'BBB',
+        gdp: 150,
+        population: 20,
+        neighbors: ['BBB-1'],
+      ),
+      'CCC-1': region('CCC-1', country: 'CCC', gdp: 1000, population: 60),
+    },
+    news: const [],
+    config: EconomyConfig.defaults,
+    influence: 10,
+    treaties: treaties,
+    wars: wars,
+    relations: relations,
+  );
+}
+
+WorldState declaredWorld({int seed = 42}) {
+  return declareWar(warWorld(seed: seed), 'BBB').state;
+}
+
+WorldState occupiedWorld({
+  int seed = 42,
+  bool both = false,
+  int victories = 1,
+}) {
+  final base = warWorld(seed: seed);
+  final war = War.start(
+    attackerId: 'AAA',
+    defenderId: 'BBB',
+    startDay: 0,
+  ).copyWith(attackerVictories: victories);
+  final regions = <String, RegionState>{...base.regions};
+  regions['BBB-1'] = regions['BBB-1']!.copyWith(occupierId: 'AAA', unrest: 5);
+  if (both) {
+    regions['BBB-2'] = regions['BBB-2']!.copyWith(occupierId: 'AAA', unrest: 5);
+  }
+  return base.copyWith(wars: [war], regions: regions);
+}
+
+void main() {
+  group('объявление войны', () {
+    test('без общей границы войну объявить нельзя', () {
+      final state = warWorld(border: false);
+      final result = declareWar(state, 'BBB');
+
+      expect(result.ok, isFalse);
+      expect(result.state.wars, isEmpty);
+      expect(warDeclarationBlock(state, 'BBB'), contains('границ'));
+    });
+
+    test('пакт и военный союз запрещают войну', () {
+      final pact = warWorld(
+        treaties: [
+          Treaty.between(
+            TreatyType.nonAggressionPact,
+            'AAA',
+            'BBB',
+            startDay: 0,
+          ),
+        ],
+      );
+      final alliance = warWorld(
+        treaties: [
+          Treaty.between(
+            TreatyType.militaryAlliance,
+            'AAA',
+            'BBB',
+            startDay: 0,
+          ),
+        ],
+      );
+
+      expect(declareWar(pact, 'BBB').ok, isFalse);
+      expect(declareWar(alliance, 'BBB').ok, isFalse);
+    });
+
+    test('война тратит влияние, отношения и стабильность', () {
+      final before = warWorld();
+      final result = declareWar(before, 'BBB');
+
+      expect(result.ok, isTrue);
+      expect(result.state.wars, hasLength(1));
+      expect(result.state.influence, 9);
+      expect(relationBetween(result.state, 'AAA', 'BBB'), -40);
+      expect(result.state.player.stability, 55);
+      expect(result.state.wars.first.attackerId, 'AAA');
+      expect(result.state.wars.first.defenderId, 'BBB');
+    });
+
+    test('союзник защитника может вступить в войну', () {
+      final base = warWorld(
+        treaties: [
+          Treaty.between(
+            TreatyType.militaryAlliance,
+            'BBB',
+            'CCC',
+            startDay: 0,
+          ),
+        ],
+        relations: {relationKey('BBB', 'CCC'): 90},
+      );
+
+      War? joined;
+      for (var seed = 0; seed < 100 && joined == null; seed += 1) {
+        final result = declareWar(base.copyWith(seed: seed), 'BBB');
+        if (result.state.wars.isEmpty) continue;
+        final war = result.state.wars.first;
+        if (war.defenderAllies.contains('CCC')) {
+          joined = war;
+        }
+      }
+
+      expect(joined, isNotNull);
+      expect(joined!.defenderAllies, contains('CCC'));
+    });
+  });
+
+  group('бои и оккупация', () {
+    test('сильная страна оккупирует соседний регион', () {
+      final state = declaredWorld();
+      final war = state.wars.first;
+      final before = state.player;
+
+      final result = attackRegion(state, war.id, 'BBB-1');
+
+      expect(result.ok, isTrue);
+      expect(result.accepted, isTrue);
+      expect(result.state.regions['BBB-1']!.occupierId, 'AAA');
+      expect(result.state.regions['BBB-1']!.ownerId, 'BBB');
+      expect(result.state.wars.first.lastBattleDay, 0);
+      expect(result.state.wars.first.attackerVictories, 1);
+      expect(result.state.player.treasury, lessThan(before.treasury));
+      expect(result.state.player.manpower, lessThan(before.manpower));
+      expect(occupationIncome(result.state, 'AAA'), greaterThan(0));
+      expect(occupationLoss(result.state, 'BBB'), greaterThan(0));
+    });
+
+    test('слабый игрок не может захватить регион', () {
+      final state = declaredWorld();
+      final weak = state.copyWith(
+        countries: {
+          ...state.countries,
+          'AAA': state.countries['AAA']!.copyWith(militaryShare: 0.005),
+          'BBB': state.countries['BBB']!.copyWith(militaryShare: 0.20),
+        },
+      );
+      final war = weak.wars.first;
+
+      final result = attackRegion(weak, war.id, 'BBB-1');
+
+      expect(result.ok, isTrue);
+      expect(result.accepted, isFalse);
+      expect(result.state.regions['BBB-1']!.isOccupied, isFalse);
+      expect(result.state.wars.first.defenderVictories, 1);
+    });
+
+    test('в войне только один бой за день', () {
+      final state = declaredWorld();
+      final war = state.wars.first;
+      final first = attackRegion(state, war.id, 'BBB-1');
+      final second = attackRegion(first.state, war.id, 'BBB-2');
+
+      expect(second.ok, isFalse);
+      expect(second.message, contains('уже был'));
+    });
+
+    test('после захвата открывается следующий регион', () {
+      final state = declaredWorld();
+      final war = state.wars.first;
+      final first = attackRegion(state, war.id, 'BBB-1');
+      final targets = attackableRegions(first.state, first.state.wars.first);
+
+      expect(targets.map((region) => region.id), contains('BBB-2'));
+      expect(targets.map((region) => region.id), isNot(contains('BBB-1')));
+    });
+
+    test('военный счёт растёт от оккупации', () {
+      final state = occupiedWorld(both: true);
+      final war = state.wars.first;
+
+      expect(warScoreFor(state, war, 'AAA'), greaterThan(0));
+      expect(warScoreFor(state, war, 'BBB'), lessThan(0));
+    });
+
+    test('оккупация приносит доход и растит недовольство', () {
+      final base = warWorld();
+      final occupied = base.copyWith(
+        regions: {
+          ...base.regions,
+          'BBB-1': base.regions['BBB-1']!.copyWith(
+            occupierId: 'AAA',
+            unrest: 99.8,
+          ),
+        },
+      );
+
+      final next = advanceDay(occupied).state;
+
+      expect(next.regions['BBB-1']!.isOccupied, isFalse);
+      expect(next.regions['BBB-1']!.unrest, 50);
+    });
+  });
+
+  group('война и экономика', () {
+    test('военная усталость снижает стабильность', () {
+      final base = warWorld();
+      final atWar = base.copyWith(
+        wars: [War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],
+      );
+
+      final baseNext = advanceDay(base).state;
+      final warNext = advanceDay(atWar).state;
+
+      expect(warNext.player.stability, lessThan(baseNext.player.stability));
+    });
+
+    test('оккупация увеличивает доход оккупанта', () {
+      final base = warWorld();
+      final occupied = base.copyWith(
+        regions: {
+          ...base.regions,
+          'BBB-1': base.regions['BBB-1']!.copyWith(occupierId: 'AAA'),
+        },
+      );
+
+      final baseNext = advanceDay(base).state;
+      final occupiedNext = advanceDay(occupied).state;
+
+      expect(
+        occupiedNext.player.treasury,
+        greaterThan(baseNext.player.treasury),
+      );
+    });
+  });
+
+  group('союзники', () {
+    test('союзника можно призвать в войну', () {
+      final base = declaredWorld().copyWith(
+        treaties: [
+          Treaty.between(
+            TreatyType.militaryAlliance,
+            'AAA',
+            'CCC',
+            startDay: 0,
+          ),
+        ],
+      );
+      final war = base.wars.first;
+
+      WarOutcome? accepted;
+      for (var seed = 0; seed < 200 && accepted == null; seed += 1) {
+        final state = base.copyWith(seed: seed);
+        final result = callAllyToWar(state, war.id, 'CCC');
+        if (result.accepted) accepted = result;
+      }
+
+      expect(accepted, isNotNull);
+      expect(accepted!.state.wars.first.attackerAllies, contains('CCC'));
+    });
+
+    test('отказ союзника рвёт союз и отношения', () {
+      final base = declaredWorld().copyWith(
+        treaties: [
+          Treaty.between(
+            TreatyType.militaryAlliance,
+            'AAA',
+            'CCC',
+            startDay: 0,
+          ),
+        ],
+        relations: {relationKey('AAA', 'CCC'): -100},
+      );
+      final war = base.wars.first;
+
+      WarOutcome? refused;
+      for (var seed = 0; seed < 500 && refused == null; seed += 1) {
+        final state = base.copyWith(seed: seed);
+        final result = callAllyToWar(state, war.id, 'CCC');
+        if (result.ok && !result.accepted) refused = result;
+      }
+
+      expect(refused, isNotNull);
+      expect(refused!.state.treaties, isEmpty);
+      expect(relationBetween(refused.state, 'AAA', 'CCC'), -100);
+    });
+  });
+
+  group('мир', () {
+    test('белый мир освобождает оккупированные регионы', () {
+      final state = occupiedWorld(both: true);
+      final war = state.wars.first;
+
+      final result = proposePeace(state, war.id, PeaceOffer.whitePeace);
+
+      expect(result.ok, isTrue);
+      expect(result.accepted, isTrue);
+      expect(result.state.wars, isEmpty);
+      expect(result.state.regions['BBB-1']!.isOccupied, isFalse);
+      expect(result.state.regions['BBB-2']!.isOccupied, isFalse);
+      expect(result.state.regions['BBB-1']!.ownerId, 'BBB');
+    });
+
+    test('победа позволяет получить репарации', () {
+      final base = occupiedWorld(both: true, victories: 3);
+      final war = base.wars.first;
+
+      PeaceOutcome? accepted;
+      for (var seed = 0; seed < 300 && accepted == null; seed += 1) {
+        final state = base.copyWith(seed: seed);
+        final result = proposePeace(state, war.id, PeaceOffer.reparations);
+        if (result.accepted) accepted = result;
+      }
+
+      expect(accepted, isNotNull);
+      expect(
+        accepted!.state.player.treasury,
+        greaterThan(base.player.treasury),
+      );
+      expect(accepted.state.wars, isEmpty);
+    });
+
+    test('аннексия передаёт оккупированные регионы победителю', () {
+      final base = occupiedWorld(both: true, victories: 3);
+      final war = base.wars.first;
+
+      PeaceOutcome? accepted;
+      for (var seed = 0; seed < 500 && accepted == null; seed += 1) {
+        final state = base.copyWith(seed: seed);
+        final result = proposePeace(state, war.id, PeaceOffer.annexOccupied);
+        if (result.accepted) accepted = result;
+      }
+
+      expect(accepted, isNotNull);
+      expect(accepted!.state.regions['BBB-1']!.ownerId, 'AAA');
+      expect(accepted.state.regions['BBB-2']!.ownerId, 'AAA');
+      expect(accepted.state.wars, isEmpty);
+      expect(accepted.state.countries['BBB']!.gdp, lessThan(300));
+    });
+
+    test('капитуляция выплачивает репарации и завершает войну', () {
+      final base = warWorld().copyWith(
+        wars: [
+          const War(
+            id: 'AAA|BBB|0',
+            attackerId: 'AAA',
+            defenderId: 'BBB',
+            startDay: 0,
+            defenderVictories: 5,
+          ),
+        ],
+        regions: {
+          ...warWorld().regions,
+          'AAA-1': warWorld().regions['AAA-1']!.copyWith(occupierId: 'BBB'),
+        },
+      );
+      final war = base.wars.first;
+      final result = proposePeace(base, war.id, PeaceOffer.capitulate);
+
+      expect(result.ok, isTrue);
+      expect(result.state.wars, isEmpty);
+      expect(result.state.player.treasury, lessThan(base.player.treasury));
+    });
+
+    test('полная оккупация через 30 дней аннексирует страну', () {
+      var state = occupiedWorld(both: true);
+
+      for (var day = 0; day < 32; day += 1) {
+        state = advanceDay(state).state;
+      }
+
+      expect(state.wars, isEmpty);
+      expect(state.regions['BBB-1']!.ownerId, 'AAA');
+      expect(state.regions['BBB-2']!.ownerId, 'AAA');
+    });
+  });
+
+  group('сохранения', () {
+    test('войны и оккупация переживают сохранение', () {
+      final state = occupiedWorld(both: true);
+      final decoded = SaveCodec.decode(SaveCodec.encode(state));
+
+      expect(decoded.wars, hasLength(1));
+      expect(decoded.wars.first.attackerId, 'AAA');
+      expect(decoded.regions['BBB-1']!.occupierId, 'AAA');
+      expect(decoded.regions['BBB-1']!.neighbors, contains('AAA-1'));
+    });
+
+    test('сохранение v3 мигрирует до текущей схемы', () {
+      final json = SaveCodec.encode(occupiedWorld());
+      json['schemaVersion'] = 3;
+      json.remove('wars');
+      final rawRegions = json['regions'] as Map<String, dynamic>;
+      for (final value in rawRegions.values) {
+        final region = value as Map<String, dynamic>;
+        region.remove('occupierId');
+        region.remove('neighbors');
+      }
+
+      final decoded = SaveCodec.decode(json);
+
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+      expect(decoded.wars, isEmpty);
+      expect(decoded.regions['BBB-1']!.occupierId, '');
+      expect(decoded.regions['BBB-1']!.neighbors, isEmpty);
+    });
+  });
+}

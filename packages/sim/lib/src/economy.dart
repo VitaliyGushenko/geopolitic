@@ -48,10 +48,14 @@ CountryDayResult applyCountryDay(
   double growthBonus = 0,
   double techBonus = 0,
   double stabilityBonus = 0,
+  double extraRevenue = 0,
+  double extraSpending = 0,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
-  final revenue = country.gdp * country.taxRate / 365 * stabilityFactor;
-  final spending = country.gdp * country.totalSpendingShare / 365;
+  final revenue =
+      country.gdp * country.taxRate / 365 * stabilityFactor + extraRevenue;
+  final spending =
+      country.gdp * country.totalSpendingShare / 365 + extraSpending;
   final interest = country.debt * config.interestRate / 365;
   final rawBalance = revenue - spending - interest;
 
@@ -139,6 +143,8 @@ DaySummary previewCountryDay(
   double growthBonus = 0,
   double techBonus = 0,
   double stabilityBonus = 0,
+  double extraRevenue = 0,
+  double extraSpending = 0,
 }) {
   return applyCountryDay(
     country,
@@ -147,5 +153,7 @@ DaySummary previewCountryDay(
     growthBonus: growthBonus,
     techBonus: techBonus,
     stabilityBonus: stabilityBonus,
+    extraRevenue: extraRevenue,
+    extraSpending: extraSpending,
   ).summary;
 }

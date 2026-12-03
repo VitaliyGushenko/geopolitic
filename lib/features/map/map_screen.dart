@@ -9,6 +9,7 @@ import '../../services/game/world_factory.dart';
 import '../game/diplomacy_overview_sheet.dart';
 import '../game/game_screen.dart';
 import '../game/intel_overview_sheet.dart';
+import '../game/war_sheet.dart';
 import 'diplomacy_sheet.dart';
 import 'map_data.dart';
 import 'map_painter.dart';
@@ -111,7 +112,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _loadAutosave() async {
-    final state = await _saves.loadAutosave();
+    var state = await _saves.loadAutosave();
     if (!mounted) return;
     if (state == null) {
       setState(() => _loading = false);
@@ -123,15 +124,20 @@ class _MapScreenState extends State<MapScreen> {
       return;
     }
 
-    final game = GameController(state);
+    final data = _data;
+    final loaded = data == null
+        ? state
+        : WorldFactory.attachNeighbors(state, data);
+
+    final game = GameController(loaded);
     game.addListener(_onGameChanged);
     setState(() {
       _game = game;
-      _selectedCountry = state.playerCountryId;
+      _selectedCountry = loaded.playerCountryId;
       _selectedRegion = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusCountry(state.playerCountryId);
+      if (mounted) _focusCountry(loaded.playerCountryId);
     });
   }
 
@@ -295,6 +301,17 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  void _openWar() {
+    final game = _game;
+    if (game == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => WarSheet(controller: game),
+    );
+  }
+
   void _showForeignCountry(String countryId) {
     final game = _game;
     final data = _data;
@@ -306,6 +323,23 @@ class _MapScreenState extends State<MapScreen> {
       builder: (context) =>
           ForeignCountrySheet(game: game, data: data, countryId: countryId),
     );
+  }
+
+  Map<String, String> _occupations() {
+    final game = _game;
+    if (game == null) return const {};
+    return {
+      for (final region in game.state.regions.values)
+        if (region.isOccupied) region.id: region.occupierId,
+    };
+  }
+
+  Map<String, String> _owners() {
+    final game = _game;
+    if (game == null) return const {};
+    return {
+      for (final region in game.state.regions.values) region.id: region.ownerId,
+    };
   }
 
   void _advanceDay() {
@@ -429,6 +463,8 @@ class _MapScreenState extends State<MapScreen> {
                 selectedCountry: _selectedCountry,
                 selectedRegion: _selectedRegion?.index,
                 playerCountryId: _game?.state.playerCountryId,
+                occupations: _occupations(),
+                owners: _owners(),
               ),
             ),
           ),
@@ -555,6 +591,12 @@ class _MapScreenState extends State<MapScreen> {
               ),
               const SizedBox(width: 4),
               IconButton.filledTonal(
+                onPressed: _openWar,
+                icon: const Icon(Icons.military_tech_outlined),
+                tooltip: 'Война',
+              ),
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
                 onPressed: _openEconomy,
                 icon: const Icon(Icons.account_balance_outlined),
                 tooltip: 'Экономика',
@@ -578,7 +620,7 @@ class _MapScreenState extends State<MapScreen> {
           children: [
             Expanded(
               child: Text(
-                'Своя страна — экономика · чужая — дипломатия',
+                'Своя страна — экономика · чужая — дипломатия и война',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

@@ -230,6 +230,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   const SizedBox(height: 8),
                   ..._buildSanctions(context, influence),
                   const SizedBox(height: 18),
+                  _SectionTitle('Война'),
+                  const SizedBox(height: 8),
+                  _buildWarSection(context, influence),
+                  const SizedBox(height: 18),
                   IntelSection(
                     game: game,
                     countryId: countryId,
@@ -415,6 +419,131 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     return widgets;
   }
 
+  Widget _buildWarSection(BuildContext context, int influence) {
+    final war = game.warWith(countryId);
+    if (war != null) {
+      final score = game.warScore(war.id);
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0x15FF9A9A),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0x55FF9A9A)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.military_tech_outlined,
+              size: 20,
+              color: Color(0xFFFF9A9A),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Война идёт',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Военный счёт: ${score > 0 ? '+' : ''}$score. '
+                    'Бои и мир — в штабе войны.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final block = game.warDeclarationBlock(countryId);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.military_tech_outlined,
+            size: 20,
+            color: Colors.white.withValues(alpha: 0.55),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Объявление войны',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  block ?? 'Есть общая граница. Война ударит по отношениям и стабильности.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: block != null
+                        ? const Color(0xFFFFB4A9)
+                        : Colors.white.withValues(alpha: 0.5),
+                    fontSize: 11,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.tonal(
+            onPressed: block == null && influence > 0
+                ? () => _confirmWar(context)
+                : null,
+            child: const Text('Объявить · 1'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmWar(BuildContext context) async {
+    final name = game.state.countries[countryId]?.name ?? countryId;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Объявить войну?'),
+        content: Text(
+          'Война с $name ухудшит отношения, снизит стабильность '
+          'и позволит захватывать регионы. Это серьёзный шаг.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Объявить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      _runWar(game.declareWar(countryId));
+    }
+  }
+
   String? _proposalBlock(sim.TreatyType type, sim.Treaty? active) {
     if (active != null) return 'Уже действует';
     if (type == sim.TreatyType.nonAggressionPact &&
@@ -479,6 +608,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
 
   void _runIntel(sim.IntelOutcome outcome) {
     _showMessage(outcome.message, outcome.ok && outcome.success);
+  }
+
+  void _runWar(sim.WarOutcome outcome) {
+    _showMessage(outcome.message, outcome.ok && outcome.accepted);
   }
 
   void _showMessage(String message, bool good) {

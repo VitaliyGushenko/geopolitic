@@ -7,6 +7,7 @@ import '../../services/game/world_factory.dart';
 import '../map/map_data.dart';
 import 'diplomacy_overview_sheet.dart';
 import 'intel_overview_sheet.dart';
+import 'war_sheet.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({
@@ -75,6 +76,11 @@ class _GameScreenState extends State<GameScreen> {
         await _saves.autosave(state);
       }
 
+      final map = widget.mapData;
+      if (map != null) {
+        state = WorldFactory.attachNeighbors(state, map);
+      }
+
       if (!mounted) return;
       setState(() {
         _controller = GameController(state!);
@@ -115,6 +121,17 @@ class _GameScreenState extends State<GameScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => IntelOverviewSheet(controller: controller),
+    );
+  }
+
+  void _openWar() {
+    final controller = _controller;
+    if (controller == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => WarSheet(controller: controller),
     );
   }
 
@@ -491,6 +508,12 @@ class _GameScreenState extends State<GameScreen> {
             onPressed: _openIntel,
             icon: const Icon(Icons.radar),
             tooltip: 'Разведка',
+          ),
+          const SizedBox(width: 4),
+          IconButton.filledTonal(
+            onPressed: _openWar,
+            icon: const Icon(Icons.military_tech_outlined),
+            tooltip: 'Война',
           ),
           const SizedBox(width: 4),
           IconButton.filledTonal(

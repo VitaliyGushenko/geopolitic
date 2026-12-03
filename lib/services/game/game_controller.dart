@@ -21,7 +21,11 @@ class GameController extends ChangeNotifier {
         sim.diplomacyGrowthBonus(_state, _state.playerCountryId) -
         sim.intelGrowthPenalty(_state, _state.playerCountryId),
     techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
-    stabilityBonus: -sim.intelStabilityPenalty(_state, _state.playerCountryId),
+    stabilityBonus:
+        -sim.intelStabilityPenalty(_state, _state.playerCountryId) -
+        sim.warWeariness(_state, _state.playerCountryId),
+    extraRevenue: sim.occupationIncome(_state, _state.playerCountryId),
+    extraSpending: sim.occupationLoss(_state, _state.playerCountryId),
   );
 
   void setTaxRate(double value) {
@@ -125,6 +129,75 @@ class GameController extends ChangeNotifier {
   List<sim.IntelMission> get recentIntelMissions =>
       sim.recentIntelMissions(_state);
 
+  List<sim.War> get activeWars => sim.warsFor(_state, _state.playerCountryId);
+
+  sim.War? warWith(String other) =>
+      sim.warBetween(_state, _state.playerCountryId, other);
+
+  sim.War? warById(String warId) => sim.warById(_state, warId);
+
+  String? warDeclarationBlock(String other) =>
+      sim.warDeclarationBlock(_state, other);
+
+  sim.WarOutcome declareWar(String other) =>
+      _applyWar(sim.declareWar(_state, other));
+
+  sim.WarOutcome callAllyToWar(String warId, String allyId) =>
+      _applyWar(sim.callAllyToWar(_state, warId, allyId));
+
+  int allyCallChance(String warId, String allyId) =>
+      sim.allyCallChance(_state, warId, allyId);
+
+  List<sim.RegionState> attackableRegions(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return const [];
+    return sim.attackableRegions(_state, war);
+  }
+
+  sim.BattleEstimate battleEstimate(String warId, String regionId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) {
+      return const sim.BattleEstimate(
+        regionId: '',
+        regionName: '',
+        attackPower: 0,
+        defensePower: 0,
+        winChance: 0,
+        cost: 0,
+        canAttack: false,
+        reason: 'Война не найдена',
+      );
+    }
+    return sim.battleEstimate(_state, war, regionId);
+  }
+
+  int warScore(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return 0;
+    return sim.warScoreFor(_state, war, _state.playerCountryId);
+  }
+
+  int peaceChance(String warId, sim.PeaceOffer offer) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return 0;
+    return sim.peaceAcceptanceChance(_state, war, offer);
+  }
+
+  sim.WarOutcome attackRegion(String warId, String regionId) =>
+      _applyWar(sim.attackRegion(_state, warId, regionId));
+
+  sim.PeaceOutcome proposePeace(String warId, sim.PeaceOffer offer) =>
+      _applyPeace(sim.proposePeace(_state, warId, offer));
+
+  List<String> get militaryAllyIds {
+    final treaties = sim.activeTreatiesOf(_state, _state.playerCountryId);
+    return [
+      for (final treaty in treaties)
+        if (treaty.type == sim.TreatyType.militaryAlliance)
+          treaty.other(_state.playerCountryId),
+    ];
+  }
+
   void advanceDay() {
     final result = sim.advanceDay(_state);
     _state = result.state;
@@ -145,6 +218,18 @@ class GameController extends ChangeNotifier {
   }
 
   sim.IntelOutcome _applyIntel(sim.IntelOutcome outcome) {
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.WarOutcome _applyWar(sim.WarOutcome outcome) {
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.PeaceOutcome _applyPeace(sim.PeaceOutcome outcome) {
     _state = outcome.state;
     notifyListeners();
     return outcome;

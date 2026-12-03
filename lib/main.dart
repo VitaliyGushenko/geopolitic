@@ -120,6 +120,14 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Expanded(
                         child: _InfoCard(
+                          icon: Icons.military_tech_outlined,
+                          title: 'M6 · Война',
+                          text: 'Объявление войны, бои за регионы, оккупация, военный счёт, мир и союзники.',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _InfoCard(
                           icon: Icons.radar,
                           title: 'M5 · Разведка',
                           text: 'Четыре операции, шансы, провал и последствия. Без разведки данные о стране скрыты.',
@@ -131,14 +139,6 @@ class _HomePageState extends State<HomePage> {
                           icon: Icons.handshake_outlined,
                           title: 'M4 · Дипломатия',
                           text: 'Договоры, союзы и санкции. ИИ оценивает предложения по отношениям и обязательствам.',
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _InfoCard(
-                          icon: Icons.map_outlined,
-                          title: 'M3 · Карта и игра',
-                          text: 'Карта — основной экран. Своя страна открывает экономику, чужая — дипломатию и разведку.',
                         ),
                       ),
                     ],
@@ -245,8 +245,8 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Выбери страну на карте и начни партию: экономика, бюджет, '
-            'стабильность, договоры, санкции, разведка и ход дня уже работают.',
+            'Выбери страну на карте и начни партию: экономика, дипломатия, '
+            'разведка, война за регионы и ход дня уже работают.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.65),
               height: 1.45,
@@ -299,7 +299,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.6.0'),
+        title: const Text('Версия 0.7.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -310,9 +310,11 @@ class _HomePageState extends State<HomePage> {
             '• торговые соглашения, пакты, экономические и военные союзы;\n'
             '• санкции, осуждение и гуманитарная помощь;\n'
             '• разведка: 4 операции, шансы, провал, утечка и последствия;\n'
-            '• без разведки точные данные о чужой стране скрыты;\n'
+            '• война: бои за соседние регионы, оккупация, военный счёт;\n'
+            '• мир: белый мир, репарации, аннексия и капитуляция;\n'
+            '• призыв союзников и военная усталость;\n'
             '• сохранения: автосейв и 3 ручных слота.\n\n'
-            'Дальше по плану: войны за регионы и стратегический ИИ.',
+            'Дальше по плану: стратегический ИИ, события и баланс.',
           ),
         ),
         actions: [

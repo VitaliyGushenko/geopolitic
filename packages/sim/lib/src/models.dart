@@ -1,4 +1,4 @@
-const int currentSaveSchemaVersion = 3;
+const int currentSaveSchemaVersion = 4;
 
 double _asDouble(dynamic value, [double fallback = 0]) {
   if (value is num) return value.toDouble();
@@ -186,12 +186,20 @@ class RegionState {
     required this.gdp,
     required this.unrest,
     required this.fortification,
+    this.occupierId = '',
+    this.neighbors = const [],
   });
 
   final String id;
   final String name;
   final String countryId;
   final String ownerId;
+
+  /// Страна, которая контролирует регион. Пусто — регион у владельца.
+  final String occupierId;
+
+  /// Соседние регионы по карте; нужны для войны и фронта.
+  final List<String> neighbors;
 
   /// Население в миллионах.
   final double population;
@@ -202,8 +210,14 @@ class RegionState {
   final double unrest;
   final double fortification;
 
+  bool get isOccupied => occupierId.isNotEmpty && occupierId != ownerId;
+
+  String get controllerId => occupierId.isEmpty ? ownerId : occupierId;
+
   RegionState copyWith({
     String? ownerId,
+    String? occupierId,
+    List<String>? neighbors,
     double? population,
     double? gdp,
     double? unrest,
@@ -214,6 +228,8 @@ class RegionState {
       name: name,
       countryId: countryId,
       ownerId: ownerId ?? this.ownerId,
+      occupierId: occupierId ?? this.occupierId,
+      neighbors: neighbors ?? this.neighbors,
       population: population ?? this.population,
       gdp: gdp ?? this.gdp,
       unrest: unrest ?? this.unrest,
@@ -226,6 +242,8 @@ class RegionState {
     'name': name,
     'countryId': countryId,
     'ownerId': ownerId,
+    'occupierId': occupierId,
+    'neighbors': neighbors,
     'population': population,
     'gdp': gdp,
     'unrest': unrest,
@@ -233,11 +251,18 @@ class RegionState {
   };
 
   factory RegionState.fromJson(Map<String, dynamic> json) {
+    final rawNeighbors = json['neighbors'];
     return RegionState(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       countryId: json['countryId']?.toString() ?? '',
       ownerId: json['ownerId']?.toString() ?? '',
+      occupierId: json['occupierId']?.toString() ?? '',
+      neighbors: rawNeighbors is List
+          ? rawNeighbors
+                .map((value) => value.toString())
+                .toList(growable: false)
+          : const [],
       population: _asDouble(json['population']),
       gdp: _asDouble(json['gdp']),
       unrest: _asDouble(json['unrest']),
@@ -646,6 +671,171 @@ class IntelEffect {
   }
 }
 
+enum PeaceOffer {
+  whitePeace('white', 'Белый мир'),
+  reparations('reparations', 'Репарации'),
+  annexOccupied('annex', 'Аннексия оккупированного'),
+  capitulate('capitulate', 'Капитуляция');
+
+  const PeaceOffer(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static PeaceOffer? fromCode(String code) {
+    for (final offer in values) {
+      if (offer.code == code) return offer;
+    }
+    return null;
+  }
+}
+
+class War {
+  const War({
+    required this.id,
+    required this.attackerId,
+    required this.defenderId,
+    required this.startDay,
+    this.attackerAllies = const [],
+    this.defenderAllies = const [],
+    this.attackerVictories = 0,
+    this.defenderVictories = 0,
+    this.lastBattleDay = -1,
+    this.fullOccupationSince,
+  });
+
+  factory War.start({
+    required String attackerId,
+    required String defenderId,
+    required int startDay,
+  }) {
+    return War(
+      id: '$attackerId|$defenderId|$startDay',
+      attackerId: attackerId,
+      defenderId: defenderId,
+      startDay: startDay,
+    );
+  }
+
+  final String id;
+  final String attackerId;
+  final String defenderId;
+  final int startDay;
+  final List<String> attackerAllies;
+  final List<String> defenderAllies;
+  final int attackerVictories;
+  final int defenderVictories;
+
+  /// День последнего боя; не больше одного боя за день на войну.
+  final int lastBattleDay;
+
+  /// День, с которого защитник полностью оккупирован; null — не оккупирован.
+  final int? fullOccupationSince;
+
+  List<String> get attackerSide => [attackerId, ...attackerAllies];
+  List<String> get defenderSide => [defenderId, ...defenderAllies];
+
+  bool involves(String countryId) =>
+      isAttackerSide(countryId) || isDefenderSide(countryId);
+
+  bool isAttackerSide(String countryId) =>
+      attackerId == countryId || attackerAllies.contains(countryId);
+
+  bool isDefenderSide(String countryId) =>
+      defenderId == countryId || defenderAllies.contains(countryId);
+
+  String leaderOf(String countryId) {
+    if (isAttackerSide(countryId)) return attackerId;
+    if (isDefenderSide(countryId)) return defenderId;
+    return '';
+  }
+
+  String opponentLeaderOf(String countryId) {
+    if (isAttackerSide(countryId)) return defenderId;
+    if (isDefenderSide(countryId)) return attackerId;
+    return '';
+  }
+
+  List<String> sideOf(String countryId) {
+    if (isAttackerSide(countryId)) return attackerSide;
+    if (isDefenderSide(countryId)) return defenderSide;
+    return const [];
+  }
+
+  List<String> alliesOf(String countryId) {
+    if (isAttackerSide(countryId)) return attackerAllies;
+    if (isDefenderSide(countryId)) return defenderAllies;
+    return const [];
+  }
+
+  War copyWith({
+    List<String>? attackerAllies,
+    List<String>? defenderAllies,
+    int? attackerVictories,
+    int? defenderVictories,
+    int? lastBattleDay,
+    int? fullOccupationSince,
+    bool clearFullOccupation = false,
+  }) {
+    return War(
+      id: id,
+      attackerId: attackerId,
+      defenderId: defenderId,
+      startDay: startDay,
+      attackerAllies: attackerAllies ?? this.attackerAllies,
+      defenderAllies: defenderAllies ?? this.defenderAllies,
+      attackerVictories: attackerVictories ?? this.attackerVictories,
+      defenderVictories: defenderVictories ?? this.defenderVictories,
+      lastBattleDay: lastBattleDay ?? this.lastBattleDay,
+      fullOccupationSince: clearFullOccupation
+          ? null
+          : fullOccupationSince ?? this.fullOccupationSince,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'attackerId': attackerId,
+    'defenderId': defenderId,
+    'startDay': startDay,
+    'attackerAllies': attackerAllies,
+    'defenderAllies': defenderAllies,
+    'attackerVictories': attackerVictories,
+    'defenderVictories': defenderVictories,
+    'lastBattleDay': lastBattleDay,
+    'fullOccupationSince': fullOccupationSince,
+  };
+
+  factory War.fromJson(Map<String, dynamic> json) {
+    final attackerId = json['attackerId']?.toString() ?? '';
+    final defenderId = json['defenderId']?.toString() ?? '';
+    if (attackerId.isEmpty || defenderId.isEmpty) {
+      throw const FormatException('Война без участников');
+    }
+    List<String> allies(String key) {
+      final raw = json[key];
+      if (raw is! List) return const [];
+      return raw.map((value) => value.toString()).toList(growable: false);
+    }
+
+    final startDay = _asInt(json['startDay']);
+    return War(
+      id: json['id']?.toString() ?? '$attackerId|$defenderId|$startDay',
+      attackerId: attackerId,
+      defenderId: defenderId,
+      startDay: startDay,
+      attackerAllies: allies('attackerAllies'),
+      defenderAllies: allies('defenderAllies'),
+      attackerVictories: _asInt(json['attackerVictories']),
+      defenderVictories: _asInt(json['defenderVictories']),
+      lastBattleDay: _asInt(json['lastBattleDay'], -1),
+      fullOccupationSince: json['fullOccupationSince'] is num
+          ? (json['fullOccupationSince'] as num).toInt()
+          : null,
+    );
+  }
+}
+
 class WorldState {
   const WorldState({
     required this.seed,
@@ -662,6 +852,7 @@ class WorldState {
     this.intelMissions = const [],
     this.intelReveals = const [],
     this.intelEffects = const [],
+    this.wars = const [],
     this.schemaVersion = currentSaveSchemaVersion,
   });
 
@@ -696,6 +887,9 @@ class WorldState {
 
   /// Активные эффекты саботажа и дестабилизации.
   final List<IntelEffect> intelEffects;
+
+  /// Активные войны.
+  final List<War> wars;
   final int schemaVersion;
 
   static final DateTime startDate = DateTime.utc(2027, 1, 1);
@@ -725,6 +919,7 @@ class WorldState {
     List<IntelMission>? intelMissions,
     List<IntelReveal>? intelReveals,
     List<IntelEffect>? intelEffects,
+    List<War>? wars,
     int? schemaVersion,
   }) {
     return WorldState(
@@ -742,6 +937,7 @@ class WorldState {
       intelMissions: intelMissions ?? this.intelMissions,
       intelReveals: intelReveals ?? this.intelReveals,
       intelEffects: intelEffects ?? this.intelEffects,
+      wars: wars ?? this.wars,
       schemaVersion: schemaVersion ?? this.schemaVersion,
     );
   }
@@ -766,6 +962,7 @@ class WorldState {
     'intelMissions': [for (final mission in intelMissions) mission.toJson()],
     'intelReveals': [for (final reveal in intelReveals) reveal.toJson()],
     'intelEffects': [for (final effect in intelEffects) effect.toJson()],
+    'wars': [for (final war in wars) war.toJson()],
   };
 
   factory WorldState.fromJson(Map<String, dynamic> json) {
@@ -886,6 +1083,20 @@ class WorldState {
       }
     }
 
+    final wars = <War>[];
+    final rawWars = json['wars'];
+    if (rawWars is List) {
+      for (final item in rawWars) {
+        if (item is Map<String, dynamic>) {
+          try {
+            wars.add(War.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую запись войны.
+          }
+        }
+      }
+    }
+
     final rawConfig = json['config'];
     return WorldState(
       schemaVersion: _asInt(json['schemaVersion'], currentSaveSchemaVersion),
@@ -908,6 +1119,7 @@ class WorldState {
       intelMissions: intelMissions,
       intelReveals: intelReveals,
       intelEffects: intelEffects,
+      wars: wars,
     );
   }
 }

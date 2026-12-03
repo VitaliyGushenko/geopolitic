@@ -42,11 +42,16 @@ class WorldFactory {
       final country = countries[region.country];
       if (country == null) continue;
       final count = math.max(1, map.regionsOf(region.country).length);
+      final neighbors = <String>[
+        for (final index in region.neighbors)
+          if (index >= 0 && index < map.regions.length) map.regions[index].id,
+      ];
       regions[region.id] = RegionState(
         id: region.id,
         name: region.name,
         countryId: region.country,
         ownerId: region.country,
+        neighbors: neighbors,
         population: country.population / count,
         gdp: country.gdp / count,
         unrest: 0,
@@ -63,5 +68,26 @@ class WorldFactory {
       news: const [],
       config: EconomyConfig.defaults,
     );
+  }
+
+  /// Восстанавливает соседство регионов для старых сейвов без поля neighbors.
+  static WorldState attachNeighbors(WorldState state, WorldMapData map) {
+    final byId = <String, MapRegion>{
+      for (final region in map.regions) region.id: region,
+    };
+    var changed = false;
+    final regions = <String, RegionState>{...state.regions};
+    for (final entry in state.regions.entries) {
+      final mapRegion = byId[entry.key];
+      if (mapRegion == null || entry.value.neighbors.isNotEmpty) continue;
+      final neighbors = <String>[
+        for (final index in mapRegion.neighbors)
+          if (index >= 0 && index < map.regions.length) map.regions[index].id,
+      ];
+      if (neighbors.isEmpty) continue;
+      regions[entry.key] = entry.value.copyWith(neighbors: neighbors);
+      changed = true;
+    }
+    return changed ? state.copyWith(regions: regions) : state;
   }
 }

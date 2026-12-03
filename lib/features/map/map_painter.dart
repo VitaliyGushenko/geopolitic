@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'map_data.dart';
@@ -60,6 +61,8 @@ class WorldMapPainter extends CustomPainter {
     this.selectedCountry,
     this.selectedRegion,
     this.playerCountryId,
+    this.occupations = const {},
+    this.owners = const {},
   });
 
   final WorldMapData data;
@@ -68,6 +71,12 @@ class WorldMapPainter extends CustomPainter {
   final String? selectedCountry;
   final int? selectedRegion;
   final String? playerCountryId;
+
+  /// regionId -> страна-оккупант.
+  final Map<String, String> occupations;
+
+  /// regionId -> фактический владелец (для аннексий).
+  final Map<String, String> owners;
 
   final ui.Paint _ocean = ui.Paint()..color = const ui.Color(0xFF08111F);
   final ui.Paint _fill = ui.Paint()..style = ui.PaintingStyle.fill;
@@ -79,6 +88,9 @@ class WorldMapPainter extends CustomPainter {
     ..style = ui.PaintingStyle.stroke
     ..strokeCap = ui.StrokeCap.round
     ..strokeJoin = ui.StrokeJoin.round;
+  final ui.Paint _hatch = ui.Paint()
+    ..style = ui.PaintingStyle.stroke
+    ..strokeCap = ui.StrokeCap.butt;
 
   @override
   void paint(ui.Canvas canvas, ui.Size size) {
@@ -112,9 +124,12 @@ class WorldMapPainter extends CustomPainter {
     canvas.scale(side);
 
     if (lowZoom) {
-      _paintCountries(canvas, visible, borderWidth);
+      _paintCountries(canvas, visible);
+      _paintChangedOwners(canvas, visible);
+      _paintOccupations(canvas, visible, pixelsPerUnit);
+      _paintCountryBorders(canvas, visible, borderWidth);
     } else {
-      _paintRegions(canvas, visible, borderWidth);
+      _paintRegions(canvas, visible, borderWidth, pixelsPerUnit);
     }
 
     final selectedCountryData = selectedCountry == null
@@ -155,7 +170,7 @@ class WorldMapPainter extends CustomPainter {
     }
   }
 
-  void _paintCountries(ui.Canvas canvas, ui.Rect visible, double borderWidth) {
+  void _paintCountries(ui.Canvas canvas, ui.Rect visible) {
     for (final country in data.countries.values) {
       if (!country.bounds.overlaps(visible)) continue;
       final selected = country.id == selectedCountry;
@@ -167,7 +182,13 @@ class WorldMapPainter extends CustomPainter {
       );
       canvas.drawPath(country.path, _fill);
     }
+  }
 
+  void _paintCountryBorders(
+    ui.Canvas canvas,
+    ui.Rect visible,
+    double borderWidth,
+  ) {
     _border
       ..color = const ui.Color(0xAA050B16)
       ..strokeWidth = (borderWidth * 1.4).clamp(0.00001, 0.03);
@@ -177,18 +198,73 @@ class WorldMapPainter extends CustomPainter {
     }
   }
 
-  void _paintRegions(ui.Canvas canvas, ui.Rect visible, double borderWidth) {
+  void _paintChangedOwners(ui.Canvas canvas, ui.Rect visible) {
     for (final region in data.regions) {
       if (!region.bounds.overlaps(visible)) continue;
-      final selected = region.country == selectedCountry;
+      final owner = owners[region.id] ?? region.country;
+      if (owner == region.country) continue;
+      _fill.color = colors.forCountry(owner);
+      canvas.drawPath(region.path, _fill);
+    }
+  }
+
+  void _paintOccupations(
+    ui.Canvas canvas,
+    ui.Rect visible,
+    double pixelsPerUnit,
+  ) {
+    if (occupations.isEmpty) return;
+    final step = (8 / pixelsPerUnit).clamp(0.0005, 0.02);
+    for (final region in data.regions) {
+      if (!region.bounds.overlaps(visible)) continue;
+      final occupier = occupations[region.id];
+      if (occupier == null) continue;
+      final owner = owners[region.id] ?? region.country;
+      final bounds = region.bounds;
+
+      canvas.save();
+      canvas.clipPath(region.path);
+      _fill.color = colors.forCountry(occupier);
+      canvas.drawRect(bounds, _fill);
+
+      _hatch
+        ..color = colors.forCountry(owner).withAlpha(120)
+        ..strokeWidth = (1.4 / pixelsPerUnit).clamp(0.00001, 0.02);
+      for (
+        var x = bounds.left - bounds.height;
+        x < bounds.right + bounds.height;
+        x += step
+      ) {
+        canvas.drawLine(
+          ui.Offset(x, bounds.bottom),
+          ui.Offset(x + bounds.height, bounds.top),
+          _hatch,
+        );
+      }
+      canvas.restore();
+    }
+  }
+
+  void _paintRegions(
+    ui.Canvas canvas,
+    ui.Rect visible,
+    double borderWidth,
+    double pixelsPerUnit,
+  ) {
+    for (final region in data.regions) {
+      if (!region.bounds.overlaps(visible)) continue;
+      final owner = owners[region.id] ?? region.country;
+      final selected = owner == selectedCountry;
       final dimmed = selectedCountry != null && !selected;
       _fill.color = colors.forCountry(
-        region.country,
+        owner,
         selected: selected,
         dimmed: dimmed,
       );
       canvas.drawPath(region.path, _fill);
     }
+
+    _paintOccupations(canvas, visible, pixelsPerUnit);
 
     _border
       ..color = const ui.Color(0x77050B16)
@@ -238,6 +314,8 @@ class WorldMapPainter extends CustomPainter {
         oldDelegate.cameraScale != cameraScale ||
         oldDelegate.selectedCountry != selectedCountry ||
         oldDelegate.selectedRegion != selectedRegion ||
-        oldDelegate.playerCountryId != playerCountryId;
+        oldDelegate.playerCountryId != playerCountryId ||
+        !mapEquals(oldDelegate.occupations, occupations) ||
+        !mapEquals(oldDelegate.owners, owners);
   }
 }

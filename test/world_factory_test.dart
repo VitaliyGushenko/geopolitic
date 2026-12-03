@@ -19,6 +19,22 @@ void main() {
     expect(state.player.name, 'Германия');
     expect(state.player.gdp, greaterThan(0));
     expect(state.player.population, greaterThan(0));
+    expect(
+      state.regions.values.any((region) => region.neighbors.isNotEmpty),
+      isTrue,
+    );
+
+    final deuRegion = state.regions.values.firstWhere(
+      (region) => region.countryId == 'DEU' && region.neighbors.isNotEmpty,
+    );
+    final stripped = state.copyWith(
+      regions: {
+        for (final entry in state.regions.entries)
+          entry.key: entry.value.copyWith(neighbors: const []),
+      },
+    );
+    final restored = WorldFactory.attachNeighbors(stripped, map);
+    expect(restored.regions[deuRegion.id]!.neighbors, isNotEmpty);
 
     for (var day = 0; day < 365; day += 1) {
       state = sim.advanceDay(state).state;
