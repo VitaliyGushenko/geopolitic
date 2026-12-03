@@ -1,0 +1,161 @@
+name: Android release
+
+on:
+  push:
+    tags:
+      - 'game-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия без префикса, например 0.1.1'
+        required: true
+        type: string
+      prerelease:
+        description: 'Опубликовать как prerelease (beta)'
+        required: false
+        default: false
+        type: boolean
+      changelog:
+        description: 'Что изменилось'
+        required: false
+        default: 'Автоматическая сборка.'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            PRERELEASE="${{ inputs.prerelease }}"
+            CHANGELOG="${{ inputs.changelog }}"
+          else
+            VERSION="${GITHUB_REF_NAME#game-v}"
+            PRERELEASE="false"
+            CHANGELOG="$(git log -1 --pretty=%s)"
+          fi
+
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Версия должна быть в формате X.Y.Z, получено: $VERSION"
+            exit 1
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=game-v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "changelog=$CHANGELOG" >> "$GITHUB_OUTPUT"
+
+      - name: Decode signing key
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Секрет KEYSTORE_BASE64 не задан"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/geopolitica.jks
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=geopolitica.jks
+          EOF
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test --no-pub
+
+      - name: Build release APK
+        shell: bash
+        run: |
+          flutter build apk --release \
+            --build-name="${{ steps.version.outputs.version }}" \
+            --build-number="${{ steps.version.outputs.code }}" \
+            --obfuscate \
+            --split-debug-info=build/symbols
+
+      - name: Prepare release assets
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          CHANGELOG: ${{ steps.version.outputs.changelog }}
+        run: |
+          mkdir -p release
+          APK="release/geopolitica-$VERSION.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$APK"
+          SHA256=$(sha256sum "$APK" | awk '{print $1}')
+          SIZE=$(stat -c%s "$APK")
+          export SHA256 SIZE
+          python3 tool/make_update_manifest.py
+          sha256sum "$APK" > release/checksums.txt
+          {
+            echo "Версия: $VERSION ($VERSION_CODE)"
+            echo "SHA-256: $SHA256"
+            echo
+            echo "$CHANGELOG"
+          } > release/notes.md
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          FLAGS=()
+          if [ "$PRERELEASE" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+          gh release create "$TAG" \
+            "release/geopolitica-$VERSION.apk" \
+            release/update.json \
+            release/checksums.txt \
+            --title "Геополитика $VERSION" \
+            --notes-file release/notes.md \
+            "${FLAGS[@]}"
+
+      - name: Upload symbols
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: symbols-${{ steps.version.outputs.version }}
+          path: build/symbols
+          if-no-files-found: ignore
