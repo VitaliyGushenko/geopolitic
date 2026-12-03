@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'features/game/game_screen.dart';
 import 'features/map/map_screen.dart';
 import 'features/updates/update_page.dart';
+import 'services/game/save_repository.dart';
 import 'services/update/update_models.dart';
 import 'services/update/update_service.dart';
 
@@ -48,7 +50,9 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final UpdateService _updates = UpdateService();
+  final SaveRepository _saves = SaveRepository();
   AppVersion? _version;
+  bool _hasAutosave = false;
 
   @override
   void initState() {
@@ -56,6 +60,12 @@ class _HomePageState extends State<HomePage> {
     _updates.currentVersion().then((value) {
       if (mounted) setState(() => _version = value);
     });
+    _refreshAutosave();
+  }
+
+  Future<void> _refreshAutosave() async {
+    final has = await _saves.hasAutosave();
+    if (mounted) setState(() => _hasAutosave = has);
   }
 
   @override
@@ -64,9 +74,19 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  void _openMap() {
-    Navigator.of(context)
+  Future<void> _openMap() async {
+    await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => const MapScreen()));
+    await _refreshAutosave();
+  }
+
+  Future<void> _continueGame() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const GameScreen(continueGame: true),
+      ),
+    );
+    await _refreshAutosave();
   }
 
   void _openUpdates() {
@@ -109,9 +129,9 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _InfoCard(
-                          icon: Icons.flag_outlined,
-                          title: 'Дальше',
-                          text: 'Экономика, дипломатия, разведка и войны. Следующие этапы плана.',
+                          icon: Icons.account_balance_outlined,
+                          title: 'M2 · Экономика',
+                          text: 'Бюджет, налоги, ВВП, стабильность, ход дня и сохранения.',
                         ),
                       ),
                     ],
@@ -218,14 +238,28 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Открой карту, выбери страну и изучи её регионы. '
-            'Это основа для будущих войн, союзов и экономики.',
+            'Выбери страну на карте и начни партию: экономика, бюджет, '
+            'стабильность и ход дня уже работают.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.65),
               height: 1.45,
             ),
           ),
           const SizedBox(height: 20),
+          if (_hasAutosave) ...[
+            FilledButton.icon(
+              onPressed: _continueGame,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Продолжить'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           FilledButton.icon(
             onPressed: _openMap,
             icon: const Icon(Icons.public),
@@ -258,15 +292,17 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.1'),
+        title: const Text('Версия 0.3'),
         content: const SingleChildScrollView(
           child: Text(
-            'Сейчас готов фундамент и карта:\n\n'
+            'Сейчас работают карта и экономика:\n\n'
             '• 2 089 регионов и 249 стран; малые страны объединены;\n'
-            '• выбор страны, зум и информация о регионе;\n'
+            '• выбор страны, карта, регионы и соседи;\n'
+            '• налоги, расходы, ВВП, долг, стабильность и ход дня;\n'
+            '• сохранения: автосейв и 3 ручных слота;\n'
             '• обновление APK из приложения.\n\n'
-            'Дальше по плану: экономика и ход дня, дипломатия и союзы, '
-            'разведка, войны за регионы и ИИ.',
+            'Дальше по плану: дипломатия и союзы, разведка, '
+            'войны за регионы и ИИ.',
           ),
         ),
         actions: [

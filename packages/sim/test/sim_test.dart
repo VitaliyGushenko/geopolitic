@@ -1,0 +1,153 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart';
+import 'package:test/test.dart';
+
+CountryState country(
+  String id, {
+  double gdp = 1000,
+  double population = 50,
+  double taxRate = 0.28,
+  double militaryShare = 0.02,
+  double socialShare = 0.12,
+  double intelShare = 0.005,
+  double infraShare = 0.03,
+  double debt = 400,
+  double treasury = 20,
+  double stability = 60,
+}) {
+  return CountryState(
+    id: id,
+    name: id,
+    population: population,
+    gdp: gdp,
+    taxRate: taxRate,
+    militaryShare: militaryShare,
+    socialShare: socialShare,
+    intelShare: intelShare,
+    infraShare: infraShare,
+    debt: debt,
+    treasury: treasury,
+    stability: stability,
+    infrastructure: 50,
+    tech: 5,
+    manpower: population * 0.005,
+  );
+}
+
+WorldState world() {
+  final a = country('AAA', gdp: 1200, population: 60);
+  final b = country('BBB', gdp: 300, population: 20);
+  return WorldState(
+    seed: 42,
+    day: 0,
+    playerCountryId: 'AAA',
+    countries: {'AAA': a, 'BBB': b},
+    regions: {
+      'AAA-1': const RegionState(
+        id: 'AAA-1',
+        name: 'AAA-1',
+        countryId: 'AAA',
+        ownerId: 'AAA',
+        population: 60,
+        gdp: 1200,
+        unrest: 0,
+        fortification: 0,
+      ),
+      'BBB-1': const RegionState(
+        id: 'BBB-1',
+        name: 'BBB-1',
+        countryId: 'BBB',
+        ownerId: 'BBB',
+        population: 20,
+        gdp: 300,
+        unrest: 0,
+        fortification: 0,
+      ),
+    },
+    news: const [],
+    config: EconomyConfig.defaults,
+  );
+}
+
+void main() {
+  group('экономика', () {
+    test('день приносит доход и меняет ВВП', () {
+      final before = country('AAA');
+      final result = applyCountryDay(before, EconomyConfig.defaults, day: 1);
+
+      expect(result.summary.revenue, greaterThan(0));
+      expect(result.summary.spending, greaterThan(0));
+      expect(result.summary.gdp, greaterThan(0));
+      expect(result.country.gdp, isNot(equals(before.gdp)));
+      expect(result.summary.stability, inInclusiveRange(0, 100));
+    });
+
+    test('дефицит увеличивает долг', () {
+      final before = country(
+        'AAA',
+        militaryShare: 0.08,
+        socialShare: 0.20,
+        infraShare: 0.07,
+        taxRate: 0.15,
+        treasury: 0,
+      );
+      final result = applyCountryDay(before, EconomyConfig.defaults, day: 1);
+
+      expect(result.summary.balance, lessThan(0));
+      expect(result.country.debt, greaterThan(before.debt));
+    });
+
+    test('превью не меняет исходную страну', () {
+      final before = country('AAA');
+      final summary = previewCountryDay(before, EconomyConfig.defaults);
+      expect(summary.gdp, isNot(equals(0)));
+      expect(before.gdp, 1000);
+    });
+  });
+
+  group('мир', () {
+    test('365 дней без NaN и с отчётами', () {
+      var state = world();
+      for (var day = 0; day < 365; day += 1) {
+        state = advanceDay(state).state;
+      }
+
+      expect(state.day, 365);
+      expect(state.date, DateTime.utc(2028, 1, 1));
+      expect(state.news, isNotEmpty);
+      for (final country in state.countries.values) {
+        expect(country.gdp.isFinite, isTrue);
+        expect(country.gdp, greaterThan(0));
+        expect(country.stability, inInclusiveRange(0, 100));
+        expect(country.debt.isFinite, isTrue);
+      }
+    });
+
+    test('сохранение и загрузка не теряют состояние', () {
+      var state = world();
+      for (var day = 0; day < 30; day += 1) {
+        state = advanceDay(state).state;
+      }
+
+      final encoded = SaveCodec.encode(state);
+      final decoded = SaveCodec.decode(encoded);
+
+      expect(decoded.day, state.day);
+      expect(decoded.playerCountryId, state.playerCountryId);
+      expect(
+        decoded.countries['AAA']!.gdp,
+        closeTo(state.countries['AAA']!.gdp, 1e-9),
+      );
+      expect(decoded.regions.length, state.regions.length);
+      expect(decoded.news.length, state.news.length);
+    });
+
+    test('несовместимая схема сохранения отклоняется', () {
+      final encoded = SaveCodec.encode(world());
+      encoded['schemaVersion'] = 999;
+      expect(
+        () => SaveCodec.decode(encoded),
+        throwsA(isA<SaveFormatException>()),
+      );
+    });
+  });
+}

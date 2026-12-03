@@ -100,6 +100,12 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      - name: Test simulation package
+        working-directory: packages/sim
+        run: |
+          dart pub get
+          dart test
+
       - name: Test
         run: flutter test --no-pub
 

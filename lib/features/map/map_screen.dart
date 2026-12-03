@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../game/game_screen.dart';
 import 'map_data.dart';
 import 'map_painter.dart';
 
@@ -192,6 +193,25 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  void _startGame(String countryId) {
+    final data = _data;
+    if (data == null) return;
+    final country = data.country(countryId);
+    if (country == null || !country.sovereign) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Эта территория не является играбельной страной'),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GameScreen(mapData: data, countryId: countryId),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = _data;
@@ -330,6 +350,14 @@ class _MapScreenState extends State<MapScreen> {
                   ],
                 ),
               ),
+              if (_selectedCountry != null) ...[
+                FilledButton.icon(
+                  onPressed: () => _startGame(_selectedCountry!),
+                  icon: const Icon(Icons.play_arrow, size: 18),
+                  label: const Text('Играть'),
+                ),
+                const SizedBox(width: 6),
+              ],
               FilledButton.tonalIcon(
                 onPressed: _pickCountry,
                 icon: const Icon(Icons.public, size: 18),
@@ -409,6 +437,12 @@ class _MapScreenState extends State<MapScreen> {
                   ],
                 ),
               ),
+              FilledButton.icon(
+                onPressed: () => _startGame(region.country),
+                icon: const Icon(Icons.play_arrow, size: 18),
+                label: const Text('Играть'),
+              ),
+              const SizedBox(width: 4),
               TextButton(
                 onPressed: () => _focusCountry(region.country),
                 child: const Text('К стране'),

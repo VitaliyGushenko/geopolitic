@@ -96,6 +96,13 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  geopolitica_sim:
+    dependency: "direct main"
+    description:
+      path: "packages/sim"
+      relative: true
+    source: path
+    version: "0.1.0"
   http:
     dependency: "direct main"
     description:

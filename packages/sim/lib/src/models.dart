@@ -1,0 +1,399 @@
+const int currentSaveSchemaVersion = 1;
+
+double _asDouble(dynamic value, [double fallback = 0]) {
+  if (value is num) return value.toDouble();
+  return fallback;
+}
+
+int _asInt(dynamic value, [int fallback = 0]) {
+  if (value is num) return value.toInt();
+  return fallback;
+}
+
+class EconomyConfig {
+  const EconomyConfig({
+    this.interestRate = 0.04,
+    this.baseGrowth = 0.015,
+    this.infraGrowthFactor = 0.5,
+    this.maxGrowth = 0.08,
+    this.minGrowth = -0.10,
+    this.maxDebtRatioForPenalty = 1.0,
+  });
+
+  final double interestRate;
+  final double baseGrowth;
+  final double infraGrowthFactor;
+  final double maxGrowth;
+  final double minGrowth;
+  final double maxDebtRatioForPenalty;
+
+  static const EconomyConfig defaults = EconomyConfig();
+
+  Map<String, dynamic> toJson() => {
+    'interestRate': interestRate,
+    'baseGrowth': baseGrowth,
+    'infraGrowthFactor': infraGrowthFactor,
+    'maxGrowth': maxGrowth,
+    'minGrowth': minGrowth,
+    'maxDebtRatioForPenalty': maxDebtRatioForPenalty,
+  };
+
+  factory EconomyConfig.fromJson(Map<String, dynamic> json) {
+    return EconomyConfig(
+      interestRate: _asDouble(json['interestRate'], 0.04),
+      baseGrowth: _asDouble(json['baseGrowth'], 0.015),
+      infraGrowthFactor: _asDouble(json['infraGrowthFactor'], 0.5),
+      maxGrowth: _asDouble(json['maxGrowth'], 0.08),
+      minGrowth: _asDouble(json['minGrowth'], -0.10),
+      maxDebtRatioForPenalty: _asDouble(json['maxDebtRatioForPenalty'], 1.0),
+    );
+  }
+}
+
+class CountryState {
+  const CountryState({
+    required this.id,
+    required this.name,
+    required this.population,
+    required this.gdp,
+    required this.taxRate,
+    required this.militaryShare,
+    required this.socialShare,
+    required this.intelShare,
+    required this.infraShare,
+    required this.debt,
+    required this.treasury,
+    required this.stability,
+    required this.infrastructure,
+    required this.tech,
+    required this.manpower,
+  });
+
+  final String id;
+  final String name;
+
+  /// Население в миллионах.
+  final double population;
+
+  /// ВВП в млрд USD.
+  final double gdp;
+
+  final double taxRate;
+  final double militaryShare;
+  final double socialShare;
+  final double intelShare;
+  final double infraShare;
+  final double debt;
+  final double treasury;
+  final double stability;
+  final double infrastructure;
+  final double tech;
+
+  /// Доступные людские ресурсы в миллионах.
+  final double manpower;
+
+  double get gdpPerCapita {
+    if (population <= 0) return 0;
+    return gdp * 1000 / population;
+  }
+
+  double get totalSpendingShare =>
+      militaryShare + socialShare + intelShare + infraShare;
+
+  double get debtRatio => gdp > 0 ? debt / gdp : 0;
+
+  CountryState copyWith({
+    String? name,
+    double? population,
+    double? gdp,
+    double? taxRate,
+    double? militaryShare,
+    double? socialShare,
+    double? intelShare,
+    double? infraShare,
+    double? debt,
+    double? treasury,
+    double? stability,
+    double? infrastructure,
+    double? tech,
+    double? manpower,
+  }) {
+    return CountryState(
+      id: id,
+      name: name ?? this.name,
+      population: population ?? this.population,
+      gdp: gdp ?? this.gdp,
+      taxRate: taxRate ?? this.taxRate,
+      militaryShare: militaryShare ?? this.militaryShare,
+      socialShare: socialShare ?? this.socialShare,
+      intelShare: intelShare ?? this.intelShare,
+      infraShare: infraShare ?? this.infraShare,
+      debt: debt ?? this.debt,
+      treasury: treasury ?? this.treasury,
+      stability: stability ?? this.stability,
+      infrastructure: infrastructure ?? this.infrastructure,
+      tech: tech ?? this.tech,
+      manpower: manpower ?? this.manpower,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'population': population,
+    'gdp': gdp,
+    'taxRate': taxRate,
+    'militaryShare': militaryShare,
+    'socialShare': socialShare,
+    'intelShare': intelShare,
+    'infraShare': infraShare,
+    'debt': debt,
+    'treasury': treasury,
+    'stability': stability,
+    'infrastructure': infrastructure,
+    'tech': tech,
+    'manpower': manpower,
+  };
+
+  factory CountryState.fromJson(Map<String, dynamic> json) {
+    return CountryState(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      population: _asDouble(json['population']),
+      gdp: _asDouble(json['gdp']),
+      taxRate: _asDouble(json['taxRate'], 0.28),
+      militaryShare: _asDouble(json['militaryShare'], 0.02),
+      socialShare: _asDouble(json['socialShare'], 0.12),
+      intelShare: _asDouble(json['intelShare'], 0.005),
+      infraShare: _asDouble(json['infraShare'], 0.03),
+      debt: _asDouble(json['debt']),
+      treasury: _asDouble(json['treasury']),
+      stability: _asDouble(json['stability'], 60),
+      infrastructure: _asDouble(json['infrastructure'], 50),
+      tech: _asDouble(json['tech'], 5),
+      manpower: _asDouble(json['manpower']),
+    );
+  }
+}
+
+class RegionState {
+  const RegionState({
+    required this.id,
+    required this.name,
+    required this.countryId,
+    required this.ownerId,
+    required this.population,
+    required this.gdp,
+    required this.unrest,
+    required this.fortification,
+  });
+
+  final String id;
+  final String name;
+  final String countryId;
+  final String ownerId;
+
+  /// Население в миллионах.
+  final double population;
+
+  /// ВВП в млрд USD.
+  final double gdp;
+
+  final double unrest;
+  final double fortification;
+
+  RegionState copyWith({
+    String? ownerId,
+    double? population,
+    double? gdp,
+    double? unrest,
+    double? fortification,
+  }) {
+    return RegionState(
+      id: id,
+      name: name,
+      countryId: countryId,
+      ownerId: ownerId ?? this.ownerId,
+      population: population ?? this.population,
+      gdp: gdp ?? this.gdp,
+      unrest: unrest ?? this.unrest,
+      fortification: fortification ?? this.fortification,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'countryId': countryId,
+    'ownerId': ownerId,
+    'population': population,
+    'gdp': gdp,
+    'unrest': unrest,
+    'fortification': fortification,
+  };
+
+  factory RegionState.fromJson(Map<String, dynamic> json) {
+    return RegionState(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      countryId: json['countryId']?.toString() ?? '',
+      ownerId: json['ownerId']?.toString() ?? '',
+      population: _asDouble(json['population']),
+      gdp: _asDouble(json['gdp']),
+      unrest: _asDouble(json['unrest']),
+      fortification: _asDouble(json['fortification']),
+    );
+  }
+}
+
+class NewsItem {
+  const NewsItem({
+    required this.day,
+    required this.title,
+    required this.body,
+    required this.type,
+  });
+
+  final int day;
+  final String title;
+  final String body;
+  final String type;
+
+  Map<String, dynamic> toJson() => {
+    'day': day,
+    'title': title,
+    'body': body,
+    'type': type,
+  };
+
+  factory NewsItem.fromJson(Map<String, dynamic> json) {
+    return NewsItem(
+      day: _asInt(json['day']),
+      title: json['title']?.toString() ?? '',
+      body: json['body']?.toString() ?? '',
+      type: json['type']?.toString() ?? 'news',
+    );
+  }
+}
+
+class WorldState {
+  const WorldState({
+    required this.seed,
+    required this.day,
+    required this.playerCountryId,
+    required this.countries,
+    required this.regions,
+    required this.news,
+    required this.config,
+    this.schemaVersion = currentSaveSchemaVersion,
+  });
+
+  final int seed;
+  final int day;
+  final String playerCountryId;
+  final Map<String, CountryState> countries;
+  final Map<String, RegionState> regions;
+  final List<NewsItem> news;
+  final EconomyConfig config;
+  final int schemaVersion;
+
+  static final DateTime startDate = DateTime.utc(2027, 1, 1);
+
+  DateTime get date => startDate.add(Duration(days: day));
+
+  CountryState get player {
+    final country = countries[playerCountryId];
+    if (country == null) {
+      throw StateError('Страна игрока $playerCountryId не найдена');
+    }
+    return country;
+  }
+
+  WorldState copyWith({
+    int? seed,
+    int? day,
+    String? playerCountryId,
+    Map<String, CountryState>? countries,
+    Map<String, RegionState>? regions,
+    List<NewsItem>? news,
+    EconomyConfig? config,
+  }) {
+    return WorldState(
+      seed: seed ?? this.seed,
+      day: day ?? this.day,
+      playerCountryId: playerCountryId ?? this.playerCountryId,
+      countries: countries ?? this.countries,
+      regions: regions ?? this.regions,
+      news: news ?? this.news,
+      config: config ?? this.config,
+      schemaVersion: schemaVersion,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'schemaVersion': schemaVersion,
+    'seed': seed,
+    'day': day,
+    'playerCountryId': playerCountryId,
+    'config': config.toJson(),
+    'countries': {
+      for (final entry in countries.entries) entry.key: entry.value.toJson(),
+    },
+    'regions': {
+      for (final entry in regions.entries) entry.key: entry.value.toJson(),
+    },
+    'news': [for (final item in news) item.toJson()],
+  };
+
+  factory WorldState.fromJson(Map<String, dynamic> json) {
+    final countries = <String, CountryState>{};
+    final rawCountries = json['countries'];
+    if (rawCountries is Map) {
+      for (final entry in rawCountries.entries) {
+        if (entry.value is Map<String, dynamic>) {
+          final country = CountryState.fromJson(
+            entry.value as Map<String, dynamic>,
+          );
+          countries[country.id] = country;
+        }
+      }
+    }
+
+    final regions = <String, RegionState>{};
+    final rawRegions = json['regions'];
+    if (rawRegions is Map) {
+      for (final entry in rawRegions.entries) {
+        if (entry.value is Map<String, dynamic>) {
+          final region = RegionState.fromJson(
+            entry.value as Map<String, dynamic>,
+          );
+          regions[region.id] = region;
+        }
+      }
+    }
+
+    final news = <NewsItem>[];
+    final rawNews = json['news'];
+    if (rawNews is List) {
+      for (final item in rawNews) {
+        if (item is Map<String, dynamic>) {
+          news.add(NewsItem.fromJson(item));
+        }
+      }
+    }
+
+    final rawConfig = json['config'];
+    return WorldState(
+      schemaVersion: _asInt(json['schemaVersion'], currentSaveSchemaVersion),
+      seed: _asInt(json['seed']),
+      day: _asInt(json['day']),
+      playerCountryId: json['playerCountryId']?.toString() ?? '',
+      countries: countries,
+      regions: regions,
+      news: news,
+      config: rawConfig is Map<String, dynamic>
+          ? EconomyConfig.fromJson(rawConfig)
+          : EconomyConfig.defaults,
+    );
+  }
+}

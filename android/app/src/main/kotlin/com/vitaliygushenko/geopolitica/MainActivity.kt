@@ -22,6 +22,7 @@ class MainActivity : FlutterActivity() {
                     when (call.method) {
                         "getVersion" -> result.success(versionInfo())
                         "getCacheDir" -> result.success(cacheDir.absolutePath)
+                        "getFilesDir" -> result.success(filesDir.absolutePath)
                         "getLastUpdateCheck" -> result.success(
                             getSharedPreferences(prefsName, MODE_PRIVATE)
                                 .getLong("last_update_check", 0L),
