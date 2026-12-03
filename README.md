@@ -2,10 +2,42 @@
 
 Мобильная геополитическая стратегия для Android: любая страна, регионы вместо неделимых государств, экономика, дипломатия, разведка и войны.
 
-Сейчас в репозитории — **M0**: каркас Flutter-приложения и механизм обновления APK из самого приложения. Игровая логика появится на следующих этапах.
+Сейчас готовы **M0 и M1**:
+
+- карта мира из **4 590 регионов** и **249 стран** (199 суверенных в выборе страны);
+- зум, панорамирование, выбор страны и региона, соседи и подсветка владельца;
+- горизонтальная ориентация;
+- обновление APK из самого приложения через GitHub Releases.
+
+Игровая экономика, дипломатия и войны — следующие этапы.
 
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
 - Релизы и APK: [GitHub Releases](https://github.com/VitaliyGushenko/geopolitic/releases)
+
+## Карта
+
+Данные: **Natural Earth 1:10m Admin-1** (public domain), 4 596 исходных объектов.
+После упрощения и слияния стран — 4 590 регионов, 249 стран, файл `assets/map/world.json` размером **4,58 МБ**.
+
+Что делает пайплайн `tool/map/build_map.js`:
+
+1. читает TopoJSON после mapshaper (simplify 10%, сохранение топологии);
+2. проецирует координаты в Web Mercator и нормализует в 0..1;
+3. разрывает кольца на ±180°, чтобы Аляска, Чукотка и Фиджи не рисовали полосу через весь мир;
+4. строит соседство через `topojson.neighbors`;
+5. собирает объединённые контуры стран через `topojson.merge`;
+6. берёт русские названия из `name_ru` / `NAME_RU`, label-точки стран — из `LABEL_X/Y`.
+
+Пересборка карты:
+
+```bash
+npm install mapshaper topojson-client
+mapshaper ne_10m_admin_1_states_provinces.shp -simplify 10% keep-shapes -o format=topojson adm1.topojson
+mapshaper ne_10m_admin_0_countries.shp -o format=geojson adm0.json
+NODE_PATH=./node_modules node tool/map/build_map.js adm1.topojson adm0.json assets/map/world.json
+```
+
+Рендер: `CustomPainter` + `InteractiveViewer`. На низком зуме рисуются объединённые страны, на высоком — регионы; отсечение по viewport, подпись только у выбранного региона.
 
 ## Стек
 
@@ -40,7 +72,7 @@ $env:ANDROID_SDK_ROOT = 'D:\dev\android-sdk'
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --build-name=0.1.0 --build-number=100
+flutter build apk --release --build-name=0.2.0 --build-number=200
 ```
 
 Для подписи локальной release-сборки нужен `android/key.properties` (в репозиторий не попадает):
@@ -54,15 +86,26 @@ storeFile=D:/dev/keystore/geopolitica.jks
 
 В CI файл и keystore создаются из секретов `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`.
 
+## Веб-превью карты
+
+Для быстрой проверки UI без Android-устройства:
+
+```bash
+flutter build web --release -t lib/map_preview.dart
+python -m http.server 8080 --directory build/web
+```
+
+Основное приложение — Android-only; `lib/map_preview.dart` нужен только для визуальной проверки карты.
+
 ## Релиз
 
 Версия хранится в `pubspec.yaml`, но CI переопределяет её из тега:
 
 ```bash
-git tag game-v0.1.1
-git push origin game-v0.1.1
+git tag game-v0.2.0
+git push origin game-v0.2.0
 ```
 
-Workflow `Android release` соберёт APK, посчитает SHA-256, создаст `update.json`, опубликует GitHub Release `game-v0.1.1` и приложит APK, манифест и checksums. Приложение 0.1.0 увидит обновление при следующем запуске.
+Workflow `Android release` соберёт APK, посчитает SHA-256, создаст `update.json`, опубликует GitHub Release и приложит APK, манифест и checksums. Предыдущая установленная версия увидит обновление при следующем запуске.
 
 Не коммитьте keystore, `key.properties` и пароли. Потеря ключа означает невозможность обновить уже установленные копии.

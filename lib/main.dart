@@ -1,8 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'features/map/map_screen.dart';
+import 'features/updates/update_page.dart';
 import 'services/update/update_models.dart';
 import 'services/update/update_service.dart';
 
@@ -34,213 +34,49 @@ class GeopoliticaApp extends StatelessWidget {
         colorScheme: scheme,
         scaffoldBackgroundColor: const Color(0xFF0B1020),
       ),
-      home: const UpdatePage(),
+      home: const HomePage(),
     );
   }
 }
 
-class UpdatePage extends StatefulWidget {
-  const UpdatePage({super.key});
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
 
   @override
-  State<UpdatePage> createState() => _UpdatePageState();
+  State<HomePage> createState() => _HomePageState();
 }
 
-class _UpdatePageState extends State<UpdatePage> {
-  final UpdateService _service = UpdateService();
-
-  AppVersion? _current;
-  UpdateInfo? _update;
-  File? _downloaded;
-
-  bool _checking = false;
-  bool _downloading = false;
-  bool _cancelRequested = false;
-  double _progress = 0;
-  String? _status;
+class _HomePageState extends State<HomePage> {
+  final UpdateService _updates = UpdateService();
+  AppVersion? _version;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
+    _updates.currentVersion().then((value) {
+      if (mounted) setState(() => _version = value);
+    });
   }
 
   @override
   void dispose() {
-    _service.dispose();
+    _updates.dispose();
     super.dispose();
   }
 
-  Future<void> _bootstrap() async {
-    final current = await _service.currentVersion();
-    if (!mounted) return;
-    setState(() => _current = current);
-    await _check(force: false, auto: true);
+  void _openMap() {
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const MapScreen()));
   }
 
-  Future<void> _check({bool force = true, bool auto = false}) async {
-    if (_checking || _downloading) return;
-
-    setState(() {
-      _checking = true;
-      if (!auto) _status = 'Проверяю GitHub Releases…';
-    });
-
-    final result = await _service.check(force: force);
-    if (!mounted) return;
-
-    setState(() {
-      _checking = false;
-      _current = result.current;
-      _update = result.update;
-      _downloaded = null;
-      _status = switch (result.status) {
-        UpdateCheckStatus.available => null,
-        UpdateCheckStatus.upToDate => 'Установлена последняя версия.',
-        UpdateCheckStatus.skipped => null,
-        UpdateCheckStatus.error =>
-          result.message ?? 'Не удалось проверить обновления.',
-      };
-    });
-
-    final update = result.update;
-    if (update != null && update.isForcedFor(result.current)) {
-      _showForcedDialog(update);
-    }
-  }
-
-  Future<void> _downloadAndInstall() async {
-    final update = _update;
-    if (update == null || _downloading) return;
-
-    final ready = _downloaded;
-    if (ready != null && await ready.exists()) {
-      await _install(ready);
-      return;
-    }
-
-    setState(() {
-      _downloading = true;
-      _cancelRequested = false;
-      _progress = 0;
-      _status = 'Скачивание…';
-    });
-
-    try {
-      final file = await _service.download(
-        update,
-        onProgress: (value) {
-          if (!mounted) return;
-          setState(() {
-            _progress = value;
-            _status = 'Скачивание… ${(value * 100).round()}%';
-          });
-        },
-        isCancelled: () => _cancelRequested,
-      );
-
-      if (!mounted) return;
-      setState(() {
-        _downloading = false;
-        _downloaded = file;
-        _status = 'Скачано. Открываю установщик…';
-      });
-      await _install(file);
-    } on UpdateCancelled {
-      if (!mounted) return;
-      setState(() {
-        _downloading = false;
-        _status = 'Загрузка отменена.';
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _downloading = false;
-        _status = null;
-      });
-      await _showError(error.toString());
-    }
-  }
-
-  Future<void> _install(File file) async {
-    try {
-      await _service.install(file);
-      if (!mounted) return;
-      setState(() => _status = 'Установщик открыт. Подтвердите обновление.');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _status = error.toString());
-      await _showError(error.toString(), offerPermission: true);
-    }
-  }
-
-  Future<void> _showError(
-    String message, {
-    bool offerPermission = false,
-  }) async {
-    if (!mounted) return;
-    final allow = offerPermission && message.contains('Разрешите установку');
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Не удалось обновить'),
-        content: Text(message),
-        actions: [
-          if (allow)
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _service.openInstallPermission();
-              },
-              child: const Text('Открыть настройки'),
-            ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Понятно'),
-          ),
-        ],
-      ),
+  void _openUpdates() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const UpdatePage(showBack: true)),
     );
-  }
-
-  Future<void> _showForcedDialog(UpdateInfo update) async {
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Требуется обновление'),
-        content: Text(
-          'Версия ${update.versionName} обязательна для дальнейшей работы. '
-          'Скачать и установить сейчас?',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _downloadAndInstall();
-            },
-            child: const Text('Обновить'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _remindLater() {
-    setState(() {
-      _update = null;
-      _status = 'Напомним при следующем запуске.';
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final current = _current;
-    final update = _update;
-    final width = MediaQuery.sizeOf(context).width;
-    final side = width > 860 ? (width - 820) / 2 : 20.0;
-
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -251,358 +87,236 @@ class _UpdatePageState extends State<UpdatePage> {
           ),
         ),
         child: SafeArea(
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(side, 24, side, 32),
-            children: [
-              _Header(current: current),
-              const SizedBox(height: 28),
-              if (update != null)
-                _UpdateCard(
-                  update: update,
-                  current: current,
-                  downloading: _downloading,
-                  checking: _checking,
-                  progress: _progress,
-                  onInstall: _downloadAndInstall,
-                  onCancel: () => setState(() => _cancelRequested = true),
-                  onLater:
-                      update.isForcedFor(
-                        current ?? const AppVersion(name: '0', code: 0),
-                      )
-                      ? null
-                      : _remindLater,
-                )
-              else
-                _CheckCard(
-                  checking: _checking,
-                  downloading: _downloading,
-                  onCheck: () => _check(force: true),
-                ),
-              if (_status != null) ...[
-                const SizedBox(height: 14),
-                Text(
-                  _status!,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.72),
-                    height: 1.4,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+                children: [
+                  _buildHeader(),
+                  const SizedBox(height: 28),
+                  _buildPrimaryCard(),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _InfoCard(
+                          icon: Icons.map_outlined,
+                          title: 'M1 · Карта мира',
+                          text: '4 590 регионов и 249 стран. Выбери страну и посмотри её административное деление.',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _InfoCard(
+                          icon: Icons.flag_outlined,
+                          title: 'Дальше',
+                          text: 'Экономика, дипломатия, разведка и войны. Следующие этапы плана.',
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-              if (update != null) ...[
-                const SizedBox(height: 16),
-                _ReleaseLink(onTap: _service.openReleasesPage),
-              ] else ...[
-                const SizedBox(height: 16),
-                _ReleaseLink(onTap: _service.openReleasesPage),
-              ],
-              const SizedBox(height: 36),
-              Text(
-                'Обновления скачиваются с GitHub Releases и проверяются по SHA-256. '
-                'Android покажет системное подтверждение установки — это нормально.',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.38),
-                  fontSize: 12,
-                  height: 1.5,
-                ),
+                  const SizedBox(height: 18),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _showPlan,
+                      icon: const Icon(Icons.menu_book_outlined, size: 18),
+                      label: const Text('Как устроена версия 0.1'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Обновления скачиваются с GitHub Releases и проверяются по SHA-256.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.38),
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
-}
 
-class _Header extends StatelessWidget {
-  const _Header({required this.current});
-
-  final AppVersion? current;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildHeader() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 54,
-          height: 54,
+          width: 58,
+          height: 58,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
             gradient: const LinearGradient(
               colors: [Color(0xFF6C8CFF), Color(0xFF3D5AFE)],
             ),
           ),
-          child: const Icon(Icons.public, color: Colors.white, size: 30),
+          child: const Icon(Icons.public, color: Colors.white, size: 32),
         ),
-        const SizedBox(width: 14),
-        Expanded(
+        const SizedBox(width: 16),
+        const Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Геополитика',
                 style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
                 ),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: 4),
               Text(
-                current == null
-                    ? 'Проверка обновлений'
-                    : 'Установлено: ${current!.name}',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.55),
-                  fontSize: 13,
-                ),
+                'Современный мир · регионы · дипломатия',
+                style: TextStyle(color: Colors.white54, fontSize: 13),
               ),
             ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            'v${_version?.name ?? '…'}',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ),
       ],
     );
   }
-}
 
-class _CheckCard extends StatelessWidget {
-  const _CheckCard({
-    required this.checking,
-    required this.downloading,
-    required this.onCheck,
-  });
-
-  final bool checking;
-  final bool downloading;
-  final VoidCallback onCheck;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Panel(
+  Widget _buildPrimaryCard() {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: const Color(0xFF151B2E),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0x556C8CFF)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x55000000),
+            blurRadius: 30,
+            offset: Offset(0, 16),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Обновления',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Приложение само проверяет GitHub Releases при запуске, но не чаще раза в 6 часов.',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.62),
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: checking || downloading ? null : onCheck,
-            icon: checking
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh),
-            label: Text(checking ? 'Проверяю…' : 'Проверить обновления'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UpdateCard extends StatelessWidget {
-  const _UpdateCard({
-    required this.update,
-    required this.current,
-    required this.downloading,
-    required this.checking,
-    required this.progress,
-    required this.onInstall,
-    required this.onCancel,
-    required this.onLater,
-  });
-
-  final UpdateInfo update;
-  final AppVersion? current;
-  final bool downloading;
-  final bool checking;
-  final double progress;
-  final VoidCallback onInstall;
-  final VoidCallback onCancel;
-  final VoidCallback? onLater;
-
-  @override
-  Widget build(BuildContext context) {
-    final forced = current != null && update.isForcedFor(current!);
-    return _Panel(
-      accent: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Доступна версия ${update.versionName}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (forced)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0x33FF6B6B),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    'Обязательно',
-                    style: TextStyle(
-                      color: Color(0xFFFF9A9A),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-            ],
+            'Мир на карте',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
-            'Текущая версия: ${current?.name ?? '—'} · ${_formatBytes(update.sizeBytes)}',
+            'Открой карту, выбери страну и изучи её регионы. '
+            'Это основа для будущих войн, союзов и экономики.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
-              fontSize: 13,
+              color: Colors.white.withValues(alpha: 0.65),
+              height: 1.45,
             ),
           ),
-          if (update.changelog.trim().isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                update.changelog.trim(),
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.74),
-                  height: 1.45,
-                  fontSize: 13,
-                ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: _openMap,
+            icon: const Icon(Icons.public),
+            label: const Text('Открыть карту'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(54),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
               ),
             ),
-          ],
-          if (downloading) ...[
-            const SizedBox(height: 18),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: progress == 0 ? null : progress,
-                minHeight: 6,
-                backgroundColor: Colors.white.withValues(alpha: 0.12),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _openUpdates,
+            icon: const Icon(Icons.system_update),
+            label: const Text('Обновления'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              '${(progress * 100).round()}%',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
-                fontSize: 12,
-              ),
-            ),
-          ],
-          const SizedBox(height: 18),
-          if (downloading)
-            OutlinedButton.icon(
-              onPressed: onCancel,
-              icon: const Icon(Icons.close),
-              label: const Text('Отменить загрузку'),
-            )
-          else
-            FilledButton.icon(
-              onPressed: checking ? null : onInstall,
-              icon: const Icon(Icons.download),
-              label: Text(
-                forced
-                    ? 'Скачать и установить'
-                    : 'Обновить до ${update.versionName}',
-              ),
-            ),
-          if (!downloading && onLater != null) ...[
-            const SizedBox(height: 4),
-            TextButton(
-              onPressed: onLater,
-              child: const Text('Напомнить позже'),
-            ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPlan() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Версия 0.1'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Сейчас готов фундамент и карта:\n\n'
+            '• 4 590 регионов первого уровня и 249 стран;\n'
+            '• выбор страны, зум и информация о регионе;\n'
+            '• обновление APK из приложения.\n\n'
+            'Дальше по плану: экономика и ход дня, дипломатия и союзы, '
+            'разведка, войны за регионы и ИИ.',
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Понятно'),
+          ),
         ],
       ),
     );
   }
 }
 
-class _ReleaseLink extends StatelessWidget {
-  const _ReleaseLink({required this.onTap});
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    required this.text,
+  });
 
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        onPressed: onTap,
-        icon: const Icon(Icons.open_in_new, size: 18),
-        label: const Text('Открыть релизы на GitHub'),
-      ),
-    );
-  }
-}
-
-class _Panel extends StatelessWidget {
-  const _Panel({required this.child, this.accent = false});
-
-  final Widget child;
-  final bool accent;
+  final IconData icon;
+  final String title;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF151B2E),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: accent
-              ? const Color(0x556C8CFF)
-              : Colors.white.withValues(alpha: 0.06),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 28,
-            offset: const Offset(0, 14),
+        color: const Color(0x99151B2E),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: const Color(0xFF9DB8FF), size: 22),
+          const SizedBox(height: 10),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(
+            text,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: 12,
+              height: 1.45,
+            ),
           ),
         ],
       ),
-      child: child,
     );
   }
-}
-
-String _formatBytes(int bytes) {
-  if (bytes <= 0) return 'размер неизвестен';
-  final mb = bytes / (1024 * 1024);
-  if (mb >= 1) return '${mb.toStringAsFixed(1)} МБ';
-  final kb = bytes / 1024;
-  return '${kb.toStringAsFixed(0)} КБ';
 }
