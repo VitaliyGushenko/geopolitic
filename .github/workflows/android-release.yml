@@ -110,14 +110,27 @@ jobs:
       - name: Test app
         run: flutter test --no-pub
 
+      - name: Configure Gradle mirrors
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp tool/ci/mirrors.gradle "$HOME/.gradle/init.d/mirrors.gradle"
+
       - name: Build release APK
         shell: bash
         run: |
-          flutter build apk --release \
-            --build-name="${{ steps.version.outputs.version }}" \
-            --build-number="${{ steps.version.outputs.code }}" \
-            --obfuscate \
-            --split-debug-info=build/symbols
+          for attempt in 1 2 3; do
+            if flutter build apk --release \
+              --build-name="${{ steps.version.outputs.version }}" \
+              --build-number="${{ steps.version.outputs.code }}" \
+              --obfuscate \
+              --split-debug-info=build/symbols; then
+              exit 0
+            fi
+            echo "Сборка не удалась (попытка $attempt), повтор через 15 секунд..."
+            sleep 15
+          done
+          exit 1
 
       - name: Prepare release assets
         shell: bash

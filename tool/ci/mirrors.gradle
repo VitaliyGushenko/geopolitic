@@ -1,0 +1,28 @@
+// Gradle init script для CI: Maven Central периодически отдаёт 429
+// общим IP GitHub Actions. Зеркала подключаются до официальных репозиториев.
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+        maven { url = uri('https://maven.aliyun.com/repository/google') }
+        maven { url = uri('https://maven.aliyun.com/repository/public') }
+        google()
+        gradlePluginPortal()
+    }
+}
+
+allprojects {
+    buildscript {
+        repositories {
+            maven { url = uri('https://maven.aliyun.com/repository/google') }
+            maven { url = uri('https://maven.aliyun.com/repository/public') }
+            google()
+            mavenCentral()
+        }
+    }
+    repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/google') }
+        maven { url = uri('https://maven.aliyun.com/repository/public') }
+        google()
+        mavenCentral()
+    }
+}
