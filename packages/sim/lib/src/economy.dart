@@ -47,6 +47,7 @@ CountryDayResult applyCountryDay(
   required int day,
   double growthBonus = 0,
   double techBonus = 0,
+  double stabilityBonus = 0,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
   final revenue = country.gdp * country.taxRate / 365 * stabilityFactor;
@@ -86,6 +87,7 @@ CountryDayResult applyCountryDay(
   if (rawBalance < 0 && treasury <= 0) stability -= 0.02;
   if (growthAnnual > 0.02) stability += 0.01;
   if (stability > 80) stability -= 0.01;
+  stability += stabilityBonus;
   stability = stability.clamp(0.0, 100.0);
 
   final infrastructure =
@@ -136,6 +138,7 @@ DaySummary previewCountryDay(
   int day = 0,
   double growthBonus = 0,
   double techBonus = 0,
+  double stabilityBonus = 0,
 }) {
   return applyCountryDay(
     country,
@@ -143,5 +146,6 @@ DaySummary previewCountryDay(
     day: day,
     growthBonus: growthBonus,
     techBonus: techBonus,
+    stabilityBonus: stabilityBonus,
   ).summary;
 }

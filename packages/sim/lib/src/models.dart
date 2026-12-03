@@ -1,4 +1,4 @@
-const int currentSaveSchemaVersion = 2;
+const int currentSaveSchemaVersion = 3;
 
 double _asDouble(dynamic value, [double fallback = 0]) {
   if (value is num) return value.toDouble();
@@ -422,6 +422,230 @@ class Sanction {
   }
 }
 
+enum IntelOperationType {
+  reconnaissance(
+    'recon',
+    'Разведка',
+    'Раскрывает экономику и армию цели на 30 дней',
+    0.75,
+    0.0001,
+    30,
+    30,
+  ),
+  techTheft(
+    'tech',
+    'Кража технологий',
+    'Повышает ваш технологический уровень',
+    0.55,
+    0.0005,
+    90,
+    0,
+  ),
+  sabotage(
+    'sabotage',
+    'Экономический саботаж',
+    'Бьёт по казне и росту ВВП цели',
+    0.45,
+    0.001,
+    60,
+    90,
+  ),
+  destabilization(
+    'destabilize',
+    'Дестабилизация',
+    'Снижает стабильность и повышает недовольство',
+    0.40,
+    0.001,
+    60,
+    30,
+  );
+
+  const IntelOperationType(
+    this.code,
+    this.label,
+    this.description,
+    this.baseChance,
+    this.moneyShare,
+    this.cooldownDays,
+    this.effectDays,
+  );
+
+  final String code;
+  final String label;
+  final String description;
+
+  /// Базовый шанс успеха до поправок на бюджет, технологии и контрразведку.
+  final double baseChance;
+
+  /// Доля ВВП, которую стоит операция.
+  final double moneyShare;
+
+  final int cooldownDays;
+  final int effectDays;
+
+  static IntelOperationType? fromCode(String code) {
+    for (final type in values) {
+      if (type.code == code) return type;
+    }
+    return null;
+  }
+}
+
+class IntelMission {
+  const IntelMission({
+    required this.actorId,
+    required this.targetId,
+    required this.type,
+    required this.day,
+    required this.success,
+    required this.exposed,
+  });
+
+  final String actorId;
+  final String targetId;
+  final IntelOperationType type;
+  final int day;
+  final bool success;
+
+  /// Провал операции означает утечку: цель узнала об исполнителе.
+  final bool exposed;
+
+  bool involves(String countryId) =>
+      actorId == countryId || targetId == countryId;
+
+  Map<String, dynamic> toJson() => {
+    'actorId': actorId,
+    'targetId': targetId,
+    'type': type.code,
+    'day': day,
+    'success': success,
+    'exposed': exposed,
+  };
+
+  factory IntelMission.fromJson(Map<String, dynamic> json) {
+    final type = IntelOperationType.fromCode(json['type']?.toString() ?? '');
+    final actorId = json['actorId']?.toString() ?? '';
+    final targetId = json['targetId']?.toString() ?? '';
+    if (type == null || actorId.isEmpty || targetId.isEmpty) {
+      throw const FormatException('Некорректная запись разведки');
+    }
+    return IntelMission(
+      actorId: actorId,
+      targetId: targetId,
+      type: type,
+      day: _asInt(json['day']),
+      success: json['success'] == true,
+      exposed: json['exposed'] == true,
+    );
+  }
+}
+
+class IntelReveal {
+  const IntelReveal({
+    required this.actorId,
+    required this.targetId,
+    required this.startDay,
+    required this.expiresDay,
+  });
+
+  final String actorId;
+  final String targetId;
+  final int startDay;
+  final int expiresDay;
+
+  bool isActiveOn(int day) => day < expiresDay;
+
+  Map<String, dynamic> toJson() => {
+    'actorId': actorId,
+    'targetId': targetId,
+    'startDay': startDay,
+    'expiresDay': expiresDay,
+  };
+
+  factory IntelReveal.fromJson(Map<String, dynamic> json) {
+    final actorId = json['actorId']?.toString() ?? '';
+    final targetId = json['targetId']?.toString() ?? '';
+    if (actorId.isEmpty || targetId.isEmpty) {
+      throw const FormatException('Разведданные без участников');
+    }
+    return IntelReveal(
+      actorId: actorId,
+      targetId: targetId,
+      startDay: _asInt(json['startDay']),
+      expiresDay: _asInt(json['expiresDay']),
+    );
+  }
+}
+
+enum IntelEffectType {
+  sabotage('sabotage', 'Экономический саботаж'),
+  destabilization('destabilize', 'Дестабилизация');
+
+  const IntelEffectType(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static IntelEffectType? fromCode(String code) {
+    for (final type in values) {
+      if (type.code == code) return type;
+    }
+    return null;
+  }
+}
+
+class IntelEffect {
+  const IntelEffect({
+    required this.type,
+    required this.actorId,
+    required this.targetId,
+    required this.startDay,
+    required this.expiresDay,
+    required this.magnitude,
+  });
+
+  final IntelEffectType type;
+  final String actorId;
+  final String targetId;
+  final int startDay;
+  final int expiresDay;
+
+  /// Для саботажа — годовой штраф к росту ВВП,
+  /// для дестабилизации — дневной штраф к стабильности.
+  final double magnitude;
+
+  bool isActiveOn(int day) => day < expiresDay;
+
+  bool involves(String countryId) =>
+      actorId == countryId || targetId == countryId;
+
+  Map<String, dynamic> toJson() => {
+    'type': type.code,
+    'actorId': actorId,
+    'targetId': targetId,
+    'startDay': startDay,
+    'expiresDay': expiresDay,
+    'magnitude': magnitude,
+  };
+
+  factory IntelEffect.fromJson(Map<String, dynamic> json) {
+    final type = IntelEffectType.fromCode(json['type']?.toString() ?? '');
+    final actorId = json['actorId']?.toString() ?? '';
+    final targetId = json['targetId']?.toString() ?? '';
+    if (type == null || actorId.isEmpty || targetId.isEmpty) {
+      throw const FormatException('Некорректный эффект разведки');
+    }
+    return IntelEffect(
+      type: type,
+      actorId: actorId,
+      targetId: targetId,
+      startDay: _asInt(json['startDay']),
+      expiresDay: _asInt(json['expiresDay']),
+      magnitude: _asDouble(json['magnitude']),
+    );
+  }
+}
+
 class WorldState {
   const WorldState({
     required this.seed,
@@ -435,6 +659,9 @@ class WorldState {
     this.influence = 5,
     this.treaties = const [],
     this.sanctions = const [],
+    this.intelMissions = const [],
+    this.intelReveals = const [],
+    this.intelEffects = const [],
     this.schemaVersion = currentSaveSchemaVersion,
   });
 
@@ -460,6 +687,15 @@ class WorldState {
 
   /// Санкции: односторонние, с ограниченным сроком.
   final List<Sanction> sanctions;
+
+  /// История разведывательных операций игрока и ИИ.
+  final List<IntelMission> intelMissions;
+
+  /// Успешные разведданные: какие страны раскрыты и до какого дня.
+  final List<IntelReveal> intelReveals;
+
+  /// Активные эффекты саботажа и дестабилизации.
+  final List<IntelEffect> intelEffects;
   final int schemaVersion;
 
   static final DateTime startDate = DateTime.utc(2027, 1, 1);
@@ -486,6 +722,9 @@ class WorldState {
     int? influence,
     List<Treaty>? treaties,
     List<Sanction>? sanctions,
+    List<IntelMission>? intelMissions,
+    List<IntelReveal>? intelReveals,
+    List<IntelEffect>? intelEffects,
     int? schemaVersion,
   }) {
     return WorldState(
@@ -500,6 +739,9 @@ class WorldState {
       influence: influence ?? this.influence,
       treaties: treaties ?? this.treaties,
       sanctions: sanctions ?? this.sanctions,
+      intelMissions: intelMissions ?? this.intelMissions,
+      intelReveals: intelReveals ?? this.intelReveals,
+      intelEffects: intelEffects ?? this.intelEffects,
       schemaVersion: schemaVersion ?? this.schemaVersion,
     );
   }
@@ -521,6 +763,9 @@ class WorldState {
     'influence': influence,
     'treaties': [for (final treaty in treaties) treaty.toJson()],
     'sanctions': [for (final sanction in sanctions) sanction.toJson()],
+    'intelMissions': [for (final mission in intelMissions) mission.toJson()],
+    'intelReveals': [for (final reveal in intelReveals) reveal.toJson()],
+    'intelEffects': [for (final effect in intelEffects) effect.toJson()],
   };
 
   factory WorldState.fromJson(Map<String, dynamic> json) {
@@ -599,6 +844,48 @@ class WorldState {
       }
     }
 
+    final intelMissions = <IntelMission>[];
+    final rawMissions = json['intelMissions'];
+    if (rawMissions is List) {
+      for (final item in rawMissions) {
+        if (item is Map<String, dynamic>) {
+          try {
+            intelMissions.add(IntelMission.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую запись.
+          }
+        }
+      }
+    }
+
+    final intelReveals = <IntelReveal>[];
+    final rawReveals = json['intelReveals'];
+    if (rawReveals is List) {
+      for (final item in rawReveals) {
+        if (item is Map<String, dynamic>) {
+          try {
+            intelReveals.add(IntelReveal.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённые разведданные.
+          }
+        }
+      }
+    }
+
+    final intelEffects = <IntelEffect>[];
+    final rawEffects = json['intelEffects'];
+    if (rawEffects is List) {
+      for (final item in rawEffects) {
+        if (item is Map<String, dynamic>) {
+          try {
+            intelEffects.add(IntelEffect.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённый эффект.
+          }
+        }
+      }
+    }
+
     final rawConfig = json['config'];
     return WorldState(
       schemaVersion: _asInt(json['schemaVersion'], currentSaveSchemaVersion),
@@ -618,6 +905,9 @@ class WorldState {
       ).clamp(0, WorldState.maxInfluence).toInt(),
       treaties: treaties,
       sanctions: sanctions,
+      intelMissions: intelMissions,
+      intelReveals: intelReveals,
+      intelEffects: intelEffects,
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
 import '../game/diplomacy_overview_sheet.dart';
 import '../game/game_screen.dart';
+import '../game/intel_overview_sheet.dart';
 import 'diplomacy_sheet.dart';
 import 'map_data.dart';
 import 'map_painter.dart';
@@ -283,6 +284,17 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  void _openIntel() {
+    final game = _game;
+    if (game == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => IntelOverviewSheet(controller: game),
+    );
+  }
+
   void _showForeignCountry(String countryId) {
     final game = _game;
     final data = _data;
@@ -534,6 +546,12 @@ class _MapScreenState extends State<MapScreen> {
                 onPressed: _openDiplomacy,
                 icon: const Icon(Icons.handshake_outlined),
                 tooltip: 'Договоры и санкции',
+              ),
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                onPressed: _openIntel,
+                icon: const Icon(Icons.radar),
+                tooltip: 'Разведка',
               ),
               const SizedBox(width: 4),
               IconButton.filledTonal(

@@ -1,5 +1,6 @@
 import 'diplomacy.dart';
 import 'economy.dart';
+import 'intel.dart';
 import 'models.dart';
 
 class WorldTickResult {
@@ -18,8 +19,11 @@ WorldTickResult advanceDay(WorldState state) {
       country,
       state.config,
       day: state.day + 1,
-      growthBonus: diplomacyGrowthBonus(state, country.id),
+      growthBonus:
+          diplomacyGrowthBonus(state, country.id) -
+          intelGrowthPenalty(state, country.id),
       techBonus: diplomacyTechBonus(state, country.id),
+      stabilityBonus: -intelStabilityPenalty(state, country.id),
     );
     countries[country.id] = result.country;
     if (country.id == state.playerCountryId) {
@@ -58,8 +62,76 @@ WorldTickResult advanceDay(WorldState state) {
     influence: influence,
   );
   next = _expireDiplomacy(next, nextDay);
+  next = _expireIntel(next, nextDay);
 
   return WorldTickResult(state: next, summary: summary);
+}
+
+WorldState _expireIntel(WorldState state, int day) {
+  final expiredReveals = state.intelReveals
+      .where((reveal) => !reveal.isActiveOn(day))
+      .toList(growable: false);
+  final activeReveals = state.intelReveals
+      .where((reveal) => reveal.isActiveOn(day))
+      .toList(growable: false);
+  final expiredEffects = state.intelEffects
+      .where((effect) => !effect.isActiveOn(day))
+      .toList(growable: false);
+  final activeEffects = state.intelEffects
+      .where((effect) => effect.isActiveOn(day))
+      .toList(growable: false);
+
+  if (expiredReveals.isEmpty && expiredEffects.isEmpty) {
+    return state;
+  }
+
+  var news = state.news;
+  final playerId = state.playerCountryId;
+
+  for (final reveal in expiredReveals) {
+    if (reveal.actorId != playerId) continue;
+    final target = state.countries[reveal.targetId]?.name ?? reveal.targetId;
+    news = [
+      NewsItem(
+        day: day,
+        title: 'Разведданные устарели',
+        body: 'Срок данных о $target истёк.',
+        type: 'intel',
+      ),
+      ...news,
+    ].take(80).toList(growable: false);
+  }
+
+  for (final effect in expiredEffects) {
+    String? body;
+    if (effect.actorId == playerId) {
+      final target = state.countries[effect.targetId]?.name ?? effect.targetId;
+      body = effect.type == IntelEffectType.sabotage
+          ? 'Экономический саботаж против $target завершён.'
+          : 'Дестабилизация $target завершена.';
+    } else if (effect.targetId == playerId) {
+      final actor = state.countries[effect.actorId]?.name ?? effect.actorId;
+      body = effect.type == IntelEffectType.sabotage
+          ? 'Экономическая диверсия $actor против вас завершена.'
+          : 'Дестабилизация со стороны $actor завершена.';
+    }
+    if (body == null) continue;
+    news = [
+      NewsItem(
+        day: day,
+        title: 'Операция завершена',
+        body: body,
+        type: 'intel',
+      ),
+      ...news,
+    ].take(80).toList(growable: false);
+  }
+
+  return state.copyWith(
+    intelReveals: activeReveals,
+    intelEffects: activeEffects,
+    news: news,
+  );
 }
 
 WorldState _expireDiplomacy(WorldState state, int day) {

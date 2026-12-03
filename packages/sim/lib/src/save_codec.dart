@@ -24,7 +24,7 @@ class SaveCodec {
 
     var state = WorldState.fromJson(json);
     if (version < currentSchemaVersion) {
-      // v1 → v2: договоры и санкции появляются пустыми списками.
+      // Старые схемы дополняются пустыми списками новых сущностей.
       state = state.copyWith(schemaVersion: currentSchemaVersion);
     }
     if (state.playerCountryId.isEmpty ||

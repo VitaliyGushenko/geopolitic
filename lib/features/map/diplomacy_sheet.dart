@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import 'intel_section.dart';
 import 'map_data.dart';
 
 /// Карточка чужой страны: отношения, договоры и санкции.
@@ -22,8 +23,15 @@ class ForeignCountrySheet extends StatefulWidget {
 }
 
 class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
+  final ScrollController _scroll = ScrollController();
   String? _message;
   bool _messageOk = true;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   GameController get game => widget.game;
   WorldMapData get data => widget.data;
@@ -51,6 +59,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
 
               final relation = game.relationWith(countryId);
               final influence = game.influence;
+              final revealed = game.isIntelRevealed(countryId);
               final relationColor = relation > 20
                   ? const Color(0xFF9FE3B0)
                   : relation < -20
@@ -58,6 +67,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   : Colors.white70;
 
               return ListView(
+                controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
                 children: [
                   Center(
@@ -135,11 +145,25 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       ),
                       _SheetMetric(
                         label: 'Стабильность',
-                        value: country.stability.toStringAsFixed(0),
+                        value: revealed
+                            ? country.stability.toStringAsFixed(0)
+                            : '—',
                       ),
                       _SheetMetric(
                         label: 'Технологии',
-                        value: country.tech.toStringAsFixed(1),
+                        value: revealed ? country.tech.toStringAsFixed(1) : '—',
+                      ),
+                      _SheetMetric(
+                        label: 'Казна',
+                        value: revealed ? _money(country.treasury) : '—',
+                      ),
+                      _SheetMetric(
+                        label: 'Армия',
+                        value: revealed ? _pct(country.militaryShare) : '—',
+                      ),
+                      _SheetMetric(
+                        label: 'Разведка',
+                        value: revealed ? _pct(country.intelShare) : '—',
                       ),
                       _SheetMetric(
                         label: 'Влияние',
@@ -147,6 +171,17 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       ),
                     ],
                   ),
+                  if (!revealed) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Точные данные об экономике и армии скрыты. '
+                      'Запусти разведку ниже.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.4),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   _SectionTitle('Отношения'),
                   const SizedBox(height: 8),
@@ -194,6 +229,12 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   _SectionTitle('Санкции'),
                   const SizedBox(height: 8),
                   ..._buildSanctions(context, influence),
+                  const SizedBox(height: 18),
+                  IntelSection(
+                    game: game,
+                    countryId: countryId,
+                    onResult: _runIntel,
+                  ),
                   const SizedBox(height: 14),
                   Text(
                     influence > 0
@@ -433,9 +474,25 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
   }
 
   void _run(BuildContext context, sim.DiplomacyOutcome outcome) {
+    _showMessage(outcome.message, outcome.ok && outcome.accepted);
+  }
+
+  void _runIntel(sim.IntelOutcome outcome) {
+    _showMessage(outcome.message, outcome.ok && outcome.success);
+  }
+
+  void _showMessage(String message, bool good) {
     setState(() {
-      _message = outcome.message;
-      _messageOk = outcome.ok && outcome.accepted;
+      _message = message;
+      _messageOk = good;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
     });
   }
 }
@@ -591,3 +648,5 @@ String _num(double value, [int digits = 1]) {
 }
 
 String _money(double value) => '${_num(value)} млрд';
+
+String _pct(double value) => '${(value * 100).toStringAsFixed(1)}%';

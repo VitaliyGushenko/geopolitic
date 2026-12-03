@@ -6,6 +6,7 @@ import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
 import '../map/map_data.dart';
 import 'diplomacy_overview_sheet.dart';
+import 'intel_overview_sheet.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({
@@ -103,6 +104,17 @@ class _GameScreenState extends State<GameScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => DiplomacyOverviewSheet(controller: controller),
+    );
+  }
+
+  void _openIntel() {
+    final controller = _controller;
+    if (controller == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => IntelOverviewSheet(controller: controller),
     );
   }
 
@@ -473,6 +485,12 @@ class _GameScreenState extends State<GameScreen> {
             onPressed: _openDiplomacy,
             icon: const Icon(Icons.handshake_outlined),
             tooltip: 'Договоры и санкции',
+          ),
+          const SizedBox(width: 4),
+          IconButton.filledTonal(
+            onPressed: _openIntel,
+            icon: const Icon(Icons.radar),
+            tooltip: 'Разведка',
           ),
           const SizedBox(width: 4),
           IconButton.filledTonal(

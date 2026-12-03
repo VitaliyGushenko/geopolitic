@@ -285,7 +285,7 @@ void main() {
       expect(decoded.schemaVersion, currentSaveSchemaVersion);
     });
 
-    test('сохранение v1 мигрирует в v2 с пустой дипломатией', () {
+    test('сохранение v1 мигрирует до текущей схемы', () {
       final json = SaveCodec.encode(world());
       json['schemaVersion'] = 1;
       json.remove('treaties');

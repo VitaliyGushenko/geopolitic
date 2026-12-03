@@ -124,4 +124,49 @@ void main() {
     expect(find.text('Ваши санкции действуют'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('карточка страны скрывает данные и запускает разведку', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final game = GameController(world());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: ForeignCountrySheet(
+            game: game,
+            data: testMap(),
+            countryId: 'BBB',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('—'), findsWidgets);
+    expect(find.byKey(const ValueKey('intel-recon')), findsOneWidget);
+    expect(find.byKey(const ValueKey('intel-tech')), findsOneWidget);
+    expect(find.byKey(const ValueKey('intel-sabotage')), findsOneWidget);
+    expect(find.byKey(const ValueKey('intel-destabilize')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('intel-recon')));
+    await tester.pumpAndSettle();
+
+    expect(game.state.intelMissions, hasLength(1));
+    expect(
+      game.state.intelMissions.first.type,
+      sim.IntelOperationType.reconnaissance,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -17,8 +17,11 @@ class GameController extends ChangeNotifier {
     _state.player,
     _state.config,
     day: _state.day + 1,
-    growthBonus: sim.diplomacyGrowthBonus(_state, _state.playerCountryId),
+    growthBonus:
+        sim.diplomacyGrowthBonus(_state, _state.playerCountryId) -
+        sim.intelGrowthPenalty(_state, _state.playerCountryId),
     techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
+    stabilityBonus: -sim.intelStabilityPenalty(_state, _state.playerCountryId),
   );
 
   void setTaxRate(double value) {
@@ -94,6 +97,34 @@ class GameController extends ChangeNotifier {
   int treatyChance(String other, sim.TreatyType type) =>
       sim.diplomacyAcceptanceChance(_state, other, type);
 
+  sim.IntelOutcome runIntelOperation(
+    String other,
+    sim.IntelOperationType type,
+  ) => _applyIntel(sim.runIntelOperation(_state, other, type));
+
+  int intelChance(String other, sim.IntelOperationType type) =>
+      sim.intelSuccessChance(_state, other, type);
+
+  int intelCooldown(String other, sim.IntelOperationType type) =>
+      sim.intelCooldownRemaining(_state, other, type);
+
+  double intelCost(String other, sim.IntelOperationType type) =>
+      sim.intelOperationCost(_state, other, type);
+
+  bool isIntelRevealed(String other) => sim.isIntelRevealed(_state, other);
+
+  sim.IntelReveal? intelReveal(String other) =>
+      sim.activeIntelReveal(_state, _state.playerCountryId, other);
+
+  List<sim.IntelEffect> get activeIntelEffects =>
+      sim.intelEffectsCausedBy(_state, _state.playerCountryId);
+
+  List<sim.IntelEffect> intelEffectsAgainst(String other) =>
+      sim.activeIntelEffectsAgainst(_state, other);
+
+  List<sim.IntelMission> get recentIntelMissions =>
+      sim.recentIntelMissions(_state);
+
   void advanceDay() {
     final result = sim.advanceDay(_state);
     _state = result.state;
@@ -108,6 +139,12 @@ class GameController extends ChangeNotifier {
   }
 
   sim.DiplomacyOutcome _applyDiplomacy(sim.DiplomacyOutcome outcome) {
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.IntelOutcome _applyIntel(sim.IntelOutcome outcome) {
     _state = outcome.state;
     notifyListeners();
     return outcome;
