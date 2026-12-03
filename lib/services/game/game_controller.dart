@@ -38,6 +38,13 @@ class GameController extends ChangeNotifier {
     _updatePlayer(_state.player.copyWith(infraShare: value.clamp(0.01, 0.08)));
   }
 
+  int relationWith(String other) =>
+      sim.relationBetween(_state, _state.playerCountryId, other);
+
+  void improveRelations(String other) => _changeRelation(other, 5);
+
+  void worsenRelations(String other) => _changeRelation(other, -5);
+
   void advanceDay() {
     final result = sim.advanceDay(_state);
     _state = result.state;
@@ -48,6 +55,30 @@ class GameController extends ChangeNotifier {
   void replace(sim.WorldState state) {
     _state = state;
     _lastSummary = null;
+    notifyListeners();
+  }
+
+  void _changeRelation(String other, int delta) {
+    final key = sim.relationKey(_state.playerCountryId, other);
+    final value = (((_state.relations[key] ?? 0) + delta).clamp(
+      -100,
+      100,
+    )).toInt();
+    final target = _state.countries[other]?.name ?? other;
+    final news = [
+      sim.NewsItem(
+        day: _state.day,
+        title: 'Дипломатия',
+        body: 'Отношения с $target: $value.',
+        type: 'diplomacy',
+      ),
+      ..._state.news,
+    ].take(80).toList(growable: false);
+
+    _state = _state.copyWith(
+      relations: {..._state.relations, key: value},
+      news: news,
+    );
     notifyListeners();
   }
 

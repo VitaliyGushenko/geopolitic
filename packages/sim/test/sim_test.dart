@@ -149,5 +149,13 @@ void main() {
         throwsA(isA<SaveFormatException>()),
       );
     });
+
+    test('отношения сохраняются и загружаются', () {
+      final state = world().copyWith(
+        relations: {relationKey('AAA', 'BBB'): 25},
+      );
+      final decoded = SaveCodec.decode(SaveCodec.encode(state));
+      expect(relationBetween(decoded, 'AAA', 'BBB'), 25);
+    });
   });
 }

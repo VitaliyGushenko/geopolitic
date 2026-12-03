@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'features/game/game_screen.dart';
 import 'features/map/map_screen.dart';
 import 'features/updates/update_page.dart';
 import 'services/game/save_repository.dart';
@@ -83,7 +82,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _continueGame() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const GameScreen(continueGame: true),
+        builder: (_) => const MapScreen(continueGame: true),
       ),
     );
     await _refreshAutosave();
@@ -122,8 +121,8 @@ class _HomePageState extends State<HomePage> {
                       Expanded(
                         child: _InfoCard(
                           icon: Icons.map_outlined,
-                          title: 'M1 · Карта мира',
-                          text: '2 089 регионов и 249 стран. Малые страны объединены, чтобы по ним было удобно тапать.',
+                          title: 'M3 · Карта и игра',
+                          text: 'Карта — основной экран. Своя страна открывает экономику, чужая — дипломатию.',
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -292,16 +291,16 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.3'),
+        title: const Text('Версия 0.4'),
         content: const SingleChildScrollView(
           child: Text(
-            'Сейчас работают карта и экономика:\n\n'
+            'Сейчас карта — основной игровой экран:\n\n'
             '• 2 089 регионов и 249 стран; малые страны объединены;\n'
-            '• выбор страны, карта, регионы и соседи;\n'
+            '• тап по своей стране — экономика, по чужой — карточка страны;\n'
             '• налоги, расходы, ВВП, долг, стабильность и ход дня;\n'
-            '• сохранения: автосейв и 3 ручных слота;\n'
-            '• обновление APK из приложения.\n\n'
-            'Дальше по плану: дипломатия и союзы, разведка, '
+            '• базовые отношения: улучшить или ухудшить;\n'
+            '• сохранения: автосейв и 3 ручных слота.\n\n'
+            'Дальше по плану: союзы и санкции, разведка, '
             'войны за регионы и ИИ.',
           ),
         ),

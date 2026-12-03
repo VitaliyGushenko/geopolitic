@@ -2,12 +2,26 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/game/game_controller.dart';
+import '../../services/game/save_repository.dart';
+import '../../services/game/world_factory.dart';
 import '../game/game_screen.dart';
 import 'map_data.dart';
 import 'map_painter.dart';
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key});
+  const MapScreen({
+    super.key,
+    this.continueGame = false,
+    this.repository,
+    this.initialData,
+    this.initialGame,
+  });
+
+  final bool continueGame;
+  final SaveRepository? repository;
+  final WorldMapData? initialData;
+  final GameController? initialGame;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -17,11 +31,13 @@ class _MapScreenState extends State<MapScreen> {
   static const double _mapSize = 2048;
 
   final TransformationController _controller = TransformationController();
+  late final SaveRepository _saves;
   MapColors? _colors;
 
   WorldMapData? _data;
   MapRegion? _selectedRegion;
   String? _selectedCountry;
+  GameController? _game;
   double _cameraScale = 1;
   bool _loading = true;
   bool _fitted = false;
@@ -31,12 +47,21 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    _saves = widget.repository ?? SaveRepository();
+    final initialGame = widget.initialGame;
+    if (initialGame != null) {
+      _game = initialGame;
+      _game!.addListener(_onGameChanged);
+      _selectedCountry = initialGame.state.playerCountryId;
+    }
     _controller.addListener(_onTransformChanged);
     _load();
   }
 
   @override
   void dispose() {
+    _game?.removeListener(_onGameChanged);
+    _game?.dispose();
     _controller.removeListener(_onTransformChanged);
     _controller.dispose();
     super.dispose();
@@ -55,15 +80,23 @@ class _MapScreenState extends State<MapScreen> {
       _error = null;
     });
     try {
-      final data = await WorldMapData.load();
+      final data = widget.initialData ?? await WorldMapData.load();
       if (!mounted) return;
       setState(() {
         _data = data;
         _colors = MapColors(data.colorIndex);
       });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_fitted) _fitWorld();
-      });
+      if (_game != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focusCountry(_game!.state.playerCountryId);
+        });
+      } else if (widget.continueGame) {
+        await _loadAutosave();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_fitted) _fitWorld();
+        });
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -71,6 +104,35 @@ class _MapScreenState extends State<MapScreen> {
         _error = 'Не удалось загрузить карту: $error';
       });
     }
+  }
+
+  Future<void> _loadAutosave() async {
+    final state = await _saves.loadAutosave();
+    if (!mounted) return;
+    if (state == null) {
+      setState(() => _loading = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_fitted) _fitWorld();
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Сохранение не найдено')));
+      return;
+    }
+
+    final game = GameController(state);
+    game.addListener(_onGameChanged);
+    setState(() {
+      _game = game;
+      _selectedCountry = state.playerCountryId;
+      _selectedRegion = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusCountry(state.playerCountryId);
+    });
+  }
+
+  void _onGameChanged() {
+    if (mounted) setState(() {});
   }
 
   Matrix4 _cameraMatrix(double scale, double dx, double dy) {
@@ -140,6 +202,8 @@ class _MapScreenState extends State<MapScreen> {
       _selectedCountry = countryId;
       _selectedRegion = null;
       _cameraScale = scale;
+      _fitted = true;
+      _loading = false;
     });
   }
 
@@ -163,11 +227,66 @@ class _MapScreenState extends State<MapScreen> {
     final scene = _controller.toScene(details.localPosition);
     final point = Offset(scene.dx / _mapSize, scene.dy / _mapSize);
     final region = data.regionAt(point);
+    final game = _game;
 
-    setState(() {
-      _selectedRegion = region;
-      _selectedCountry = region?.country;
-    });
+    if (game == null) {
+      setState(() {
+        _selectedRegion = region;
+        _selectedCountry = region?.country;
+      });
+      return;
+    }
+
+    if (region == null) {
+      setState(() => _selectedCountry = game.state.playerCountryId);
+      return;
+    }
+
+    if (region.country == game.state.playerCountryId) {
+      setState(() {
+        _selectedCountry = game.state.playerCountryId;
+        _selectedRegion = null;
+      });
+      _openEconomy();
+    } else {
+      setState(() {
+        _selectedCountry = region.country;
+        _selectedRegion = null;
+      });
+      _showForeignCountry(region.country);
+    }
+  }
+
+  void _openEconomy() {
+    final game = _game;
+    final data = _data;
+    if (game == null || data == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            GameScreen(mapData: data, controller: game, repository: _saves),
+      ),
+    );
+  }
+
+  void _showForeignCountry(String countryId) {
+    final game = _game;
+    final data = _data;
+    if (game == null || data == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) =>
+          _ForeignCountrySheet(game: game, data: data, countryId: countryId),
+    );
+  }
+
+  void _advanceDay() {
+    final game = _game;
+    if (game == null) return;
+    game.advanceDay();
+    _saves.autosave(game.state);
   }
 
   Future<void> _pickCountry() async {
@@ -205,23 +324,36 @@ class _MapScreenState extends State<MapScreen> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GameScreen(mapData: data, countryId: countryId),
-      ),
-    );
+
+    final state = WorldFactory.create(data, countryId);
+    final game = GameController(state);
+    game.addListener(_onGameChanged);
+
+    setState(() {
+      _game?.removeListener(_onGameChanged);
+      _game?.dispose();
+      _game = game;
+      _selectedCountry = countryId;
+      _selectedRegion = null;
+    });
+    _focusCountry(countryId);
+    _saves.autosave(state);
   }
 
   @override
   Widget build(BuildContext context) {
     final data = _data;
+    final game = _game;
 
     return Scaffold(
       backgroundColor: const Color(0xFF08111F),
       body: LayoutBuilder(
         builder: (context, constraints) {
           _viewport = constraints.biggest;
-          if (!_fitted && data != null) {
+          if (!_fitted &&
+              data != null &&
+              _game == null &&
+              !widget.continueGame) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && !_fitted) _fitWorld();
             });
@@ -232,8 +364,13 @@ class _MapScreenState extends State<MapScreen> {
               if (data != null) _buildMap(data),
               if (data == null || _loading) _buildLoading(),
               if (data != null && !_loading) ...[
-                _buildTopBar(data),
-                if (_selectedRegion != null) _buildRegionPanel(data),
+                if (game != null) ...[
+                  _buildGameTopBar(data, game),
+                  _buildGameBottomBar(),
+                ] else ...[
+                  _buildTopBar(data),
+                  if (_selectedRegion != null) _buildRegionPanel(data),
+                ],
                 _buildZoomControls(),
               ],
             ],
@@ -265,6 +402,7 @@ class _MapScreenState extends State<MapScreen> {
                 colors: _colors!,
                 selectedCountry: _selectedCountry,
                 selectedRegion: _selectedRegion?.index,
+                playerCountryId: _game?.state.playerCountryId,
               ),
             ),
           ),
@@ -294,6 +432,129 @@ class _MapScreenState extends State<MapScreen> {
               const SizedBox(height: 12),
               FilledButton(onPressed: _load, child: const Text('Повторить')),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGameTopBar(WorldMapData data, GameController game) {
+    final player = game.state.player;
+
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 8, 12, 14),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xF208111F), Color(0x0008111F)],
+            ),
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'В меню',
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      player.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '${_formatDate(game.state.date)} · день ${game.state.day + 1}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.55),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(
+                    children: [
+                      _GameChip(label: 'ВВП', value: _money(player.gdp)),
+                      const SizedBox(width: 6),
+                      _GameChip(label: 'Казна', value: _money(player.treasury)),
+                      const SizedBox(width: 6),
+                      _GameChip(
+                        label: 'Стабильность',
+                        value: player.stability.toStringAsFixed(0),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                onPressed: _openEconomy,
+                icon: const Icon(Icons.account_balance_outlined),
+                tooltip: 'Экономика',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGameBottomBar() {
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: 16,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Своя страна — экономика · чужая — дипломатия',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6),
+                fontSize: 11,
+                shadows: const [
+                  Shadow(color: Color(0xCC000000), blurRadius: 4),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            FilledButton.icon(
+              onPressed: _advanceDay,
+              icon: const Icon(Icons.skip_next),
+              label: const Text('Следующий день'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -465,7 +726,7 @@ class _MapScreenState extends State<MapScreen> {
   Widget _buildZoomControls() {
     return Positioned(
       right: 16,
-      bottom: _selectedRegion == null ? 28 : 112,
+      bottom: _game != null ? 96 : (_selectedRegion == null ? 28 : 112),
       child: SafeArea(
         top: false,
         child: Column(
@@ -523,6 +784,259 @@ class _CountryPicker extends StatefulWidget {
   @override
   State<_CountryPicker> createState() => _CountryPickerState();
 }
+
+class _ForeignCountrySheet extends StatelessWidget {
+  const _ForeignCountrySheet({
+    required this.game,
+    required this.data,
+    required this.countryId,
+  });
+
+  final GameController game;
+  final WorldMapData data;
+  final String countryId;
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+      heightFactor: 0.62,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF111A2D),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: game,
+            builder: (context, _) {
+              final meta = data.country(countryId);
+              final country = game.state.countries[countryId];
+              if (country == null) {
+                return const Center(child: Text('Страна не найдена'));
+              }
+
+              final relation = game.relationWith(countryId);
+              final relationColor = relation > 20
+                  ? const Color(0xFF9FE3B0)
+                  : relation < -20
+                  ? const Color(0xFFFF9A9A)
+                  : Colors.white70;
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              meta?.nameRu ?? country.name,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${country.id} · ${meta?.continent ?? ''}',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.5),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: relationColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'Отношения: ${relation > 0 ? '+' : ''}$relation',
+                          style: TextStyle(
+                            color: relationColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 24,
+                    runSpacing: 10,
+                    children: [
+                      _SheetMetric(label: 'ВВП', value: _money(country.gdp)),
+                      _SheetMetric(
+                        label: 'Население',
+                        value: '${_num(country.population)} млн',
+                      ),
+                      _SheetMetric(
+                        label: 'Стабильность',
+                        value: country.stability.toStringAsFixed(0),
+                      ),
+                      _SheetMetric(
+                        label: 'Технологии',
+                        value: country.tech.toStringAsFixed(1),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton.icon(
+                    onPressed: () => game.improveRelations(countryId),
+                    icon: const Icon(Icons.handshake_outlined),
+                    label: const Text('Улучшить отношения'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => game.worsenRelations(countryId),
+                    icon: const Icon(Icons.trending_down),
+                    label: const Text('Ухудшить отношения'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Базовая дипломатия. Союзы, торговля и санкции — следующий этап.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.4),
+                      fontSize: 11,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetMetric extends StatelessWidget {
+  const _SheetMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 130,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GameChip extends StatelessWidget {
+  const _GameChip({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const List<String> _months = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+];
+
+String _formatDate(DateTime date) =>
+    '${date.day} ${_months[date.month - 1]} ${date.year}';
+
+String _num(double value, [int digits = 1]) {
+  final text = value.toStringAsFixed(digits);
+  final parts = text.split('.');
+  final integer = parts[0].replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ' ',
+  );
+  return parts.length > 1 ? '$integer,${parts[1]}' : integer;
+}
+
+String _money(double value) => '${_num(value)} млрд';
 
 class _CountryPickerState extends State<_CountryPicker> {
   final TextEditingController _search = TextEditingController();

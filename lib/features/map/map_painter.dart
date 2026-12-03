@@ -59,6 +59,7 @@ class WorldMapPainter extends CustomPainter {
     required this.colors,
     this.selectedCountry,
     this.selectedRegion,
+    this.playerCountryId,
   });
 
   final WorldMapData data;
@@ -66,6 +67,7 @@ class WorldMapPainter extends CustomPainter {
   final MapColors colors;
   final String? selectedCountry;
   final int? selectedRegion;
+  final String? playerCountryId;
 
   final ui.Paint _ocean = ui.Paint()..color = const ui.Color(0xFF08111F);
   final ui.Paint _fill = ui.Paint()..style = ui.PaintingStyle.fill;
@@ -124,6 +126,17 @@ class WorldMapPainter extends CustomPainter {
         ..color = const ui.Color(0xFFB8CBFF)
         ..strokeWidth = (2.0 / pixelsPerUnit).clamp(0.00001, 0.05);
       canvas.drawPath(selectedCountryData.path, _highlight);
+    }
+
+    final playerCountryData = playerCountryId == null
+        ? null
+        : data.countries[playerCountryId];
+    if (playerCountryData != null &&
+        playerCountryData.bounds.overlaps(visible)) {
+      _highlight
+        ..color = const ui.Color(0xFFFFD166)
+        ..strokeWidth = (2.5 / pixelsPerUnit).clamp(0.00001, 0.06);
+      canvas.drawPath(playerCountryData.path, _highlight);
     }
 
     if (selectedRegionData != null) {
@@ -224,6 +237,7 @@ class WorldMapPainter extends CustomPainter {
     return oldDelegate.data != data ||
         oldDelegate.cameraScale != cameraScale ||
         oldDelegate.selectedCountry != selectedCountry ||
-        oldDelegate.selectedRegion != selectedRegion;
+        oldDelegate.selectedRegion != selectedRegion ||
+        oldDelegate.playerCountryId != playerCountryId;
   }
 }

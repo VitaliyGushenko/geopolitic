@@ -13,12 +13,14 @@ class GameScreen extends StatefulWidget {
     this.countryId,
     this.continueGame = false,
     this.repository,
+    this.controller,
   });
 
   final WorldMapData? mapData;
   final String? countryId;
   final bool continueGame;
   final SaveRepository? repository;
+  final GameController? controller;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -28,6 +30,7 @@ class _GameScreenState extends State<GameScreen> {
   late final SaveRepository _saves;
 
   GameController? _controller;
+  bool _ownsController = true;
   bool _loading = true;
   String? _error;
 
@@ -35,12 +38,20 @@ class _GameScreenState extends State<GameScreen> {
   void initState() {
     super.initState();
     _saves = widget.repository ?? SaveRepository();
-    _init();
+    if (widget.controller != null) {
+      _controller = widget.controller;
+      _ownsController = false;
+      _loading = false;
+    } else {
+      _init();
+    }
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    if (_ownsController) {
+      _controller?.dispose();
+    }
     super.dispose();
   }
 

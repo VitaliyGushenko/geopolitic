@@ -8,8 +8,11 @@
 - малые страны и страны с сотнями мелких единиц агрегированы до удобного для захвата уровня;
 - соседние страны раскрашены в разные цвета (граф-колоринг);
 - зум, панорамирование, выбор страны и региона, соседи и подсветка владельца;
+- карта — основной игровой экран: тап по своей стране открывает экономику, по чужой — дипломатическую карточку;
 - игровой цикл: выбор страны → экономика → «Следующий день»;
 - налоги, расходы, ВВП, долг, стабильность и новости;
+- базовые отношения со странами: улучшить/ухудшить; сохранение отношений в сейве;
+- название `BLR` — «Беларусь»;
 - сохранения: автосейв + 3 ручных слота;
 - горизонтальная ориентация;
 - обновление APK из самого приложения через GitHub Releases.
@@ -95,7 +98,7 @@ $env:ANDROID_SDK_ROOT = 'D:\dev\android-sdk'
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --build-name=0.3.0 --build-number=300
+flutter build apk --release --build-name=0.4.0 --build-number=400
 ```
 
 Для подписи локальной release-сборки нужен `android/key.properties` (в репозиторий не попадает):
@@ -109,27 +112,17 @@ storeFile=D:/dev/keystore/geopolitica.jks
 
 В CI файл и keystore создаются из секретов `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`.
 
-## Веб-превью карты
-
-Для быстрой проверки UI без Android-устройства:
-
-```bash
-flutter build web --release -t lib/map_preview.dart
-python -m http.server 8080 --directory build/web
-```
-
-Основное приложение — Android-only; `lib/map_preview.dart` нужен только для визуальной проверки карты.
-
 ## Релиз
 
 Версия хранится в `pubspec.yaml`, но CI переопределяет её из тега:
 
 ```bash
-git tag game-v0.3.0
-git push origin game-v0.3.0
+git tag game-v0.4.0
+git push origin game-v0.4.0
 ```
 
 Workflow `Android release` соберёт APK, посчитает SHA-256, создаст `update.json`, опубликует GitHub Release и приложит APK, манифест и checksums. Предыдущая установленная версия увидит обновление при следующем запуске.
 
 Не коммитьте keystore, `key.properties` и пароли. Потеря ключа означает невозможность обновить уже установленные копии.
+
 

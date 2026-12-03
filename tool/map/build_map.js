@@ -160,13 +160,22 @@ function slug(value, fallback) {
 
 // --- Страны из ADM0 ---------------------------------------------------------
 
+// Natural Earth отдаёт «Белоруссия»; для игры используем официальное название.
+const COUNTRY_NAME_OVERRIDES = {
+  BLR: 'Беларусь',
+};
+
 const countryMeta = {};
 for (const feature of admin0.features || []) {
   const properties = feature.properties || {};
   const code = properties.ADM0_A3 || properties.ISO_A3 || properties.SOV_A3;
   if (!code || code === '-99') continue;
   countryMeta[code] = {
-    nameRu: properties.NAME_RU || properties.NAME || code,
+    nameRu:
+      COUNTRY_NAME_OVERRIDES[code] ||
+      properties.NAME_RU ||
+      properties.NAME ||
+      code,
     nameEn: properties.NAME_EN || properties.NAME || code,
     continent: properties.CONTINENT || '',
     population: Number(properties.POP_EST) || 0,

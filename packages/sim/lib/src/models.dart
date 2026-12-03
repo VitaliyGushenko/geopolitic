@@ -285,6 +285,7 @@ class WorldState {
     required this.regions,
     required this.news,
     required this.config,
+    this.relations = const {},
     this.schemaVersion = currentSaveSchemaVersion,
   });
 
@@ -295,6 +296,9 @@ class WorldState {
   final Map<String, RegionState> regions;
   final List<NewsItem> news;
   final EconomyConfig config;
+
+  /// Разреженные отношения: ключ `AAA|BBB` -> значение −100…100.
+  final Map<String, int> relations;
   final int schemaVersion;
 
   static final DateTime startDate = DateTime.utc(2027, 1, 1);
@@ -317,6 +321,7 @@ class WorldState {
     Map<String, RegionState>? regions,
     List<NewsItem>? news,
     EconomyConfig? config,
+    Map<String, int>? relations,
   }) {
     return WorldState(
       seed: seed ?? this.seed,
@@ -326,6 +331,7 @@ class WorldState {
       regions: regions ?? this.regions,
       news: news ?? this.news,
       config: config ?? this.config,
+      relations: relations ?? this.relations,
       schemaVersion: schemaVersion,
     );
   }
@@ -343,6 +349,7 @@ class WorldState {
       for (final entry in regions.entries) entry.key: entry.value.toJson(),
     },
     'news': [for (final item in news) item.toJson()],
+    'relations': relations,
   };
 
   factory WorldState.fromJson(Map<String, dynamic> json) {
@@ -382,6 +389,17 @@ class WorldState {
       }
     }
 
+    final relations = <String, int>{};
+    final rawRelations = json['relations'];
+    if (rawRelations is Map) {
+      for (final entry in rawRelations.entries) {
+        final value = entry.value;
+        if (value is num) {
+          relations[entry.key.toString()] = value.toInt();
+        }
+      }
+    }
+
     final rawConfig = json['config'];
     return WorldState(
       schemaVersion: _asInt(json['schemaVersion'], currentSaveSchemaVersion),
@@ -394,6 +412,15 @@ class WorldState {
       config: rawConfig is Map<String, dynamic>
           ? EconomyConfig.fromJson(rawConfig)
           : EconomyConfig.defaults,
+      relations: relations,
     );
   }
+}
+
+String relationKey(String a, String b) {
+  return a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
+}
+
+int relationBetween(WorldState state, String a, String b) {
+  return state.relations[relationKey(a, b)] ?? 0;
 }
