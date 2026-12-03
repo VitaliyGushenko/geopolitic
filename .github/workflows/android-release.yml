@@ -97,16 +97,17 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze
-        run: flutter analyze
-
       - name: Test simulation package
         working-directory: packages/sim
         run: |
           dart pub get
+          dart analyze
           dart test
 
-      - name: Test
+      - name: Analyze app
+        run: flutter analyze lib test
+
+      - name: Test app
         run: flutter test --no-pub
 
       - name: Build release APK
