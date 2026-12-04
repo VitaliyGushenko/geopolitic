@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
+import '../events/event_dialog.dart';
 import '../map/map_data.dart';
 import 'diplomacy_overview_sheet.dart';
 import 'intel_overview_sheet.dart';
@@ -87,6 +88,7 @@ class _GameScreenState extends State<GameScreen> {
         _controller = GameController(state!);
         _loading = false;
       });
+      _maybeShowPendingEvent();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -101,6 +103,17 @@ class _GameScreenState extends State<GameScreen> {
     if (controller == null) return;
     controller.advanceDay();
     _saves.autosave(controller.state);
+    _maybeShowPendingEvent();
+  }
+
+  void _maybeShowPendingEvent() {
+    final controller = _controller;
+    if (controller == null || controller.state.pendingEvent == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showPendingEventDialog(context, controller);
+      if (mounted) _saves.autosave(controller.state);
+    });
   }
 
   void _openDiplomacy() {
@@ -160,6 +173,7 @@ class _GameScreenState extends State<GameScreen> {
     );
     if (state != null && _controller != null) {
       _controller!.replace(state);
+      _maybeShowPendingEvent();
     }
   }
 

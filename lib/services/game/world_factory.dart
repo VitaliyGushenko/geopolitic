@@ -76,6 +76,7 @@ class WorldFactory {
       news: const [],
       config: EconomyConfig.defaults,
       aiDifficulty: difficulty,
+      tutorialDone: false,
     );
   }
 

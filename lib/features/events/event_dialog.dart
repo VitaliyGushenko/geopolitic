@@ -1,0 +1,196 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/game/game_controller.dart';
+
+bool _eventDialogShowing = false;
+
+Future<void> showPendingEventDialog(
+  BuildContext context,
+  GameController controller,
+) async {
+  if (_eventDialogShowing) return;
+  final pending = controller.pendingEvent;
+  final event = controller.pendingEventDefinition;
+  if (pending == null || event == null) return;
+
+  _eventDialogShowing = true;
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _EventDialog(
+        controller: controller,
+        event: event,
+        targetCountryId: pending.targetCountryId,
+      ),
+    );
+  } finally {
+    _eventDialogShowing = false;
+  }
+}
+
+class _EventDialog extends StatelessWidget {
+  const _EventDialog({
+    required this.controller,
+    required this.event,
+    required this.targetCountryId,
+  });
+
+  final GameController controller;
+  final sim.GameEvent event;
+  final String targetCountryId;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = targetCountryId.isEmpty
+        ? null
+        : controller.state.countries[targetCountryId];
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(
+            _eventIcon(event.type),
+            size: 22,
+            color: const Color(0xFF9DB8FF),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(event.title)),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(event.body, style: const TextStyle(height: 1.4)),
+            if (target != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Связанная страна: ${target.name}',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.5),
+                  fontSize: 11,
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            for (var index = 0; index < event.choices.length; index += 1) ...[
+              _ChoiceCard(
+                choice: event.choices[index],
+                onPressed: () {
+                  controller.resolveEvent(index);
+                  Navigator.of(context).pop();
+                },
+              ),
+              if (index < event.choices.length - 1) const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChoiceCard extends StatelessWidget {
+  const _ChoiceCard({required this.choice, required this.onPressed});
+
+  final sim.EventChoice choice;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final effects = _effectSummary(choice.effects);
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              choice.label,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              choice.description,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6),
+                fontSize: 12,
+                height: 1.35,
+              ),
+            ),
+            if (effects.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                effects,
+                style: const TextStyle(color: Color(0xFFFFD166), fontSize: 11),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData _eventIcon(String type) {
+  return switch (type) {
+    'economy' => Icons.trending_up,
+    'politics' => Icons.account_balance,
+    'disaster' => Icons.warning_amber,
+    'tech' => Icons.memory,
+    'diplomacy' => Icons.handshake_outlined,
+    'military' => Icons.military_tech_outlined,
+    'security' => Icons.shield_outlined,
+    _ => Icons.event,
+  };
+}
+
+String _effectSummary(sim.EventEffects effects) {
+  final parts = <String>[];
+  if (effects.treasuryShare != 0) {
+    final pct = (effects.treasuryShare * 100).toStringAsFixed(1);
+    parts.add('казна ${effects.treasuryShare > 0 ? '+' : ''}$pct% ВВП');
+  }
+  if (effects.gdpShare != 0) {
+    final pct = (effects.gdpShare * 100).toStringAsFixed(1);
+    parts.add('ВВП ${effects.gdpShare > 0 ? '+' : ''}$pct%');
+  }
+  if (effects.debtShare != 0) {
+    parts.add('долг ${(effects.debtShare * 100).toStringAsFixed(1)}% ВВП');
+  }
+  if (effects.stability != 0) {
+    parts.add(
+      'стабильность ${effects.stability > 0 ? '+' : ''}'
+      '${effects.stability.toStringAsFixed(0)}',
+    );
+  }
+  if (effects.armyShare != 0) {
+    parts.add(
+      'армия ${effects.armyShare > 0 ? '+' : ''}'
+      '${(effects.armyShare * 100).toStringAsFixed(0)}%',
+    );
+  }
+  if (effects.influence != 0) {
+    parts.add(
+      'влияние ${effects.influence > 0 ? '+' : ''}${effects.influence}',
+    );
+  }
+  if (effects.relationDelta != 0) {
+    parts.add(
+      'отношения ${effects.relationDelta > 0 ? '+' : ''}'
+      '${effects.relationDelta}',
+    );
+  }
+  return parts.join(' · ');
+}

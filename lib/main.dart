@@ -3,6 +3,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import 'features/map/map_screen.dart';
+import 'features/tutorial/tutorial_dialog.dart';
 import 'features/updates/update_page.dart';
 import 'services/game/save_repository.dart';
 import 'services/update/update_models.dart';
@@ -125,6 +126,14 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Expanded(
                         child: _InfoCard(
+                          icon: Icons.event_note_outlined,
+                          title: 'M8 · События',
+                          text: '40 ситуаций с выборами и последствиями, плюс туториал из 6 шагов.',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _InfoCard(
                           icon: Icons.psychology_outlined,
                           title: 'M7 · Стратегический ИИ',
                           text: 'Профили стран, бюджеты, дипломатия, войны, бои и мир. Сложность влияет на агрессию.',
@@ -138,23 +147,26 @@ class _HomePageState extends State<HomePage> {
                           text: 'Армия, гарнизоны, бои на карте, оккупация, мир и союзники.',
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _InfoCard(
-                          icon: Icons.radar,
-                          title: 'M5 · Разведка',
-                          text: 'Четыре операции, шансы, провал и последствия. Без разведки данные о стране скрыты.',
-                        ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 18),
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _showPlan,
-                      icon: const Icon(Icons.menu_book_outlined, size: 18),
-                      label: const Text('Как устроена версия 0.1'),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        TextButton.icon(
+                          onPressed: _showTutorial,
+                          icon: const Icon(Icons.school_outlined, size: 18),
+                          label: const Text('Как играть'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _showPlan,
+                          icon: const Icon(Icons.menu_book_outlined, size: 18),
+                          label: const Text('Как устроена версия 0.1'),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -251,7 +263,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 6),
           Text(
             'Выбери страну на карте и начни партию: экономика, дипломатия, '
-            'разведка, война за регионы и ход дня уже работают.',
+            'разведка, война, события и ИИ уже работают.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.65),
               height: 1.45,
@@ -329,11 +341,19 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _showTutorial() {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => TutorialDialog(onFinish: () {}),
+    );
+  }
+
   void _showPlan() {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.9.0'),
+        title: const Text('Версия 0.10.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -351,8 +371,10 @@ class _HomePageState extends State<HomePage> {
             '• призыв союзников и военная усталость;\n'
             '• стратегический ИИ: профили, бюджеты, дипломатия и войны;\n'
             '• сложность ИИ: лёгкая, обычная, сложная;\n'
+            '• 40 событий с выборами и последствиями;\n'
+            '• туториал из 6 шагов при старте новой партии;\n'
             '• сохранения: автосейв и 3 ручных слота.\n\n'
-            'Дальше по плану: события, туториал и баланс.',
+            'Дальше по плану: финальный рейтинг и релиз v0.1.',
           ),
         ),
         actions: [

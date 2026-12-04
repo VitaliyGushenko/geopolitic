@@ -1,6 +1,7 @@
 import 'ai.dart';
 import 'diplomacy.dart';
 import 'economy.dart';
+import 'events.dart';
 import 'intel.dart';
 import 'models.dart';
 import 'war.dart';
@@ -13,6 +14,7 @@ class WorldTickResult {
 }
 
 WorldTickResult advanceDay(WorldState state) {
+  state = autoResolvePendingEvent(state);
   final countries = <String, CountryState>{};
   DaySummary? playerSummary;
 
@@ -71,6 +73,7 @@ WorldTickResult advanceDay(WorldState state) {
   next = _expireIntel(next, nextDay);
   next = advanceWarDay(next, nextDay);
   next = advanceAi(next);
+  next = maybeTriggerEvent(next);
 
   return WorldTickResult(state: next, summary: summary);
 }

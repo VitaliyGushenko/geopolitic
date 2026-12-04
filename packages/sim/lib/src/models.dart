@@ -1,4 +1,4 @@
-const int currentSaveSchemaVersion = 6;
+const int currentSaveSchemaVersion = 7;
 
 enum AiProfile {
   aggressor('aggressor', 'Агрессор'),
@@ -902,6 +902,36 @@ class War {
   }
 }
 
+class PendingEvent {
+  const PendingEvent({
+    required this.eventId,
+    required this.day,
+    this.targetCountryId = '',
+  });
+
+  final String eventId;
+  final int day;
+  final String targetCountryId;
+
+  Map<String, dynamic> toJson() => {
+    'eventId': eventId,
+    'day': day,
+    'targetCountryId': targetCountryId,
+  };
+
+  factory PendingEvent.fromJson(Map<String, dynamic> json) {
+    final eventId = json['eventId']?.toString() ?? '';
+    if (eventId.isEmpty) {
+      throw const FormatException('Событие без идентификатора');
+    }
+    return PendingEvent(
+      eventId: eventId,
+      day: _asInt(json['day']),
+      targetCountryId: json['targetCountryId']?.toString() ?? '',
+    );
+  }
+}
+
 class WorldState {
   const WorldState({
     required this.seed,
@@ -920,6 +950,9 @@ class WorldState {
     this.intelEffects = const [],
     this.wars = const [],
     this.aiDifficulty = AiDifficulty.normal,
+    this.pendingEvent,
+    this.recentEvents = const [],
+    this.tutorialDone = true,
     this.schemaVersion = currentSaveSchemaVersion,
   });
 
@@ -960,6 +993,15 @@ class WorldState {
 
   /// Сложность стратегического ИИ.
   final AiDifficulty aiDifficulty;
+
+  /// Событие, ожидающее решения игрока.
+  final PendingEvent? pendingEvent;
+
+  /// Последние идентификаторы событий, чтобы не повторяться.
+  final List<String> recentEvents;
+
+  /// Пройден ли туториал.
+  final bool tutorialDone;
   final int schemaVersion;
 
   static final DateTime startDate = DateTime.utc(2027, 1, 1);
@@ -991,6 +1033,10 @@ class WorldState {
     List<IntelEffect>? intelEffects,
     List<War>? wars,
     AiDifficulty? aiDifficulty,
+    PendingEvent? pendingEvent,
+    bool clearPendingEvent = false,
+    List<String>? recentEvents,
+    bool? tutorialDone,
     int? schemaVersion,
   }) {
     return WorldState(
@@ -1010,6 +1056,11 @@ class WorldState {
       intelEffects: intelEffects ?? this.intelEffects,
       wars: wars ?? this.wars,
       aiDifficulty: aiDifficulty ?? this.aiDifficulty,
+      pendingEvent: clearPendingEvent
+          ? null
+          : pendingEvent ?? this.pendingEvent,
+      recentEvents: recentEvents ?? this.recentEvents,
+      tutorialDone: tutorialDone ?? this.tutorialDone,
       schemaVersion: schemaVersion ?? this.schemaVersion,
     );
   }
@@ -1036,6 +1087,9 @@ class WorldState {
     'intelEffects': [for (final effect in intelEffects) effect.toJson()],
     'wars': [for (final war in wars) war.toJson()],
     'aiDifficulty': aiDifficulty.code,
+    'pendingEvent': pendingEvent?.toJson(),
+    'recentEvents': recentEvents,
+    'tutorialDone': tutorialDone,
   };
 
   factory WorldState.fromJson(Map<String, dynamic> json) {
@@ -1170,6 +1224,24 @@ class WorldState {
       }
     }
 
+    PendingEvent? pendingEvent;
+    final rawPending = json['pendingEvent'];
+    if (rawPending is Map<String, dynamic>) {
+      try {
+        pendingEvent = PendingEvent.fromJson(rawPending);
+      } on FormatException {
+        // Пропускаем повреждённое событие.
+      }
+    }
+
+    final recentEvents = <String>[];
+    final rawRecent = json['recentEvents'];
+    if (rawRecent is List) {
+      for (final item in rawRecent) {
+        recentEvents.add(item.toString());
+      }
+    }
+
     final rawConfig = json['config'];
     return WorldState(
       schemaVersion: _asInt(json['schemaVersion'], currentSaveSchemaVersion),
@@ -1196,6 +1268,9 @@ class WorldState {
       aiDifficulty:
           AiDifficulty.fromCode(json['aiDifficulty']?.toString()) ??
           AiDifficulty.normal,
+      pendingEvent: pendingEvent,
+      recentEvents: recentEvents,
+      tutorialDone: json['tutorialDone'] != false,
     );
   }
 }

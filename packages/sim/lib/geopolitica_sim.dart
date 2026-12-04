@@ -3,6 +3,7 @@ library;
 export 'src/ai.dart';
 export 'src/diplomacy.dart';
 export 'src/economy.dart';
+export 'src/events.dart';
 export 'src/intel.dart';
 export 'src/models.dart';
 export 'src/rng.dart';

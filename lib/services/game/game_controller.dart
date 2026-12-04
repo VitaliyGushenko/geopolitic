@@ -54,6 +54,25 @@ class GameController extends ChangeNotifier {
 
   int get maxInfluence => sim.WorldState.maxInfluence;
 
+  sim.PendingEvent? get pendingEvent => _state.pendingEvent;
+
+  sim.GameEvent? get pendingEventDefinition {
+    final pending = _state.pendingEvent;
+    if (pending == null) return null;
+    return sim.eventById(pending.eventId);
+  }
+
+  void resolveEvent(int choiceIndex) {
+    _state = sim.resolveEvent(_state, choiceIndex);
+    notifyListeners();
+  }
+
+  void completeTutorial() {
+    if (_state.tutorialDone) return;
+    _state = _state.copyWith(tutorialDone: true);
+    notifyListeners();
+  }
+
   int relationWith(String other) =>
       sim.relationBetween(_state, _state.playerCountryId, other);
 

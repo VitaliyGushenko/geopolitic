@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'events.dart';
 import 'models.dart';
 import 'rng.dart';
 import 'war.dart';
@@ -138,6 +139,53 @@ WorldState advanceAi(WorldState state) {
 
   next = _aiBattles(next);
   next = _aiPeace(next);
+  next = _maybeAiEvent(next);
+  return next;
+}
+
+WorldState _maybeAiEvent(WorldState state) {
+  if (random01(state.seed, state.day, 'ai-event-trigger') >= 0.08) {
+    return state;
+  }
+  final countries = state.countries.values
+      .where((country) => country.id != state.playerCountryId)
+      .toList(growable: false);
+  if (countries.isEmpty) return state;
+
+  final country =
+      countries[randomInt(
+        state.seed,
+        state.day,
+        'ai-event-country',
+        0,
+        countries.length - 1,
+      )];
+  final trigger = pickEventFor(state, country.id);
+  if (trigger == null) return state;
+  final choice =
+      trigger.event.choices[randomInt(
+        state.seed,
+        state.day,
+        'ai-event-choice|${country.id}|${trigger.event.id}',
+        0,
+        trigger.event.choices.length - 1,
+      )];
+  var next = applyEventChoice(
+    state,
+    country.id,
+    choice,
+    trigger.targetCountryId,
+  );
+  if (trigger.targetCountryId == state.playerCountryId) {
+    next = _withNews(
+      next,
+      title: 'Мировое событие',
+      body:
+          '${_countryName(next, country.id)}: ${trigger.event.title}. '
+          '${choice.label}.',
+      type: 'event',
+    );
+  }
   return next;
 }
 

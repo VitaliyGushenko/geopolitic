@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
+import '../events/event_dialog.dart';
 import '../game/diplomacy_overview_sheet.dart';
 import '../game/game_screen.dart';
 import '../game/intel_overview_sheet.dart';
 import '../game/war_sheet.dart';
+import '../tutorial/tutorial_dialog.dart';
 import 'diplomacy_sheet.dart';
 import 'map_data.dart';
 import 'map_painter.dart';
@@ -149,11 +151,40 @@ class _MapScreenState extends State<MapScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusCountry(loaded.playerCountryId);
     });
+    _maybeShowPendingEvent();
   }
 
   void _onGameChanged() {
     if (!mounted) return;
     setState(_sanitizeWarSelection);
+    _maybeShowPendingEvent();
+  }
+
+  void _maybeShowPendingEvent() {
+    final game = _game;
+    if (game == null || game.state.pendingEvent == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showPendingEventDialog(context, game);
+      if (mounted) _saves.autosave(game.state);
+    });
+  }
+
+  void _maybeShowTutorial(GameController game) {
+    if (game.state.tutorialDone) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => TutorialDialog(
+          onFinish: () {
+            game.completeTutorial();
+            _saves.autosave(game.state);
+          },
+        ),
+      );
+    });
   }
 
   void _sanitizeWarSelection() {
@@ -595,6 +626,8 @@ class _MapScreenState extends State<MapScreen> {
     });
     _focusCountry(countryId);
     _saves.autosave(state);
+    _maybeShowTutorial(game);
+    _maybeShowPendingEvent();
   }
 
   @override
