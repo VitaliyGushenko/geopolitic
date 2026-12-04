@@ -15,10 +15,12 @@ import '../game/diplomacy_overview_sheet.dart';
 import '../game/game_screen.dart';
 import '../game/intel_overview_sheet.dart';
 import '../game/war_sheet.dart';
+import '../news/newspaper_dialog.dart';
 import '../tutorial/tutorial_dialog.dart';
 import '../war/peace_dialog.dart';
 import 'diplomacy_sheet.dart';
 import 'map_data.dart';
+import 'map_focus.dart';
 import 'map_painter.dart';
 
 class MapScreen extends StatefulWidget {
@@ -57,6 +59,9 @@ class _MapScreenState extends State<MapScreen> {
   bool _fitted = false;
   String? _error;
   Size _viewport = Size.zero;
+  bool _overlayBusy = false;
+  bool _overlayScheduled = false;
+  bool _tutorialPending = false;
 
   bool _warMode = false;
   String? _warSourceId;
@@ -69,6 +74,10 @@ class _MapScreenState extends State<MapScreen> {
   Map<String, Color> _conflictSideColors = const {};
   String _conflictTitle = '';
   String? _conflictWarId;
+  String? _focusAllianceId;
+  bool _focusIsAlliance = false;
+  String _focusSubtitle = 'Конфликт на карте';
+  String _focusFounderName = '';
 
   @override
   void initState() {
@@ -161,9 +170,7 @@ class _MapScreenState extends State<MapScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusCountry(loaded.playerCountryId);
     });
-    _maybeShowGameEnd();
-    _maybeShowPendingPeace();
-    _maybeShowPendingEvent();
+    _scheduleOverlays();
   }
 
   void _onGameChanged() {
@@ -172,89 +179,91 @@ class _MapScreenState extends State<MapScreen> {
       _sanitizeWarSelection();
       _sanitizeConflict();
     });
-    _maybeShowGameEnd();
-    _maybeShowPendingPeace();
-    _maybeShowPendingEvent();
+    _scheduleOverlays();
   }
 
   void _sanitizeConflict() {
+    final game = _game;
+    if (game == null) {
+      _clearConflictState();
+      return;
+    }
     final warId = _conflictWarId;
-    if (warId == null) return;
-    final game = _game;
-    if (game == null || game.state.wars.every((war) => war.id != warId)) {
-      _conflictWarId = null;
-      _conflictCountryIds = const {};
-      _conflictSideColors = const {};
-      _conflictTitle = '';
+    if (warId != null && game.state.wars.every((war) => war.id != warId)) {
+      _clearConflictState();
+      return;
+    }
+    final allianceId = _focusAllianceId;
+    if (allianceId != null &&
+        game.state.alliances.every((alliance) => alliance.id != allianceId)) {
+      _clearConflictState();
     }
   }
 
-  void _maybeShowGameEnd() {
-    final game = _game;
-    if (game == null ||
-        game.state.gameEnd == null ||
-        game.state.gameEndAcknowledged) {
-      return;
-    }
+  void _scheduleOverlays() {
+    if (_overlayScheduled || _overlayBusy) return;
+    _overlayScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _overlayScheduled = false;
       if (!mounted) return;
-      final newGame = await showGameEndDialog(context, game);
-      if (!mounted) return;
-      game.acknowledgeGameEnd();
-      _saves.autosave(game.state);
-      if (newGame) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      }
+      await _showOverlays();
     });
   }
 
-  void _maybeShowPendingEvent() {
-    final game = _game;
-    if (game == null ||
-        game.state.gameEnd != null ||
-        game.state.pendingEvent == null ||
-        game.state.pendingPeace != null) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showPendingEventDialog(context, game);
-      if (mounted) _saves.autosave(game.state);
-    });
-  }
+  Future<void> _showOverlays() async {
+    if (_overlayBusy) return;
+    _overlayBusy = true;
+    try {
+      final game = _game;
+      if (game == null || !mounted) return;
 
-  void _maybeShowPendingPeace() {
-    final game = _game;
-    if (game == null ||
-        game.state.gameEnd != null ||
-        game.state.pendingPeace == null) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showPendingPeaceDialog(context, game);
-      if (mounted) {
+      if (game.state.gameEnd != null && !game.state.gameEndAcknowledged) {
+        final newGame = await showGameEndDialog(context, game);
+        if (!mounted) return;
+        game.acknowledgeGameEnd();
         _saves.autosave(game.state);
-        _maybeShowPendingEvent();
+        if (newGame) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          return;
+        }
       }
-    });
-  }
 
-  void _maybeShowTutorial(GameController game) {
-    if (game.state.tutorialDone) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => TutorialDialog(
-          onFinish: () {
-            game.completeTutorial();
-            _saves.autosave(game.state);
-          },
-        ),
-      );
-    });
+      if (game.state.pendingPeace != null) {
+        await showPendingPeaceDialog(context, game);
+        if (!mounted) return;
+        _saves.autosave(game.state);
+      }
+
+      if (game.state.pendingEvent != null) {
+        await showPendingEventDialog(context, game);
+        if (!mounted) return;
+        _saves.autosave(game.state);
+      }
+
+      if (game.newspaperIssue != null) {
+        await showNewspaperDialog(context, game);
+        if (!mounted) return;
+        _saves.autosave(game.state);
+      }
+
+      if (_tutorialPending && !game.state.tutorialDone) {
+        _tutorialPending = false;
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => TutorialDialog(
+            onFinish: () {
+              game.completeTutorial();
+              _saves.autosave(game.state);
+            },
+          ),
+        );
+      } else {
+        _tutorialPending = false;
+      }
+    } finally {
+      _overlayBusy = false;
+    }
   }
 
   void _sanitizeWarSelection() {
@@ -388,6 +397,10 @@ class _MapScreenState extends State<MapScreen> {
     _conflictSideColors = const {};
     _conflictTitle = '';
     _conflictWarId = null;
+    _focusAllianceId = null;
+    _focusIsAlliance = false;
+    _focusSubtitle = 'Конфликт на карте';
+    _focusFounderName = '';
   }
 
   void _clearConflict() {
@@ -527,13 +540,13 @@ class _MapScreenState extends State<MapScreen> {
     final game = _game;
     final data = _data;
     if (game == null || data == null) return;
-    final war = await Navigator.of(context).push<sim.War>(
-      MaterialPageRoute<sim.War>(
+    final focus = await Navigator.of(context).push<MapFocusRequest>(
+      MaterialPageRoute<MapFocusRequest>(
         builder: (_) =>
             GameScreen(mapData: data, controller: game, repository: _saves),
       ),
     );
-    if (war != null && mounted) _focusConflict(war);
+    if (focus != null && mounted) _applyMapFocus(focus);
   }
 
   void _openDiplomacy() {
@@ -561,13 +574,84 @@ class _MapScreenState extends State<MapScreen> {
   Future<void> _openWar() async {
     final game = _game;
     if (game == null) return;
-    final war = await showModalBottomSheet<sim.War>(
+    final focus = await showModalBottomSheet<MapFocusRequest>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => WarSheet(controller: game, mapEnabled: true),
     );
-    if (war != null && mounted) _focusConflict(war);
+    if (focus != null && mounted) _applyMapFocus(focus);
+  }
+
+  void _applyMapFocus(MapFocusRequest focus) {
+    final war = focus.war;
+    if (war != null) {
+      _focusConflict(war);
+      return;
+    }
+    final alliance = focus.alliance;
+    if (alliance != null) _focusAlliance(alliance);
+  }
+
+  void _focusAlliance(sim.Alliance alliance) {
+    final game = _game;
+    final data = _data;
+    if (game == null || data == null) return;
+
+    final base = alliance.type == sim.AllianceType.military
+        ? const Color(0xFFFF6B6B)
+        : const Color(0xFF4FD1A5);
+    final colors = <String, Color>{
+      for (final id in alliance.members)
+        if (game.state.countries.containsKey(id))
+          id: id == alliance.founderId
+              ? base
+              : Color.lerp(base, Colors.white, 0.35)!,
+    };
+    if (colors.isEmpty) return;
+
+    Rect? bounds;
+    for (final id in colors.keys) {
+      final country = data.country(id);
+      if (country == null || country.bounds.isEmpty) continue;
+      bounds = bounds == null
+          ? country.bounds
+          : bounds.expandToInclude(country.bounds);
+    }
+
+    var scale = _cameraScale;
+    if (bounds != null && _viewport.width > 0 && _viewport.height > 0) {
+      final target = math.min(
+        _viewport.width / (bounds.width * _mapSize),
+        _viewport.height / (bounds.height * _mapSize),
+      );
+      scale = (target * 0.82).clamp(0.12, 8.0);
+      final dx = _viewport.width / 2 - bounds.center.dx * _mapSize * scale;
+      final dy = _viewport.height / 2 - bounds.center.dy * _mapSize * scale;
+      _controller.value = _cameraMatrix(scale, dx, dy);
+    }
+
+    final founder =
+        game.state.countries[alliance.founderId]?.name ?? alliance.founderId;
+    setState(() {
+      _warMode = false;
+      _warSourceId = null;
+      _warTargetId = null;
+      _redeployTargetId = null;
+      _selectedRegion = null;
+      _selectedCountry = null;
+      _conflictCountryIds = colors.keys.toSet();
+      _conflictSideColors = colors;
+      _conflictTitle = alliance.name;
+      _conflictWarId = null;
+      _focusAllianceId = alliance.id;
+      _focusIsAlliance = true;
+      _focusSubtitle = alliance.type.label;
+      _focusFounderName = founder;
+      _cameraScale = scale;
+      _fitted = true;
+      _loading = false;
+    });
   }
 
   void _focusConflict(sim.War war) {
@@ -632,6 +716,10 @@ class _MapScreenState extends State<MapScreen> {
       _conflictSideColors = colors;
       _conflictTitle = '$attackerName ↔ $defenderName';
       _conflictWarId = war.id;
+      _focusAllianceId = null;
+      _focusIsAlliance = false;
+      _focusSubtitle = 'Конфликт на карте';
+      _focusFounderName = '';
       _cameraScale = scale;
       _fitted = true;
       _loading = false;
@@ -785,10 +873,8 @@ class _MapScreenState extends State<MapScreen> {
     });
     _focusCountry(countryId);
     _saves.autosave(state);
-    _maybeShowTutorial(game);
-    _maybeShowGameEnd();
-    _maybeShowPendingPeace();
-    _maybeShowPendingEvent();
+    _tutorialPending = true;
+    _scheduleOverlays();
   }
 
   @override
@@ -1080,7 +1166,7 @@ class _MapScreenState extends State<MapScreen> {
                   IconButton.filledTonal(
                     onPressed: _openWar,
                     icon: const Icon(Icons.military_tech_outlined),
-                    tooltip: 'Война',
+                    tooltip: 'Войны и союзы',
                   ),
                   const SizedBox(width: 4),
                   IconButton.filledTonal(
@@ -1147,9 +1233,15 @@ class _MapScreenState extends State<MapScreen> {
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.local_fire_department_outlined,
-                  color: Color(0xFFFF6B6B),
+                Icon(
+                  _focusIsAlliance
+                      ? Icons.diversity_3
+                      : Icons.local_fire_department_outlined,
+                  color: _focusIsAlliance
+                      ? (_conflictSideColors.values.isEmpty
+                            ? const Color(0xFFFFD166)
+                            : _conflictSideColors.values.first)
+                      : const Color(0xFFFF6B6B),
                   size: 20,
                 ),
                 const SizedBox(width: 8),
@@ -1159,7 +1251,7 @@ class _MapScreenState extends State<MapScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Конфликт на карте',
+                        _focusSubtitle,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.45),
                           fontSize: 10,
@@ -1175,24 +1267,48 @@ class _MapScreenState extends State<MapScreen> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 12,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: const [
-                          _LegendDot(
-                            color: Color(0xFFFF6B6B),
-                            text: 'нападавшие',
-                          ),
-                          _LegendDot(color: Color(0xFF6BA8FF), text: 'оборона'),
-                          Text(
-                            'остальные приглушены',
-                            style: TextStyle(
-                              color: Colors.white38,
-                              fontSize: 10,
+                      if (_focusIsAlliance)
+                        Wrap(
+                          spacing: 12,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _LegendDot(
+                              color: _conflictSideColors.values.isEmpty
+                                  ? const Color(0xFFFFD166)
+                                  : _conflictSideColors.values.first,
+                              text: 'участники',
                             ),
-                          ),
-                        ],
-                      ),
+                            Text(
+                              'основатель: $_focusFounderName',
+                              style: const TextStyle(
+                                color: Colors.white38,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        const Wrap(
+                          spacing: 12,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _LegendDot(
+                              color: Color(0xFFFF6B6B),
+                              text: 'нападавшие',
+                            ),
+                            _LegendDot(
+                              color: Color(0xFF6BA8FF),
+                              text: 'оборона',
+                            ),
+                            Text(
+                              'остальные приглушены',
+                              style: TextStyle(
+                                color: Colors.white38,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

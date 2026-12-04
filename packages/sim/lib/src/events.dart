@@ -1432,8 +1432,15 @@ WorldState _withNews(
   required String title,
   required String body,
   required String type,
+  NewsImportance importance = NewsImportance.normal,
 }) {
-  final item = NewsItem(day: state.day, title: title, body: body, type: type);
+  final item = NewsItem(
+    day: state.day,
+    title: title,
+    body: body,
+    type: type,
+    importance: importance,
+  );
   return state.copyWith(
     news: [item, ...state.news].take(80).toList(growable: false),
   );

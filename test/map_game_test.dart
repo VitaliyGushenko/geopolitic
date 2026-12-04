@@ -136,6 +136,11 @@ void main() {
     await tester.tap(find.text('День'));
     await tester.pumpAndSettle();
 
+    if (find.text('МИРОВЫЕ ВЕСТИ').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Закрыть'));
+      await tester.pumpAndSettle();
+    }
+
     expect(find.textContaining('день 2'), findsOneWidget);
     expect(tester.takeException(), isNull);
 

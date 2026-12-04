@@ -60,6 +60,109 @@ class GameController extends ChangeNotifier {
 
   sim.GameEnd? get gameEnd => _state.gameEnd;
 
+  sim.NewspaperIssue? get newspaperIssue => sim.newspaperIssueFor(_state);
+
+  void markNewspaperRead() {
+    _state = sim.markNewspaperRead(_state);
+    notifyListeners();
+  }
+
+  List<sim.Alliance> get worldAlliances {
+    final alliances = [..._state.alliances];
+    alliances.sort((a, b) {
+      final mineA = a.involves(_state.playerCountryId) ? 0 : 1;
+      final mineB = b.involves(_state.playerCountryId) ? 0 : 1;
+      if (mineA != mineB) return mineA.compareTo(mineB);
+      final byMembers = b.members.length.compareTo(a.members.length);
+      if (byMembers != 0) return byMembers;
+      return a.name.compareTo(b.name);
+    });
+    return alliances;
+  }
+
+  List<sim.Alliance> get myAlliances => worldAlliances
+      .where((alliance) => alliance.involves(_state.playerCountryId))
+      .toList(growable: false);
+
+  sim.Alliance? allianceById(String id) => sim.allianceById(_state, id);
+
+  sim.Alliance? get militaryAlliance =>
+      sim.militaryAllianceOf(_state, _state.playerCountryId);
+
+  List<sim.AllianceRequest> get pendingAllianceRequests {
+    final result = <sim.AllianceRequest>[];
+    for (final alliance in _state.alliances) {
+      for (final request in alliance.requests) {
+        if (request.countryId == _state.playerCountryId ||
+            (alliance.involves(_state.playerCountryId) &&
+                request.kind == sim.AllianceRequestKind.application &&
+                !request.hasVote(_state.playerCountryId))) {
+          result.add(request);
+        }
+      }
+    }
+    return result;
+  }
+
+  String? allianceJoinBlock(String allianceId, String countryId) =>
+      sim.allianceJoinBlock(_state, allianceId, countryId);
+
+  int allianceAcceptanceChance(
+    String targetId,
+    List<String> members,
+    sim.AllianceType type,
+  ) => sim.allianceAcceptanceChance(_state, targetId, members, type);
+
+  sim.AllianceOutcome createAlliance(
+    String targetId,
+    sim.AllianceType type,
+    String name,
+  ) => _applyAlliance(
+    sim.createAlliance(_state, _state.playerCountryId, targetId, type, name),
+  );
+
+  sim.AllianceOutcome inviteToAlliance(String allianceId, String targetId) =>
+      _applyAlliance(
+        sim.inviteToAlliance(
+          _state,
+          allianceId,
+          _state.playerCountryId,
+          targetId,
+        ),
+      );
+
+  sim.AllianceOutcome applyToAlliance(String allianceId) => _applyAlliance(
+    sim.applyToAlliance(_state, allianceId, _state.playerCountryId),
+  );
+
+  sim.AllianceOutcome voteAllianceRequest(
+    String allianceId,
+    String requestId,
+    bool approve,
+  ) => _applyAlliance(
+    sim.voteAllianceRequest(
+      _state,
+      allianceId,
+      requestId,
+      _state.playerCountryId,
+      approve,
+    ),
+  );
+
+  sim.AllianceOutcome acceptAllianceInvite(
+    String allianceId,
+    String requestId,
+  ) => _applyAlliance(sim.acceptAllianceInvite(_state, allianceId, requestId));
+
+  sim.AllianceOutcome declineAllianceInvite(
+    String allianceId,
+    String requestId,
+  ) => _applyAlliance(sim.declineAllianceInvite(_state, allianceId, requestId));
+
+  sim.AllianceOutcome leaveAlliance(String allianceId) => _applyAlliance(
+    sim.leaveAlliance(_state, allianceId, _state.playerCountryId),
+  );
+
   sim.WorldRanking get worldRanking => sim.buildWorldRanking(_state);
 
   sim.CountryScore? get playerScore =>
@@ -362,6 +465,12 @@ class GameController extends ChangeNotifier {
   }
 
   sim.PeaceOutcome _applyPeace(sim.PeaceOutcome outcome) {
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.AllianceOutcome _applyAlliance(sim.AllianceOutcome outcome) {
     _state = outcome.state;
     notifyListeners();
     return outcome;

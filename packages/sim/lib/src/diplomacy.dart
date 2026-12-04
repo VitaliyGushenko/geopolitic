@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'alliances.dart';
 import 'models.dart';
 import 'rng.dart';
 
@@ -69,12 +70,14 @@ WorldState _withNews(
   WorldState state, {
   required String title,
   required String body,
+  NewsImportance importance = NewsImportance.normal,
 }) {
   final item = NewsItem(
     day: state.day,
     title: title,
     body: body,
     type: 'diplomacy',
+    importance: importance,
   );
   return state.copyWith(
     news: [item, ...state.news].take(_maxNews).toList(growable: false),
@@ -311,6 +314,12 @@ DiplomacyOutcome proposeTreaty(
 ) {
   final error = _targetError(state, other);
   if (error != null) return _failure(state, error);
+  if (type == TreatyType.militaryAlliance || type == TreatyType.economicUnion) {
+    return _failure(
+      state,
+      'Военные и экономические союзы создаются во вкладке «Союзы»',
+    );
+  }
 
   if (state.influence < type.influenceCost) {
     return _failure(state, 'Нужно ${type.influenceCost} очк. влияния');
@@ -387,6 +396,7 @@ DiplomacyOutcome proposeTreaty(
         '${_countryName(next, state.playerCountryId)} и '
         '${_countryName(next, other)} подписали: '
         '${type.label.toLowerCase()}.',
+    importance: NewsImportance.major,
   );
   return _success(
     next,
@@ -508,6 +518,8 @@ double diplomacyGrowthBonus(WorldState state, String countryId) {
     }
   }
 
+  bonus += allianceGrowthBonus(state, countryId);
+
   for (final sanction in state.sanctions) {
     if (!sanction.isActiveOn(state.day)) continue;
     if (sanction.targetId == countryId) {
@@ -529,5 +541,6 @@ double diplomacyTechBonus(WorldState state, String countryId) {
       bonus += 0.001;
     }
   }
+  bonus += allianceTechBonus(state, countryId);
   return bonus;
 }

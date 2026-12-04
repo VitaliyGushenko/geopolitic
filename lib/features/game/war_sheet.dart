@@ -2,6 +2,8 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../map/map_focus.dart';
+import 'alliances_tab.dart';
 import 'world_conflicts_tab.dart';
 
 class WarSheet extends StatefulWidget {
@@ -45,7 +47,7 @@ class _WarSheetState extends State<WarSheet> {
         child: SafeArea(
           top: false,
           child: DefaultTabController(
-            length: 2,
+            length: 3,
             child: ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
@@ -68,7 +70,7 @@ class _WarSheetState extends State<WarSheet> {
                         children: [
                           const Expanded(
                             child: Text(
-                              'Войны',
+                              'Мировая политика',
                               style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w700,
@@ -97,6 +99,7 @@ class _WarSheetState extends State<WarSheet> {
                       tabs: [
                         Tab(text: 'Мои войны'),
                         Tab(text: 'Мировые конфликты'),
+                        Tab(text: 'Союзы'),
                       ],
                     ),
                     Expanded(
@@ -107,6 +110,12 @@ class _WarSheetState extends State<WarSheet> {
                             controller: controller,
                             mapEnabled: widget.mapEnabled,
                             onShowOnMap: _showWarOnMap,
+                          ),
+                          WorldAlliancesTab(
+                            controller: controller,
+                            onShowOnMap: widget.mapEnabled
+                                ? _showAllianceOnMap
+                                : null,
                           ),
                         ],
                       ),
@@ -151,7 +160,12 @@ class _WarSheetState extends State<WarSheet> {
 
   void _showWarOnMap(sim.War war) {
     if (!mounted) return;
-    Navigator.of(context).pop(war);
+    Navigator.of(context).pop(MapFocusRequest.war(war));
+  }
+
+  void _showAllianceOnMap(sim.Alliance alliance) {
+    if (!mounted) return;
+    Navigator.of(context).pop(MapFocusRequest.alliance(alliance));
   }
 
   Widget _buildWarCard(sim.War war) {
@@ -183,10 +197,6 @@ class _WarSheetState extends State<WarSheet> {
               enemySide.contains(region.controllerId),
         )
         .length;
-    final allies = controller.militaryAllyIds
-        .where((id) => !war.involves(id))
-        .toList(growable: false);
-
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -262,15 +272,6 @@ class _WarSheetState extends State<WarSheet> {
               height: 1.35,
             ),
           ),
-          if (allies.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            const _SectionTitle('Союзники'),
-            const SizedBox(height: 8),
-            for (final allyId in allies) ...[
-              _buildAllyRow(war, allyId),
-              const SizedBox(height: 6),
-            ],
-          ],
           const SizedBox(height: 14),
           const _SectionTitle('Мир'),
           const SizedBox(height: 8),
@@ -334,39 +335,6 @@ class _WarSheetState extends State<WarSheet> {
         ],
       ),
     );
-  }
-
-  Widget _buildAllyRow(sim.War war, String allyId) {
-    final name = controller.state.countries[allyId]?.name ?? allyId;
-    final chance = controller.allyCallChance(war.id, allyId);
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.handshake_outlined, size: 18, color: Colors.white54),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '$name · шанс вступления $chance%',
-              style: const TextStyle(fontSize: 12),
-            ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: () => _runWar(controller.callAllyToWar(war.id, allyId)),
-            child: const Text('Призвать'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _runWar(sim.WarOutcome outcome) {
-    _showMessage(outcome.message, outcome.ok && outcome.accepted);
   }
 
   void _runPeace(sim.PeaceOutcome outcome) {

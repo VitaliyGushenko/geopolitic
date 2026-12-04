@@ -69,7 +69,7 @@ class WorldFactory {
 
     _distributeArmies(regions, countries);
 
-    return WorldState(
+    final state = WorldState(
       seed: 20271231,
       day: 0,
       playerCountryId: playerCountryId,
@@ -81,6 +81,7 @@ class WorldFactory {
       tutorialDone: false,
       ambition: ambition,
     );
+    return seedInitialAlliances(state);
   }
 
   /// Восстанавливает соседство регионов для старых сейвов без поля neighbors.

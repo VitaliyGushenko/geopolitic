@@ -185,13 +185,15 @@ void main() {
           ),
         ],
       );
-      final alliance = warWorld(
-        treaties: [
-          Treaty.between(
-            TreatyType.militaryAlliance,
-            'AAA',
-            'BBB',
-            startDay: 0,
+      final alliance = warWorld().copyWith(
+        alliances: [
+          const Alliance(
+            id: 'AL-TEST',
+            name: 'Тестовый союз',
+            type: AllianceType.military,
+            members: ['AAA', 'BBB'],
+            founderId: 'AAA',
+            createdDay: 0,
           ),
         ],
       );
@@ -213,31 +215,27 @@ void main() {
       expect(result.state.wars.first.defenderId, 'BBB');
     });
 
-    test('союзник защитника может вступить в войну', () {
-      final base = warWorld(
-        treaties: [
-          Treaty.between(
-            TreatyType.militaryAlliance,
-            'BBB',
-            'CCC',
-            startDay: 0,
-          ),
-        ],
-        relations: {relationKey('BBB', 'CCC'): 90},
-      );
+    test('военный союз защитника вступает в войну целиком', () {
+      final base = warWorld(relations: {relationKey('BBB', 'CCC'): 90})
+          .copyWith(
+            alliances: [
+              const Alliance(
+                id: 'AL-TEST',
+                name: 'Тестовый союз',
+                type: AllianceType.military,
+                members: ['BBB', 'CCC'],
+                founderId: 'BBB',
+                createdDay: 0,
+              ),
+            ],
+          );
 
-      War? joined;
-      for (var seed = 0; seed < 100 && joined == null; seed += 1) {
-        final result = declareWar(base.copyWith(seed: seed), 'BBB');
-        if (result.state.wars.isEmpty) continue;
-        final war = result.state.wars.first;
-        if (war.defenderAllies.contains('CCC')) {
-          joined = war;
-        }
-      }
+      final result = declareWar(base, 'BBB');
 
-      expect(joined, isNotNull);
-      expect(joined!.defenderAllies, contains('CCC'));
+      expect(result.ok, isTrue);
+      expect(result.state.wars, hasLength(1));
+      expect(result.state.wars.first.defenderAllies, contains('CCC'));
+      expect(result.state.wars.first.defenderAllianceId, 'AL-TEST');
     });
   });
 

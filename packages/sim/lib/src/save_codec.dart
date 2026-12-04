@@ -1,3 +1,4 @@
+import 'alliances.dart';
 import 'models.dart';
 
 class SaveFormatException implements Exception {
@@ -24,6 +25,9 @@ class SaveCodec {
 
     var state = WorldState.fromJson(json);
     if (version < currentSchemaVersion) {
+      if (version < 12) {
+        state = migrateLegacyTreaties(state);
+      }
       // Старые схемы дополняются пустыми списками новых сущностей.
       state = state.copyWith(schemaVersion: currentSchemaVersion);
     }

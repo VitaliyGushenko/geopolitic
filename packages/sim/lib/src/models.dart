@@ -1,6 +1,6 @@
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 11;
+const int currentSaveSchemaVersion = 12;
 
 enum NationalAmbition {
   survival(
@@ -487,24 +487,46 @@ class RegionState {
   }
 }
 
+enum NewsImportance {
+  minor('minor', 0),
+  normal('normal', 1),
+  major('major', 2),
+  breaking('breaking', 3);
+
+  const NewsImportance(this.code, this.weight);
+
+  final String code;
+  final int weight;
+
+  static NewsImportance fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return NewsImportance.normal;
+  }
+}
+
 class NewsItem {
   const NewsItem({
     required this.day,
     required this.title,
     required this.body,
     required this.type,
+    this.importance = NewsImportance.normal,
   });
 
   final int day;
   final String title;
   final String body;
   final String type;
+  final NewsImportance importance;
 
   Map<String, dynamic> toJson() => {
     'day': day,
     'title': title,
     'body': body,
     'type': type,
+    'importance': importance.code,
   };
 
   factory NewsItem.fromJson(Map<String, dynamic> json) {
@@ -513,6 +535,7 @@ class NewsItem {
       title: json['title']?.toString() ?? '',
       body: json['body']?.toString() ?? '',
       type: json['type']?.toString() ?? 'news',
+      importance: NewsImportance.fromCode(json['importance']?.toString()),
     );
   }
 }
@@ -613,6 +636,215 @@ class Treaty {
       b: b,
       startDay: _asInt(json['startDay']),
       expiresDay: expires is num ? expires.toInt() : null,
+    );
+  }
+}
+
+enum AllianceType {
+  trade('trade', 'Торговый союз'),
+  military('military', 'Военный союз');
+
+  const AllianceType(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static AllianceType? fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return null;
+  }
+}
+
+enum AllianceRequestKind {
+  invite('invite'),
+  application('application');
+
+  const AllianceRequestKind(this.code);
+
+  final String code;
+
+  static AllianceRequestKind? fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return null;
+  }
+}
+
+class AllianceRequest {
+  const AllianceRequest({
+    required this.id,
+    required this.countryId,
+    required this.initiatorId,
+    required this.kind,
+    required this.createdDay,
+    required this.expiresDay,
+    this.votes = const {},
+  });
+
+  final String id;
+  final String countryId;
+  final String initiatorId;
+  final AllianceRequestKind kind;
+  final int createdDay;
+  final int expiresDay;
+
+  /// Голоса участников союза. Отсутствие ключа — голос ещё не отдан.
+  final Map<String, bool> votes;
+
+  bool hasVote(String countryId) => votes.containsKey(countryId);
+
+  AllianceRequest copyWith({Map<String, bool>? votes, int? expiresDay}) {
+    return AllianceRequest(
+      id: id,
+      countryId: countryId,
+      initiatorId: initiatorId,
+      kind: kind,
+      createdDay: createdDay,
+      expiresDay: expiresDay ?? this.expiresDay,
+      votes: votes ?? this.votes,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'countryId': countryId,
+    'initiatorId': initiatorId,
+    'kind': kind.code,
+    'createdDay': createdDay,
+    'expiresDay': expiresDay,
+    'votes': votes,
+  };
+
+  factory AllianceRequest.fromJson(Map<String, dynamic> json) {
+    final kind = AllianceRequestKind.fromCode(json['kind']?.toString());
+    final countryId = json['countryId']?.toString() ?? '';
+    if (kind == null || countryId.isEmpty) {
+      throw const FormatException('Некорректная заявка в союз');
+    }
+    final votes = <String, bool>{};
+    final rawVotes = json['votes'];
+    if (rawVotes is Map) {
+      for (final entry in rawVotes.entries) {
+        if (entry.value is bool) {
+          votes[entry.key.toString()] = entry.value as bool;
+        }
+      }
+    }
+    return AllianceRequest(
+      id: json['id']?.toString() ?? countryId,
+      countryId: countryId,
+      initiatorId: json['initiatorId']?.toString() ?? countryId,
+      kind: kind,
+      createdDay: _asInt(json['createdDay']),
+      expiresDay: _asInt(json['expiresDay'], _asInt(json['createdDay']) + 14),
+      votes: votes,
+    );
+  }
+}
+
+class Alliance {
+  const Alliance({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.members,
+    required this.founderId,
+    required this.createdDay,
+    this.colorSeed = 0,
+    this.requests = const [],
+  });
+
+  final String id;
+  final String name;
+  final AllianceType type;
+  final List<String> members;
+  final String founderId;
+  final int createdDay;
+  final int colorSeed;
+  final List<AllianceRequest> requests;
+
+  bool involves(String countryId) => members.contains(countryId);
+
+  AllianceRequest? requestFor(String countryId) {
+    for (final request in requests) {
+      if (request.countryId == countryId) return request;
+    }
+    return null;
+  }
+
+  Alliance copyWith({
+    String? name,
+    List<String>? members,
+    String? founderId,
+    List<AllianceRequest>? requests,
+  }) {
+    return Alliance(
+      id: id,
+      name: name ?? this.name,
+      type: type,
+      members: members ?? this.members,
+      founderId: founderId ?? this.founderId,
+      createdDay: createdDay,
+      colorSeed: colorSeed,
+      requests: requests ?? this.requests,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'type': type.code,
+    'members': members,
+    'founderId': founderId,
+    'createdDay': createdDay,
+    'colorSeed': colorSeed,
+    'requests': [for (final request in requests) request.toJson()],
+  };
+
+  factory Alliance.fromJson(Map<String, dynamic> json) {
+    final type = AllianceType.fromCode(json['type']?.toString());
+    final id = json['id']?.toString() ?? '';
+    if (type == null || id.isEmpty) {
+      throw const FormatException('Некорректный союз');
+    }
+    final members = <String>[];
+    final rawMembers = json['members'];
+    if (rawMembers is List) {
+      for (final item in rawMembers) {
+        final member = item.toString();
+        if (member.isNotEmpty && !members.contains(member)) {
+          members.add(member);
+        }
+      }
+    }
+    if (members.isEmpty) {
+      throw const FormatException('Союз без участников');
+    }
+    final requests = <AllianceRequest>[];
+    final rawRequests = json['requests'];
+    if (rawRequests is List) {
+      for (final item in rawRequests) {
+        if (item is Map<String, dynamic>) {
+          try {
+            requests.add(AllianceRequest.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую заявку.
+          }
+        }
+      }
+    }
+    return Alliance(
+      id: id,
+      name: json['name']?.toString() ?? id,
+      type: type,
+      members: members,
+      founderId: json['founderId']?.toString() ?? members.first,
+      createdDay: _asInt(json['createdDay']),
+      colorSeed: _asInt(json['colorSeed']),
+      requests: requests,
     );
   }
 }
@@ -985,18 +1217,21 @@ class War {
     this.attackerCaptures = 0,
     this.defenderCaptures = 0,
     this.battles = const [],
+    this.defenderAllianceId = '',
   });
 
   factory War.start({
     required String attackerId,
     required String defenderId,
     required int startDay,
+    String defenderAllianceId = '',
   }) {
     return War(
       id: '$attackerId|$defenderId|$startDay',
       attackerId: attackerId,
       defenderId: defenderId,
       startDay: startDay,
+      defenderAllianceId: defenderAllianceId,
     );
   }
 
@@ -1032,6 +1267,9 @@ class War {
 
   /// Последние бои, новые сверху.
   final List<WarBattle> battles;
+
+  /// Военный союз, который вступился за защитника; пусто — без союза.
+  final String defenderAllianceId;
 
   int get totalBattles => attackerVictories + defenderVictories;
 
@@ -1087,6 +1325,7 @@ class War {
     int? attackerCaptures,
     int? defenderCaptures,
     List<WarBattle>? battles,
+    String? defenderAllianceId,
   }) {
     return War(
       id: id,
@@ -1107,6 +1346,7 @@ class War {
       attackerCaptures: attackerCaptures ?? this.attackerCaptures,
       defenderCaptures: defenderCaptures ?? this.defenderCaptures,
       battles: battles ?? this.battles,
+      defenderAllianceId: defenderAllianceId ?? this.defenderAllianceId,
     );
   }
 
@@ -1127,6 +1367,7 @@ class War {
     'attackerCaptures': attackerCaptures,
     'defenderCaptures': defenderCaptures,
     'battles': [for (final battle in battles) battle.toJson()],
+    'defenderAllianceId': defenderAllianceId,
   };
 
   factory War.fromJson(Map<String, dynamic> json) {
@@ -1171,6 +1412,7 @@ class War {
       attackerCaptures: _asInt(json['attackerCaptures']),
       defenderCaptures: _asInt(json['defenderCaptures']),
       battles: battles,
+      defenderAllianceId: json['defenderAllianceId']?.toString() ?? '',
     );
   }
 }
@@ -1258,6 +1500,8 @@ class WorldState {
     this.intelReveals = const [],
     this.intelEffects = const [],
     this.wars = const [],
+    this.alliances = const [],
+    this.newspaperReadDay = -1,
     this.aiDifficulty = AiDifficulty.normal,
     this.pendingEvent,
     this.pendingPeace,
@@ -1304,6 +1548,12 @@ class WorldState {
 
   /// Активные войны.
   final List<War> wars;
+
+  /// Торговые и военные союзы мира.
+  final List<Alliance> alliances;
+
+  /// Последний день, за который игрок прочитал газету.
+  final int newspaperReadDay;
 
   /// Сложность стратегического ИИ.
   final AiDifficulty aiDifficulty;
@@ -1361,6 +1611,8 @@ class WorldState {
     List<IntelReveal>? intelReveals,
     List<IntelEffect>? intelEffects,
     List<War>? wars,
+    List<Alliance>? alliances,
+    int? newspaperReadDay,
     AiDifficulty? aiDifficulty,
     PendingEvent? pendingEvent,
     bool clearPendingEvent = false,
@@ -1391,6 +1643,8 @@ class WorldState {
       intelReveals: intelReveals ?? this.intelReveals,
       intelEffects: intelEffects ?? this.intelEffects,
       wars: wars ?? this.wars,
+      alliances: alliances ?? this.alliances,
+      newspaperReadDay: newspaperReadDay ?? this.newspaperReadDay,
       aiDifficulty: aiDifficulty ?? this.aiDifficulty,
       pendingEvent: clearPendingEvent
           ? null
@@ -1429,6 +1683,8 @@ class WorldState {
     'intelReveals': [for (final reveal in intelReveals) reveal.toJson()],
     'intelEffects': [for (final effect in intelEffects) effect.toJson()],
     'wars': [for (final war in wars) war.toJson()],
+    'alliances': [for (final alliance in alliances) alliance.toJson()],
+    'newspaperReadDay': newspaperReadDay,
     'aiDifficulty': aiDifficulty.code,
     'pendingEvent': pendingEvent?.toJson(),
     'pendingPeace': pendingPeace?.toJson(),
@@ -1572,6 +1828,20 @@ class WorldState {
       }
     }
 
+    final alliances = <Alliance>[];
+    final rawAlliances = json['alliances'];
+    if (rawAlliances is List) {
+      for (final item in rawAlliances) {
+        if (item is Map<String, dynamic>) {
+          try {
+            alliances.add(Alliance.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённый союз.
+          }
+        }
+      }
+    }
+
     PendingEvent? pendingEvent;
     final rawPending = json['pendingEvent'];
     if (rawPending is Map<String, dynamic>) {
@@ -1633,6 +1903,8 @@ class WorldState {
       intelReveals: intelReveals,
       intelEffects: intelEffects,
       wars: wars,
+      alliances: alliances,
+      newspaperReadDay: _asInt(json['newspaperReadDay'], -1),
       aiDifficulty:
           AiDifficulty.fromCode(json['aiDifficulty']?.toString()) ??
           AiDifficulty.normal,

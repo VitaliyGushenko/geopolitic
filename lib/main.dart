@@ -127,9 +127,9 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Expanded(
                         child: _InfoCard(
-                          icon: Icons.local_fire_department_outlined,
-                          title: 'M10 · Конфликты мира',
-                          text: 'Все войны, стороны, захваты и потери. Участников можно подсветить на карте.',
+                          icon: Icons.diversity_3,
+                          title: 'M12 · Союзы и газета',
+                          text: 'Торговые и военные блоки, заявки, голосования, карта союзов и газета событий.',
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -354,7 +354,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.13.2'),
+        title: const Text('Версия 0.14.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -379,6 +379,9 @@ class _HomePageState extends State<HomePage> {
             '• поражения, досрочные итоги и sandbox;\n'
             '• вкладка мировых конфликтов: стороны, захваты и потери;\n'
             '• подсветка участников войны на карте;\n'
+            '• торговые и военные союзы из любого числа стран;\n'
+            '• приглашения, заявки, голосования и подсветка союзов;\n'
+            '• газета важных мировых событий после хода;\n'
             '• флаги стран в выборе, карточках и HUD;\n'
             '• стартовые отношения по реальным союзам и соперничествам;\n'
             '• точные суммы казны и сбалансированные случайные события;\n'

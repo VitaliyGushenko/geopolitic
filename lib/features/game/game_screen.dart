@@ -7,8 +7,10 @@ import '../../services/game/world_factory.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../endgame/game_end_dialog.dart';
+import '../map/map_focus.dart';
 import '../events/event_dialog.dart';
 import '../map/map_data.dart';
+import '../news/newspaper_dialog.dart';
 import '../war/peace_dialog.dart';
 import 'diplomacy_overview_sheet.dart';
 import 'intel_overview_sheet.dart';
@@ -41,6 +43,8 @@ class _GameScreenState extends State<GameScreen> {
   bool _ownsController = true;
   bool _loading = true;
   String? _error;
+  bool _overlayBusy = false;
+  bool _overlayScheduled = false;
 
   @override
   void initState() {
@@ -92,9 +96,7 @@ class _GameScreenState extends State<GameScreen> {
         _controller = GameController(state!);
         _loading = false;
       });
-      _maybeShowGameEnd();
-      _maybeShowPendingPeace();
-      _maybeShowPendingEvent();
+      _scheduleOverlays();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -109,9 +111,7 @@ class _GameScreenState extends State<GameScreen> {
     if (controller == null) return;
     controller.advanceDay();
     _saves.autosave(controller.state);
-    _maybeShowGameEnd();
-    _maybeShowPendingPeace();
-    _maybeShowPendingEvent();
+    _scheduleOverlays();
   }
 
   Future<void> _finishGame() async {
@@ -140,58 +140,58 @@ class _GameScreenState extends State<GameScreen> {
     if (confirmed != true || !mounted) return;
     controller.finishGameEarly();
     _saves.autosave(controller.state);
-    _maybeShowGameEnd();
+    _scheduleOverlays();
   }
 
-  void _maybeShowGameEnd() {
-    final controller = _controller;
-    if (controller == null ||
-        controller.state.gameEnd == null ||
-        controller.state.gameEndAcknowledged) {
-      return;
-    }
+  void _scheduleOverlays() {
+    if (_overlayScheduled || _overlayBusy) return;
+    _overlayScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _overlayScheduled = false;
       if (!mounted) return;
-      final newGame = await showGameEndDialog(context, controller);
-      if (!mounted) return;
-      controller.acknowledgeGameEnd();
-      _saves.autosave(controller.state);
-      if (newGame) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      }
+      await _showOverlays();
     });
   }
 
-  void _maybeShowPendingEvent() {
-    final controller = _controller;
-    if (controller == null ||
-        controller.state.gameEnd != null ||
-        controller.state.pendingEvent == null ||
-        controller.state.pendingPeace != null) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showPendingEventDialog(context, controller);
-      if (mounted) _saves.autosave(controller.state);
-    });
-  }
+  Future<void> _showOverlays() async {
+    if (_overlayBusy) return;
+    _overlayBusy = true;
+    try {
+      final controller = _controller;
+      if (controller == null || !mounted) return;
 
-  void _maybeShowPendingPeace() {
-    final controller = _controller;
-    if (controller == null ||
-        controller.state.gameEnd != null ||
-        controller.state.pendingPeace == null) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showPendingPeaceDialog(context, controller);
-      if (mounted) {
+      if (controller.state.gameEnd != null &&
+          !controller.state.gameEndAcknowledged) {
+        final newGame = await showGameEndDialog(context, controller);
+        if (!mounted) return;
+        controller.acknowledgeGameEnd();
         _saves.autosave(controller.state);
-        _maybeShowPendingEvent();
+        if (newGame) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          return;
+        }
       }
-    });
+
+      if (controller.state.pendingPeace != null) {
+        await showPendingPeaceDialog(context, controller);
+        if (!mounted) return;
+        _saves.autosave(controller.state);
+      }
+
+      if (controller.state.pendingEvent != null) {
+        await showPendingEventDialog(context, controller);
+        if (!mounted) return;
+        _saves.autosave(controller.state);
+      }
+
+      if (controller.newspaperIssue != null) {
+        await showNewspaperDialog(context, controller);
+        if (!mounted) return;
+        _saves.autosave(controller.state);
+      }
+    } finally {
+      _overlayBusy = false;
+    }
   }
 
   void _openDiplomacy() {
@@ -220,16 +220,16 @@ class _GameScreenState extends State<GameScreen> {
     final controller = _controller;
     if (controller == null) return;
     final mapEnabled = widget.mapData != null;
-    final war = await showModalBottomSheet<sim.War>(
+    final focus = await showModalBottomSheet<MapFocusRequest>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) =>
           WarSheet(controller: controller, mapEnabled: mapEnabled),
     );
-    if (war == null || !mounted) return;
+    if (focus == null || !mounted) return;
     if (mapEnabled) {
-      Navigator.of(context).pop(war);
+      Navigator.of(context).pop(focus);
     }
   }
 
@@ -257,9 +257,7 @@ class _GameScreenState extends State<GameScreen> {
     );
     if (state != null && _controller != null) {
       _controller!.replace(state);
-      _maybeShowGameEnd();
-      _maybeShowPendingPeace();
-      _maybeShowPendingEvent();
+      _scheduleOverlays();
     }
   }
 
@@ -667,7 +665,7 @@ class _GameScreenState extends State<GameScreen> {
           IconButton.filledTonal(
             onPressed: _openWar,
             icon: const Icon(Icons.military_tech_outlined),
-            tooltip: 'Война',
+            tooltip: 'Войны и союзы',
           ),
           const SizedBox(width: 4),
           IconButton.filledTonal(

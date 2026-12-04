@@ -1,0 +1,1132 @@
+import 'models.dart';
+import 'rng.dart';
+import 'world_blocs.dart';
+
+const int allianceRequestDays = 14;
+const int maxAllianceRequests = 5;
+const int maxWorldAlliances = 40;
+const int maxActiveRequestsPerCountry = 4;
+
+class AllianceOutcome {
+  const AllianceOutcome({
+    required this.state,
+    required this.ok,
+    required this.accepted,
+    required this.message,
+  });
+
+  final WorldState state;
+  final bool ok;
+  final bool accepted;
+  final String message;
+}
+
+const int _maxNews = 80;
+
+String _countryName(WorldState state, String id) {
+  return state.countries[id]?.name ?? id;
+}
+
+WorldState _withNews(
+  WorldState state, {
+  required String title,
+  required String body,
+  NewsImportance importance = NewsImportance.major,
+}) {
+  final item = NewsItem(
+    day: state.day,
+    title: title,
+    body: body,
+    type: 'alliance',
+    importance: importance,
+  );
+  return state.copyWith(
+    news: [item, ...state.news].take(_maxNews).toList(growable: false),
+  );
+}
+
+WorldState _replaceAlliance(WorldState state, Alliance alliance) {
+  return state.copyWith(
+    alliances: [
+      for (final existing in state.alliances)
+        if (existing.id == alliance.id) alliance else existing,
+    ],
+  );
+}
+
+WorldState _removeAlliance(WorldState state, String allianceId) {
+  return state.copyWith(
+    alliances: state.alliances
+        .where((alliance) => alliance.id != allianceId)
+        .toList(growable: false),
+  );
+}
+
+Alliance? allianceById(WorldState state, String id) {
+  for (final alliance in state.alliances) {
+    if (alliance.id == id) return alliance;
+  }
+  return null;
+}
+
+AllianceRequest? _requestById(Alliance alliance, String requestId) {
+  for (final request in alliance.requests) {
+    if (request.id == requestId) return request;
+  }
+  return null;
+}
+
+List<Alliance> alliancesOf(WorldState state, String countryId) {
+  return state.alliances
+      .where((alliance) => alliance.involves(countryId))
+      .toList(growable: false);
+}
+
+Alliance? allianceOf(WorldState state, String countryId, AllianceType type) {
+  for (final alliance in state.alliances) {
+    if (alliance.type == type && alliance.involves(countryId)) {
+      return alliance;
+    }
+  }
+  return null;
+}
+
+Alliance? militaryAllianceOf(WorldState state, String countryId) {
+  return allianceOf(state, countryId, AllianceType.military);
+}
+
+bool isInMilitaryAlliance(WorldState state, String countryId) {
+  return militaryAllianceOf(state, countryId) != null;
+}
+
+bool sameMilitaryAlliance(WorldState state, String a, String b) {
+  if (a == b) return true;
+  final alliance = militaryAllianceOf(state, a);
+  return alliance != null && alliance.involves(b);
+}
+
+List<String> militaryAllianceMembers(WorldState state, String countryId) {
+  return militaryAllianceOf(state, countryId)?.members ?? const [];
+}
+
+int allianceThreshold(AllianceType type) {
+  return type == AllianceType.military ? 40 : 25;
+}
+
+bool _atWar(WorldState state, String a, String b) {
+  return state.wars.any((war) => war.involves(a) && war.involves(b));
+}
+
+bool _sharesBorder(WorldState state, String a, String b) {
+  for (final region in state.regions.values) {
+    if (region.controllerId != a) continue;
+    for (final neighborId in region.neighbors) {
+      final neighbor = state.regions[neighborId];
+      if (neighbor != null && neighbor.controllerId == b) return true;
+    }
+  }
+  return false;
+}
+
+int _averageRelation(WorldState state, String countryId, List<String> others) {
+  if (others.isEmpty) return 0;
+  var total = 0;
+  for (final other in others) {
+    total += relationBetween(state, countryId, other);
+  }
+  return (total / others.length).round();
+}
+
+bool _hasActiveRequest(
+  WorldState state,
+  String countryId,
+  String allianceId, {
+  String ignoreRequestId = '',
+}) {
+  for (final alliance in state.alliances) {
+    for (final request in alliance.requests) {
+      if (request.countryId != countryId) continue;
+      if (request.id == ignoreRequestId) continue;
+      if (alliance.id == allianceId ||
+          request.kind == AllianceRequestKind.application) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+String? allianceJoinBlock(
+  WorldState state,
+  String allianceId,
+  String countryId, {
+  String ignoreRequestId = '',
+}) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return 'Союз не найден';
+  if (!state.countries.containsKey(countryId)) return 'Страна не найдена';
+  if (alliance.involves(countryId)) return 'Страна уже в союзе';
+  if (_hasActiveRequest(
+    state,
+    countryId,
+    allianceId,
+    ignoreRequestId: ignoreRequestId,
+  )) {
+    return 'Заявка уже отправлена';
+  }
+  if (_atWar(state, countryId, alliance.founderId) ||
+      alliance.members.any((member) => _atWar(state, countryId, member))) {
+    return 'Идёт война с участником союза';
+  }
+  if (alliance.type == AllianceType.military &&
+      isInMilitaryAlliance(state, countryId)) {
+    return 'Страна уже в другом военном союзе';
+  }
+  final avg = _averageRelation(state, countryId, alliance.members);
+  if (avg < allianceThreshold(alliance.type) - 10) {
+    return 'Недостаточно хорошие отношения с участниками';
+  }
+  final requests = state.alliances.fold<int>(
+    0,
+    (sum, item) => sum + item.requests.length,
+  );
+  if (requests >= maxAllianceRequests) {
+    return 'Слишком много активных заявок в мире';
+  }
+  return null;
+}
+
+int allianceAcceptanceChance(
+  WorldState state,
+  String targetId,
+  List<String> members,
+  AllianceType type,
+) {
+  final target = state.countries[targetId];
+  if (target == null) return 0;
+  final avg = _averageRelation(state, targetId, members);
+  var score = (avg - allianceThreshold(type)) * 1.4;
+  score += switch (target.aiProfile) {
+    AiProfile.defender => 12,
+    AiProfile.trader => type == AllianceType.trade ? 18 : -4,
+    AiProfile.opportunist => 4,
+    AiProfile.aggressor => -10,
+    AiProfile.isolationist => -30,
+  };
+  if (type == AllianceType.military) {
+    final threat = target.army < 80 ? 8 : 0;
+    score += threat;
+  }
+  if (members.any((member) => _atWar(state, targetId, member))) {
+    return 0;
+  }
+  return score.clamp(5, 90).round();
+}
+
+String _twoMemberName(WorldState state, String a, String b) {
+  return 'Союз ${_countryName(state, a)} и ${_countryName(state, b)}';
+}
+
+String _regionAdjective(WorldState state, List<String> members) {
+  final continents = <String, int>{};
+  for (final id in members) {
+    final continent = state.countries[id]?.continent ?? '';
+    if (continent.isEmpty) continue;
+    continents[continent] = (continents[continent] ?? 0) + 1;
+  }
+  if (continents.isEmpty) return '';
+  final dominant = continents.entries
+      .reduce((a, b) => a.value >= b.value ? a : b)
+      .key;
+  return switch (dominant) {
+    'Europe' => 'Европейский',
+    'Asia' => 'Азиатский',
+    'Africa' => 'Африканский',
+    'North America' => 'Североамериканский',
+    'South America' => 'Латиноамериканский',
+    'Oceania' => 'Тихоокеанский',
+    _ => 'Международный',
+  };
+}
+
+String generateAllianceName(
+  WorldState state,
+  AllianceType type,
+  List<String> members,
+) {
+  final region = _regionAdjective(state, members);
+  final prefix = type == AllianceType.military
+      ? (region.isEmpty ? 'Оборонный' : '$region оборонительный')
+      : (region.isEmpty ? 'Торговый' : '$region торговый');
+  final noun = type == AllianceType.military ? 'союз' : 'союз';
+  final base = '$prefix $noun';
+  var name = base;
+  var suffix = 2;
+  while (state.alliances.any((alliance) => alliance.name == name)) {
+    name = '$base $suffix';
+    suffix += 1;
+  }
+  return name;
+}
+
+String _normalizeName(String name) =>
+    name.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+bool _nameTaken(WorldState state, String name) {
+  return state.alliances.any(
+    (alliance) => alliance.name.toLowerCase() == name.toLowerCase(),
+  );
+}
+
+String _newAllianceId(WorldState state) {
+  var index = state.alliances.length + 1;
+  while (state.alliances.any((alliance) => alliance.id == 'AL-$index')) {
+    index += 1;
+  }
+  return 'AL-$index';
+}
+
+AllianceOutcome _failure(WorldState state, String message) {
+  return AllianceOutcome(
+    state: state,
+    ok: false,
+    accepted: false,
+    message: message,
+  );
+}
+
+AllianceOutcome _success(
+  WorldState state,
+  String message, {
+  bool accepted = true,
+}) {
+  return AllianceOutcome(
+    state: state,
+    ok: true,
+    accepted: accepted,
+    message: message,
+  );
+}
+
+AllianceOutcome createAlliance(
+  WorldState state,
+  String founderId,
+  String initialCountryId,
+  AllianceType type,
+  String name,
+) {
+  if (founderId == initialCountryId) {
+    return _failure(state, 'Нужна другая страна');
+  }
+  if (!state.countries.containsKey(founderId) ||
+      !state.countries.containsKey(initialCountryId)) {
+    return _failure(state, 'Страна не найдена');
+  }
+  if (state.alliances.length >= maxWorldAlliances) {
+    return _failure(state, 'В мире уже слишком много союзов');
+  }
+  if (type == AllianceType.military) {
+    if (isInMilitaryAlliance(state, founderId) ||
+        isInMilitaryAlliance(state, initialCountryId)) {
+      return _failure(state, 'У страны уже есть военный союз');
+    }
+    if (_atWar(state, founderId, initialCountryId)) {
+      return _failure(state, 'Нельзя создать союз со страной на войне');
+    }
+  }
+  final relation = relationBetween(state, founderId, initialCountryId);
+  if (relation < allianceThreshold(type)) {
+    return _failure(
+      state,
+      'Нужны отношения не ниже ${allianceThreshold(type)}',
+    );
+  }
+  if (initialCountryId == state.playerCountryId) {
+    return _failure(state, 'Игрок должен сам отправить заявку или приглашение');
+  }
+
+  final target = state.countries[initialCountryId]!;
+  final chance = allianceAcceptanceChance(state, initialCountryId, [
+    founderId,
+  ], type);
+  final accepted =
+      random01(
+        state.seed,
+        state.day,
+        'alliance-create|$founderId|$initialCountryId|${type.code}',
+      ) <
+      chance / 100;
+  if (!accepted) {
+    return _success(
+      state,
+      '${target.name} отклонила создание союза (шанс был $chance%).',
+      accepted: false,
+    );
+  }
+
+  var allianceName = _normalizeName(name);
+  if (allianceName.isEmpty) {
+    allianceName = _twoMemberName(state, founderId, initialCountryId);
+  }
+  if (_nameTaken(state, allianceName)) {
+    return _failure(state, 'Союз с таким названием уже существует');
+  }
+
+  final alliance = Alliance(
+    id: _newAllianceId(state),
+    name: allianceName,
+    type: type,
+    members: [founderId, initialCountryId],
+    founderId: founderId,
+    createdDay: state.day,
+    colorSeed: allianceName.codeUnits.fold(0, (a, b) => a + b),
+  );
+  var next = state.copyWith(alliances: [...state.alliances, alliance]);
+  next = _withNews(
+    next,
+    title: 'Новый союз',
+    body:
+        '${_countryName(next, founderId)} и '
+        '${_countryName(next, initialCountryId)} создали '
+        '${type.label.toLowerCase()} «$allianceName».',
+  );
+  return _success(next, 'Создан союз «$allianceName».');
+}
+
+AllianceOutcome inviteToAlliance(
+  WorldState state,
+  String allianceId,
+  String inviterId,
+  String targetCountryId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return _failure(state, 'Союз не найден');
+  if (!alliance.involves(inviterId)) {
+    return _failure(state, 'Вы не участник этого союза');
+  }
+  final block = allianceJoinBlock(state, allianceId, targetCountryId);
+  if (block != null) return _failure(state, block);
+  final relation = relationBetween(state, inviterId, targetCountryId);
+  if (relation < allianceThreshold(alliance.type)) {
+    return _failure(
+      state,
+      'Нужны отношения не ниже ${allianceThreshold(alliance.type)}',
+    );
+  }
+  if (alliance.requests.length >= maxAllianceRequests) {
+    return _failure(state, 'В союзе слишком много активных заявок');
+  }
+
+  final request = AllianceRequest(
+    id: '${alliance.id}|$targetCountryId|${state.day}',
+    countryId: targetCountryId,
+    initiatorId: inviterId,
+    kind: AllianceRequestKind.invite,
+    createdDay: state.day,
+    expiresDay: state.day + allianceRequestDays,
+  );
+  final updated = alliance.copyWith(requests: [...alliance.requests, request]);
+  var next = _replaceAlliance(state, updated);
+
+  if (targetCountryId == state.playerCountryId) {
+    next = _withNews(
+      next,
+      title: 'Приглашение в союз',
+      body:
+          '${alliance.name} приглашает вас вступить. '
+          'Решение можно принять во вкладке «Союзы».',
+    );
+    return _success(next, 'Приглашение отправлено.');
+  }
+
+  final chance = allianceAcceptanceChance(
+    next,
+    targetCountryId,
+    alliance.members,
+    alliance.type,
+  );
+  final accepted =
+      random01(
+        next.seed,
+        next.day,
+        'alliance-invite|$allianceId|$targetCountryId',
+      ) <
+      chance / 100;
+  if (!accepted) {
+    next = _removeRequest(next, allianceId, request.id);
+    return _success(
+      next,
+      '${_countryName(next, targetCountryId)} отклонила приглашение.',
+      accepted: false,
+    );
+  }
+  return _joinAlliance(
+    next,
+    allianceId,
+    targetCountryId,
+    '${_countryName(next, targetCountryId)} вступила в союз '
+    '«${alliance.name}».',
+  );
+}
+
+AllianceOutcome applyToAlliance(
+  WorldState state,
+  String allianceId,
+  String countryId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return _failure(state, 'Союз не найден');
+  final block = allianceJoinBlock(state, allianceId, countryId);
+  if (block != null) return _failure(state, block);
+  if (alliance.requests.length >= maxAllianceRequests) {
+    return _failure(state, 'В союзе слишком много активных заявок');
+  }
+
+  final request = AllianceRequest(
+    id: '${alliance.id}|$countryId|${state.day}',
+    countryId: countryId,
+    initiatorId: countryId,
+    kind: AllianceRequestKind.application,
+    createdDay: state.day,
+    expiresDay: state.day + allianceRequestDays,
+  );
+  final updated = alliance.copyWith(requests: [...alliance.requests, request]);
+  var next = _replaceAlliance(state, updated);
+  next = _withNews(
+    next,
+    title: 'Заявка в союз',
+    body:
+        '${_countryName(next, countryId)} подала заявку в '
+        '«${alliance.name}».',
+  );
+  next = _autoVoteAiMembers(next, allianceId, request.id, countryId);
+  return _finalizeRequest(next, allianceId, request.id);
+}
+
+AllianceOutcome voteAllianceRequest(
+  WorldState state,
+  String allianceId,
+  String requestId,
+  String voterId,
+  bool approve,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return _failure(state, 'Союз не найден');
+  if (!alliance.involves(voterId)) {
+    return _failure(state, 'Вы не участник союза');
+  }
+  final request = _requestById(alliance, requestId);
+  if (request == null) return _failure(state, 'Заявка уже закрыта');
+  if (request.countryId == voterId) {
+    return _failure(state, 'Нельзя голосовать по своей заявке');
+  }
+  if (request.hasVote(voterId)) {
+    return _failure(state, 'Вы уже проголосовали');
+  }
+  final updatedRequest = request.copyWith(
+    votes: {...request.votes, voterId: approve},
+  );
+  var next = _replaceAlliance(
+    state,
+    alliance.copyWith(
+      requests: [
+        for (final item in alliance.requests)
+          if (item.id == requestId) updatedRequest else item,
+      ],
+    ),
+  );
+  return _finalizeRequest(next, allianceId, requestId);
+}
+
+AllianceOutcome acceptAllianceInvite(
+  WorldState state,
+  String allianceId,
+  String requestId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return _failure(state, 'Союз не найден');
+  final request = _requestById(alliance, requestId);
+  if (request == null || request.kind != AllianceRequestKind.invite) {
+    return _failure(state, 'Приглашение не найдено');
+  }
+  if (request.countryId != state.playerCountryId) {
+    return _failure(state, 'Это приглашение не для вас');
+  }
+  final block = allianceJoinBlock(
+    state,
+    allianceId,
+    request.countryId,
+    ignoreRequestId: request.id,
+  );
+  if (block != null) return _failure(state, block);
+  return _joinAlliance(
+    state,
+    allianceId,
+    request.countryId,
+    '${_countryName(state, request.countryId)} вступила в союз '
+    '«${alliance.name}».',
+  );
+}
+
+AllianceOutcome declineAllianceInvite(
+  WorldState state,
+  String allianceId,
+  String requestId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return _failure(state, 'Союз не найден');
+  final request = _requestById(alliance, requestId);
+  if (request == null || request.kind != AllianceRequestKind.invite) {
+    return _failure(state, 'Приглашение не найдено');
+  }
+  var next = _removeRequest(state, allianceId, request.id);
+  next = _withNews(
+    next,
+    title: 'Приглашение отклонено',
+    body:
+        '${_countryName(next, request.countryId)} отклонила приглашение в '
+        '«${alliance.name}».',
+    importance: NewsImportance.normal,
+  );
+  return _success(next, 'Приглашение отклонено.', accepted: false);
+}
+
+AllianceOutcome leaveAlliance(
+  WorldState state,
+  String allianceId,
+  String countryId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return _failure(state, 'Союз не найден');
+  if (!alliance.involves(countryId)) {
+    return _failure(state, 'Вы не участник союза');
+  }
+  if (alliance.type == AllianceType.military) {
+    final atWarWithMember = alliance.members.any(
+      (member) => member != countryId && _atWar(state, countryId, member),
+    );
+    if (atWarWithMember) {
+      return _failure(
+        state,
+        'Нельзя выйти из военного союза во время войны с его участником',
+      );
+    }
+  }
+
+  final remaining = alliance.members
+      .where((member) => member != countryId)
+      .toList(growable: false);
+  var next = state;
+  if (remaining.length < 2) {
+    next = _removeAlliance(next, alliance.id);
+    next = _withNews(
+      next,
+      title: 'Союз распущен',
+      body: '«${alliance.name}» прекратил существование.',
+    );
+    return _success(next, 'Союз распущен.');
+  }
+  final founderId = alliance.founderId == countryId
+      ? remaining.first
+      : alliance.founderId;
+  next = _replaceAlliance(
+    next,
+    alliance.copyWith(members: remaining, founderId: founderId),
+  );
+  next = _withNews(
+    next,
+    title: 'Выход из союза',
+    body:
+        '${_countryName(next, countryId)} вышла из союза '
+        '«${alliance.name}».',
+  );
+  return _success(next, 'Вы вышли из союза «${alliance.name}».');
+}
+
+WorldState _removeRequest(
+  WorldState state,
+  String allianceId,
+  String requestId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return state;
+  return _replaceAlliance(
+    state,
+    alliance.copyWith(
+      requests: alliance.requests
+          .where((request) => request.id != requestId)
+          .toList(growable: false),
+    ),
+  );
+}
+
+AllianceOutcome _joinAlliance(
+  WorldState state,
+  String allianceId,
+  String countryId,
+  String newsBody,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return _failure(state, 'Союз не найден');
+  if (alliance.involves(countryId)) {
+    return _failure(state, 'Страна уже в союзе');
+  }
+  if (alliance.type == AllianceType.military &&
+      isInMilitaryAlliance(state, countryId)) {
+    return _failure(state, 'Страна уже в другом военном союзе');
+  }
+  final members = [...alliance.members, countryId];
+  var name = alliance.name;
+  if (members.length >= 3 && alliance.name.startsWith('Союз ')) {
+    name = generateAllianceName(state, alliance.type, members);
+  }
+  var next = _replaceAlliance(
+    state,
+    alliance.copyWith(
+      members: members,
+      name: name,
+      requests: alliance.requests
+          .where((request) => request.countryId != countryId)
+          .toList(growable: false),
+    ),
+  );
+  next = _withNews(
+    next,
+    title: members.length == 2 ? 'Новый союз' : 'Расширение союза',
+    body: newsBody,
+  );
+  return _success(next, 'Страна вступила в союз «$name».');
+}
+
+WorldState _autoVoteAiMembers(
+  WorldState state,
+  String allianceId,
+  String requestId,
+  String applicantId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return state;
+  var next = state;
+  for (final member in alliance.members) {
+    if (member == state.playerCountryId) continue;
+    final currentAlliance = allianceById(next, allianceId);
+    final request = currentAlliance == null
+        ? null
+        : _requestById(currentAlliance, requestId);
+    if (currentAlliance == null || request == null) break;
+    if (request.hasVote(member)) continue;
+    final approved = _aiVote(
+      next,
+      currentAlliance,
+      request,
+      applicantId,
+      member,
+    );
+    final updatedRequest = request.copyWith(
+      votes: {...request.votes, member: approved},
+    );
+    next = _replaceAlliance(
+      next,
+      currentAlliance.copyWith(
+        requests: [
+          for (final item in currentAlliance.requests)
+            if (item.id == requestId) updatedRequest else item,
+        ],
+      ),
+    );
+    if (!approved) break;
+  }
+  return next;
+}
+
+bool _aiVote(
+  WorldState state,
+  Alliance alliance,
+  AllianceRequest request,
+  String applicantId,
+  String memberId,
+) {
+  final member = state.countries[memberId];
+  if (member == null) return false;
+  final relation = relationBetween(state, memberId, applicantId);
+  final avg = _averageRelation(state, applicantId, alliance.members);
+  final threshold = allianceThreshold(alliance.type);
+  if (relation < threshold - 10 || avg < threshold - 10) return false;
+  if (state.wars.any(
+    (war) => war.involves(applicantId) && war.involves(memberId),
+  )) {
+    return false;
+  }
+  if (alliance.type == AllianceType.military) {
+    if (isInMilitaryAlliance(state, applicantId)) return false;
+  }
+  var score = relation + avg / 2;
+  score += switch (member.aiProfile) {
+    AiProfile.defender => alliance.type == AllianceType.military ? 10 : 0,
+    AiProfile.trader => alliance.type == AllianceType.trade ? 12 : -4,
+    AiProfile.opportunist => 4,
+    AiProfile.aggressor => -8,
+    AiProfile.isolationist => -20,
+  };
+  return score >= threshold;
+}
+
+AllianceOutcome _finalizeRequest(
+  WorldState state,
+  String allianceId,
+  String requestId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null) return _failure(state, 'Союз не найден');
+  final request = _requestById(alliance, requestId);
+  if (request == null) {
+    return _failure(state, 'Заявка уже закрыта');
+  }
+  if (request.votes.values.any((value) => !value)) {
+    var next = _removeRequest(state, allianceId, requestId);
+    next = _withNews(
+      next,
+      title: 'Заявка отклонена',
+      body:
+          '«${alliance.name}» отклонил заявку '
+          '${_countryName(next, request.countryId)}.',
+      importance: NewsImportance.normal,
+    );
+    return _success(next, 'Заявка отклонена.', accepted: false);
+  }
+  final allVoted = alliance.members.every((member) => request.hasVote(member));
+  if (!allVoted) {
+    return _success(state, 'Ожидаем голоса участников.', accepted: false);
+  }
+  return _joinAlliance(
+    state,
+    allianceId,
+    request.countryId,
+    '${_countryName(state, request.countryId)} вступила в союз '
+    '«${alliance.name}» после голосования.',
+  );
+}
+
+WorldState advanceAlliances(WorldState state) {
+  var next = _expireAllianceRequests(state);
+  next = _autoVotePending(next);
+  next = _aiAllianceActions(next);
+  return next;
+}
+
+WorldState _expireAllianceRequests(WorldState state) {
+  var next = state;
+  for (final alliance in state.alliances) {
+    final active = <AllianceRequest>[];
+    var changed = false;
+    for (final request in alliance.requests) {
+      if (request.kind == AllianceRequestKind.application &&
+          request.expiresDay <= state.day) {
+        changed = true;
+        if (request.countryId == state.playerCountryId ||
+            alliance.involves(state.playerCountryId)) {
+          next = _withNews(
+            next,
+            title: 'Заявка истекла',
+            body:
+                'Заявка ${_countryName(next, request.countryId)} в '
+                '«${alliance.name}» истекла.',
+            importance: NewsImportance.normal,
+          );
+        }
+        continue;
+      }
+      if (request.kind == AllianceRequestKind.invite &&
+          request.expiresDay <= state.day) {
+        changed = true;
+        continue;
+      }
+      active.add(request);
+    }
+    if (changed) {
+      final latest = allianceById(next, alliance.id);
+      if (latest != null) {
+        next = _replaceAlliance(next, latest.copyWith(requests: active));
+      }
+    }
+  }
+  return next;
+}
+
+WorldState _autoVotePending(WorldState state) {
+  var next = state;
+  for (final alliance in state.alliances) {
+    for (final request in alliance.requests) {
+      if (request.kind != AllianceRequestKind.application) continue;
+      next = _autoVoteAiMembers(
+        next,
+        alliance.id,
+        request.id,
+        request.countryId,
+      );
+      final result = _finalizeRequest(next, alliance.id, request.id);
+      if (result.ok) next = result.state;
+    }
+  }
+  return next;
+}
+
+WorldState _aiAllianceActions(WorldState state) {
+  var next = state;
+  if (next.alliances.length >= maxWorldAlliances) return next;
+  final countries = next.countries.values.toList()
+    ..sort((a, b) => a.id.compareTo(b.id));
+  final offset = next.day % 3;
+  for (var index = offset; index < countries.length; index += 3) {
+    final country = countries[index];
+    if (country.id == next.playerCountryId) continue;
+    final current = next.countries[country.id];
+    if (current == null || current.aiProfile == AiProfile.isolationist) {
+      continue;
+    }
+    final type = current.aiProfile == AiProfile.trader
+        ? AllianceType.trade
+        : AllianceType.military;
+    final chance = switch (current.aiProfile) {
+      AiProfile.defender => type == AllianceType.military ? 0.035 : 0.01,
+      AiProfile.opportunist => type == AllianceType.military ? 0.02 : 0.01,
+      AiProfile.aggressor => type == AllianceType.military ? 0.01 : 0.003,
+      AiProfile.trader => type == AllianceType.trade ? 0.045 : 0.003,
+      AiProfile.isolationist => 0.0,
+    };
+    if (random01(next.seed, next.day, 'ai-alliance|${country.id}') >= chance) {
+      continue;
+    }
+    final existing = allianceOf(next, country.id, type);
+    if (existing != null) {
+      final invited = _aiPickInviteTarget(next, existing, country.id);
+      if (invited != null) {
+        final outcome = inviteToAlliance(
+          next,
+          existing.id,
+          country.id,
+          invited,
+        );
+        if (outcome.ok) next = outcome.state;
+      }
+      continue;
+    }
+    final applyTarget = _aiPickApplyTarget(next, country.id, type);
+    if (applyTarget != null) {
+      final outcome = applyToAlliance(next, applyTarget.id, country.id);
+      if (outcome.ok) next = outcome.state;
+      continue;
+    }
+    final partner = _aiPickPartner(next, country.id, type);
+    if (partner == null) continue;
+    final created = createAlliance(
+      next,
+      country.id,
+      partner,
+      type,
+      generateAllianceName(next, type, [country.id, partner]),
+    );
+    if (created.ok) next = created.state;
+  }
+  return next;
+}
+
+Alliance? _aiPickApplyTarget(
+  WorldState state,
+  String countryId,
+  AllianceType type,
+) {
+  Alliance? best;
+  var bestScore = -1e9;
+  for (final alliance in state.alliances) {
+    if (alliance.type != type || alliance.involves(countryId)) continue;
+    if (allianceJoinBlock(state, alliance.id, countryId) != null) continue;
+    final avg = _averageRelation(state, countryId, alliance.members);
+    if (avg < allianceThreshold(type) - 10) continue;
+    final score = avg - alliance.members.length * 0.2;
+    if (score > bestScore) {
+      bestScore = score;
+      best = alliance;
+    }
+  }
+  return best;
+}
+
+String? _aiPickPartner(WorldState state, String countryId, AllianceType type) {
+  final country = state.countries[countryId];
+  if (country == null) return null;
+  final threshold = allianceThreshold(type);
+  String? best;
+  var bestScore = -1e9;
+  for (final other in state.countries.values) {
+    if (other.id == countryId) continue;
+    if (other.id == state.playerCountryId) continue;
+    if (type == AllianceType.military &&
+        isInMilitaryAlliance(state, other.id)) {
+      continue;
+    }
+    if (_atWar(state, countryId, other.id)) continue;
+    if (type == AllianceType.military &&
+        !_sharesBorder(state, countryId, other.id)) {
+      continue;
+    }
+    final relation = relationBetween(state, countryId, other.id);
+    if (relation < threshold) continue;
+    final score =
+        relation + (type == AllianceType.military ? other.army * 0.02 : 0.0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = other.id;
+    }
+  }
+  return best;
+}
+
+String? _aiPickInviteTarget(
+  WorldState state,
+  Alliance alliance,
+  String inviterId,
+) {
+  final threshold = allianceThreshold(alliance.type);
+  String? best;
+  var bestRelation = -100;
+  for (final other in state.countries.values) {
+    if (other.id == inviterId || alliance.involves(other.id)) continue;
+    if (allianceJoinBlock(state, alliance.id, other.id) != null) continue;
+    if (relationBetween(state, inviterId, other.id) < threshold) continue;
+    final relation = relationBetween(state, inviterId, other.id);
+    if (relation > bestRelation) {
+      bestRelation = relation;
+      best = other.id;
+    }
+  }
+  return best;
+}
+
+WorldState seedInitialAlliances(WorldState state) {
+  if (state.alliances.isNotEmpty) return state;
+  final alliances = <Alliance>[];
+  const founders = {
+    'nato': 'USA',
+    'eu': 'DEU',
+    'csto': 'RUS',
+    'gcc': 'SAU',
+    'asean': 'IDN',
+    'mercosur': 'BRA',
+    'au': 'NGA',
+  };
+  for (final bloc in initialWorldAlliances) {
+    final members = bloc.members
+        .where(state.countries.containsKey)
+        .toList(growable: false);
+    if (members.length < 2) continue;
+    final founder = members.contains(founders[bloc.code])
+        ? founders[bloc.code]!
+        : members.first;
+    final ordered = [founder, ...members.where((id) => id != founder)];
+    alliances.add(
+      Alliance(
+        id: 'AL-SEED-${bloc.code.toUpperCase()}',
+        name: bloc.name,
+        type: bloc.type,
+        members: ordered,
+        founderId: founder,
+        createdDay: 0,
+        colorSeed: bloc.code.codeUnits.fold(0, (a, b) => a + b),
+      ),
+    );
+  }
+  return state.copyWith(alliances: alliances);
+}
+
+WorldState migrateLegacyTreaties(WorldState state) {
+  if (state.alliances.isNotEmpty) return state;
+  final militaryPairs = state.treaties
+      .where(
+        (treaty) =>
+            treaty.type == TreatyType.militaryAlliance &&
+            treaty.isActiveOn(state.day),
+      )
+      .toList(growable: false);
+  final tradePairs = state.treaties
+      .where(
+        (treaty) =>
+            treaty.type == TreatyType.economicUnion &&
+            treaty.isActiveOn(state.day),
+      )
+      .toList(growable: false);
+  if (militaryPairs.isEmpty && tradePairs.isEmpty) return state;
+
+  final migratedTypes = {TreatyType.militaryAlliance, TreatyType.economicUnion};
+  var next = state.copyWith(
+    treaties: state.treaties
+        .where((treaty) => !migratedTypes.contains(treaty.type))
+        .toList(growable: false),
+  );
+  var alliances = [...next.alliances];
+
+  List<Alliance> build(List<Treaty> pairs, AllianceType type) {
+    final adjacency = <String, Set<String>>{};
+    for (final pair in pairs) {
+      adjacency.putIfAbsent(pair.a, () => {}).add(pair.b);
+      adjacency.putIfAbsent(pair.b, () => {}).add(pair.a);
+    }
+    final visited = <String>{};
+    final result = <Alliance>[];
+    for (final start in adjacency.keys) {
+      if (visited.contains(start)) continue;
+      final component = <String>[];
+      final stack = [start];
+      while (stack.isNotEmpty) {
+        final id = stack.removeLast();
+        if (!visited.add(id)) continue;
+        component.add(id);
+        stack.addAll(adjacency[id] ?? const {});
+      }
+      if (component.length < 2) continue;
+      component.sort();
+      final founder = component.first;
+      final name = type == AllianceType.military
+          ? 'Союз ${component.map((id) => _countryName(next, id)).join(', ')}'
+          : 'Торговый союз ${component.map((id) => _countryName(next, id)).join(', ')}';
+      result.add(
+        Alliance(
+          id: 'AL-${alliances.length + result.length + 1}',
+          name: name,
+          type: type,
+          members: component,
+          founderId: founder,
+          createdDay: next.day,
+          colorSeed: name.codeUnits.fold(0, (a, b) => a + b),
+        ),
+      );
+    }
+    return result;
+  }
+
+  alliances.addAll(build(militaryPairs, AllianceType.military));
+  alliances.addAll(build(tradePairs, AllianceType.trade));
+  return next.copyWith(alliances: alliances);
+}
+
+double allianceGrowthBonus(WorldState state, String countryId) {
+  var bonus = 0.0;
+  for (final alliance in state.alliances) {
+    if (!alliance.involves(countryId) || alliance.type != AllianceType.trade) {
+      continue;
+    }
+    bonus += (alliance.members.length - 1) * 0.004;
+  }
+  return bonus.clamp(0.0, 0.02);
+}
+
+double allianceTechBonus(WorldState state, String countryId) {
+  var bonus = 0.0;
+  for (final alliance in state.alliances) {
+    if (!alliance.involves(countryId) || alliance.type != AllianceType.trade) {
+      continue;
+    }
+    bonus += (alliance.members.length - 1) * 0.0005;
+  }
+  return bonus.clamp(0.0, 0.004);
+}

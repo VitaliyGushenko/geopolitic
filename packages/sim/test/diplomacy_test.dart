@@ -129,30 +129,15 @@ void main() {
       expect(result.state.influence, 9);
     });
 
-    test('перегруженный обязательствами ИИ отказывает', () {
-      final extra = <String, CountryState>{
-        for (final id in ['CCC', 'DDD', 'EEE', 'FFF', 'GGG'])
-          id: country(id, gdp: 100),
-      };
-      final treaties = <Treaty>[
-        for (final id in extra.keys)
-          Treaty.between(TreatyType.militaryAlliance, 'BBB', id, startDay: 0),
-      ];
-      final state = withRelation(
-        world(extra: extra),
-        40,
-      ).copyWith(treaties: treaties);
+    test('старые военные договоры больше не предлагаются', () {
+      final state = withRelation(world(), 40);
 
       final result = proposeTreaty(state, 'BBB', TreatyType.militaryAlliance);
 
-      expect(result.ok, isTrue);
-      expect(result.accepted, isFalse);
-      expect(result.state.treaties, hasLength(5));
-      expect(result.state.influence, 8);
-      expect(
-        diplomacyAcceptanceChance(state, 'BBB', TreatyType.militaryAlliance),
-        0,
-      );
+      expect(result.ok, isFalse);
+      expect(result.message, contains('Союзы'));
+      expect(result.state.treaties, isEmpty);
+      expect(result.state.influence, 10);
     });
 
     test('торговое соглашение ускоряет рост обеих стран', () {

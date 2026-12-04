@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'alliances.dart';
 import 'events.dart';
 import 'models.dart';
 import 'rng.dart';
@@ -38,8 +39,15 @@ WorldState _withNews(
   required String title,
   required String body,
   String type = 'war',
+  NewsImportance importance = NewsImportance.normal,
 }) {
-  final item = NewsItem(day: state.day, title: title, body: body, type: type);
+  final item = NewsItem(
+    day: state.day,
+    title: title,
+    body: body,
+    type: type,
+    importance: importance,
+  );
   return state.copyWith(
     news: [item, ...state.news].take(_maxNews).toList(growable: false),
   );
@@ -185,6 +193,7 @@ WorldState _maybeAiEvent(WorldState state) {
           '${_countryName(next, country.id)}: ${trigger.event.title}. '
           '${choice.label}.',
       type: 'event',
+      importance: NewsImportance.major,
     );
   }
   return next;
@@ -344,7 +353,16 @@ _WarCandidate? _aiWarCandidate(WorldState state, String countryId) {
     if (target.id == countryId) continue;
     final relation = relationBetween(state, countryId, target.id);
     if (relation > relationThreshold) continue;
-    final ratio = country.army / math.max(target.army, 0.1);
+    final targetAlliance = militaryAllianceOf(state, target.id);
+    var targetPower = target.army;
+    if (targetAlliance != null) {
+      for (final member in targetAlliance.members) {
+        if (member != target.id) {
+          targetPower += state.countries[member]?.army ?? 0;
+        }
+      }
+    }
+    final ratio = country.army / math.max(targetPower, 0.1);
     if (ratio < 1.3) continue;
     if (warDeclarationBlockBetween(state, countryId, target.id) != null) {
       continue;
@@ -582,6 +600,7 @@ WorldState _resolveAiBattle(
           '${_countryName(next, attacker.id)} '
           '${success ? 'заняла' : 'не смогла занять'} регион '
           '${attack.target.name} (${_countryName(next, defender.id)}).',
+      importance: NewsImportance.major,
     );
   }
   return next;

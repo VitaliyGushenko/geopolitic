@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'alliances.dart';
 import 'diplomacy.dart';
 import 'models.dart';
 import 'rng.dart';
@@ -81,8 +82,15 @@ WorldState _withNews(
   WorldState state, {
   required String title,
   required String body,
+  NewsImportance importance = NewsImportance.normal,
 }) {
-  final item = NewsItem(day: state.day, title: title, body: body, type: 'war');
+  final item = NewsItem(
+    day: state.day,
+    title: title,
+    body: body,
+    type: 'war',
+    importance: importance,
+  );
   return state.copyWith(
     news: [item, ...state.news].take(_maxNews).toList(growable: false),
   );
@@ -254,7 +262,7 @@ String? warDeclarationBlockBetween(
   if (hasTreaty(state, attackerId, defenderId, TreatyType.nonAggressionPact)) {
     return 'Пакт о ненападении запрещает войну';
   }
-  if (hasTreaty(state, attackerId, defenderId, TreatyType.militaryAlliance)) {
+  if (sameMilitaryAlliance(state, attackerId, defenderId)) {
     return 'Военный союз запрещает нападение';
   }
   if (!sharesBorder(state, attackerId, defenderId)) {
@@ -316,53 +324,42 @@ WarOutcome declareWarBetween(
         country.copyWith(stability: (country.stability - 5).clamp(0.0, 100.0)),
   );
 
+  final defenderAlliance = militaryAllianceOf(next, defenderId);
   var war = War.start(
     attackerId: attackerId,
     defenderId: defenderId,
     startDay: next.day,
+    defenderAllianceId: defenderAlliance?.id ?? '',
   );
   next = next.copyWith(wars: [...next.wars, war]);
 
-  // Военные союзники защитника решают, вступать ли в войну.
+  // Военный союз защитника вступает в войну целиком.
   final defenderAllies = <String>[];
-  for (final treaty in next.treaties) {
-    if (treaty.type != TreatyType.militaryAlliance ||
-        !treaty.isActiveOn(next.day) ||
-        !treaty.involves(defenderId)) {
-      continue;
-    }
-    final ally = treaty.other(defenderId);
-    if (ally == attackerId || !next.countries.containsKey(ally)) {
-      continue;
-    }
-    if (next.wars.any((w) => w.involves(ally) && w.involves(attackerId))) {
+  if (defenderAlliance != null) {
+    for (final ally in defenderAlliance.members) {
+      if (ally == attackerId || ally == defenderId) continue;
+      if (!next.countries.containsKey(ally)) continue;
+      if (next.wars.any((w) => w.involves(ally) && w.involves(attackerId))) {
+        continue;
+      }
       defenderAllies.add(ally);
-      continue;
+      next = _changeRelationBetween(next, attackerId, ally, -15);
     }
-    final relation = relationBetween(next, defenderId, ally);
-    final ratio = next.countries[ally]!.gdp / math.max(attacker.gdp, 0.1);
-    final chance = (0.35 + (relation - 20) / 150 + ratio * 0.05).clamp(
-      0.10,
-      0.90,
-    );
-    final join =
-        random01(next.seed, next.day, 'ally-join|${war.id}|$ally') < chance;
-    if (!join) continue;
-
-    defenderAllies.add(ally);
-    next = _changeRelationBetween(next, attackerId, ally, -15);
-    next = _withNews(
-      next,
-      title: 'Союзник вступает в войну',
-      body:
-          '${_countryName(next, ally)} вступает в войну на стороне '
-          '${_countryName(next, defenderId)}.',
-    );
-  }
-
-  if (defenderAllies.isNotEmpty) {
-    war = war.copyWith(defenderAllies: defenderAllies);
-    next = _replaceWar(next, war);
+    if (defenderAllies.isNotEmpty) {
+      war = war.copyWith(
+        defenderAllies: defenderAllies,
+        defenderAllianceId: defenderAlliance.id,
+      );
+      next = _replaceWar(next, war);
+      next = _withNews(
+        next,
+        title: 'Военный союз вступает в войну',
+        body:
+            '${defenderAlliance.name} вступает в войну на стороне '
+            '${_countryName(next, defenderId)}.',
+        importance: NewsImportance.breaking,
+      );
+    }
   }
 
   next = _withNews(
@@ -371,6 +368,7 @@ WarOutcome declareWarBetween(
     body:
         '${_countryName(next, attackerId)} объявила войну '
         '${_countryName(next, defenderId)}.',
+    importance: NewsImportance.breaking,
   );
 
   return WarOutcome(
@@ -1019,6 +1017,7 @@ WarOutcome attackRegion(
           '${region.name} (${_countryName(next, defender.id)}). '
           'Потери: ${(attackerLossFactor * 100).toStringAsFixed(0)}% '
           'против ${(defenderLossFactor * 100).toStringAsFixed(0)}%.',
+      importance: NewsImportance.major,
     );
     return WarOutcome(
       state: next,
@@ -1046,6 +1045,7 @@ WarOutcome attackRegion(
         '${region.name}. Потери: '
         '${(attackerLossFactor * 100).toStringAsFixed(0)}% / '
         '${(defenderLossFactor * 100).toStringAsFixed(0)}%.',
+    importance: NewsImportance.major,
   );
   return WarOutcome(
     state: next,
@@ -1169,7 +1169,12 @@ WorldState _endWar(
 }) {
   var next = _restoreOccupations(state, war);
   next = _removeWar(next, war);
-  return _withNews(next, title: title, body: body);
+  return _withNews(
+    next,
+    title: title,
+    body: body,
+    importance: NewsImportance.major,
+  );
 }
 
 WorldState _transferRegion(
@@ -1636,6 +1641,7 @@ WorldState advanceWarDay(WorldState state, int day) {
         body:
             '${_countryName(next, war.defenderId)} полностью оккупирована. '
             'Через 30 дней начнётся аннексия.',
+        importance: NewsImportance.breaking,
       );
       continue;
     }
@@ -1657,6 +1663,7 @@ WorldState advanceWarDay(WorldState state, int day) {
           '${_countryName(annexed, war.attackerId)} аннексировала '
           '${_countryName(annexed, war.defenderId)} после 30 дней '
           'полной оккупации.',
+      importance: NewsImportance.breaking,
     );
     next = annexed;
   }

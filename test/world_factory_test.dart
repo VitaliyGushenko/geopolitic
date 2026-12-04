@@ -22,6 +22,13 @@ void main() {
     expect(state.player.aiProfile, isA<sim.AiProfile>());
     expect(state.player.continent, isNotEmpty);
     expect(state.ambition, sim.NationalAmbition.survival);
+    expect(state.alliances.any((alliance) => alliance.name == 'НАТО'), isTrue);
+    expect(
+      state.alliances.any((alliance) => alliance.name == 'Европейский союз'),
+      isTrue,
+    );
+    expect(state.alliances.any((alliance) => alliance.name == 'ОДКБ'), isTrue);
+    expect(sim.militaryAllianceOf(state, 'DEU')?.name, 'НАТО');
     expect(state.aiDifficulty, sim.AiDifficulty.normal);
     expect(sim.relationBetween(state, 'DEU', 'FRA'), greaterThan(0));
     expect(sim.relationBetween(state, 'DEU', 'RUS'), lessThan(0));

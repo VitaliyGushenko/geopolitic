@@ -84,6 +84,21 @@ double _alliancePower(WorldState state, String countryId) {
     final relation = relationBetween(state, countryId, other);
     score += weight * (0.5 + (relation + 100) / 200);
   }
+  for (final alliance in state.alliances) {
+    if (!alliance.involves(countryId)) continue;
+    var relationSum = 0;
+    for (final member in alliance.members) {
+      if (member != countryId) {
+        relationSum += relationBetween(state, countryId, member);
+      }
+    }
+    final others = math.max(1, alliance.members.length - 1);
+    final relation = relationSum / others;
+    final weight = alliance.type == AllianceType.military
+        ? math.min(10.0, 4.0 + (alliance.members.length - 1) * 0.35)
+        : math.min(6.0, 2.5 + (alliance.members.length - 1) * 0.2);
+    score += weight * (0.5 + (relation + 100) / 200);
+  }
   return score;
 }
 
@@ -268,13 +283,21 @@ AmbitionResult evaluateAmbition(WorldState state, WorldRanking ranking) {
                 treaty.isActiveOn(state.day),
           )
           .length;
-      final success = economy >= 80 && tradeTreaties >= 3;
+      final tradeAlliances = state.alliances
+          .where(
+            (alliance) =>
+                alliance.involves(country.id) &&
+                alliance.type == AllianceType.trade,
+          )
+          .length;
+      final tradeLinks = tradeTreaties + tradeAlliances * 2;
+      final success = economy >= 80 && tradeLinks >= 3;
       return AmbitionResult(
         success: success,
         title: 'Торговая держава',
         detail:
             'Экономика: ${economy.toStringAsFixed(0)}-й процентиль, '
-            'торговых соглашений: $tradeTreaties.',
+            'торговых связей: $tradeLinks.',
       );
   }
 }

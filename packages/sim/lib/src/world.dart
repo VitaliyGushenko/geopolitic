@@ -1,4 +1,5 @@
 import 'ai.dart';
+import 'alliances.dart';
 import 'diplomacy.dart';
 import 'economy.dart';
 import 'endgame.dart';
@@ -73,6 +74,7 @@ WorldTickResult advanceDay(WorldState state) {
   next = _expireDiplomacy(next, nextDay);
   next = _expireIntel(next, nextDay);
   next = advanceWarDay(next, nextDay);
+  next = advanceAlliances(next);
   next = advanceAi(next);
   next = maybeTriggerEvent(next);
   next = updateGameEnd(next);

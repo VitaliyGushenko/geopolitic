@@ -229,7 +229,11 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   const SizedBox(height: 18),
                   _SectionTitle('Договоры'),
                   const SizedBox(height: 8),
-                  for (final type in sim.TreatyType.values) ...[
+                  for (final type in sim.TreatyType.values.where(
+                    (type) =>
+                        type == sim.TreatyType.tradeAgreement ||
+                        type == sim.TreatyType.nonAggressionPact,
+                  )) ...[
                     _buildTreatyRow(context, type, relation, influence),
                     const SizedBox(height: 8),
                   ],

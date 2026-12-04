@@ -1,0 +1,1097 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/game/game_controller.dart';
+import '../common/country_flag.dart';
+
+const Color _tradeColor = Color(0xFF7FD1B9);
+const Color _militaryColor = Color(0xFFFF8A80);
+
+Color _allianceColor(sim.AllianceType type) =>
+    type == sim.AllianceType.military ? _militaryColor : _tradeColor;
+
+/// Вкладка мировых союзов.
+class WorldAlliancesTab extends StatelessWidget {
+  const WorldAlliancesTab({
+    super.key,
+    required this.controller,
+    this.onShowOnMap,
+  });
+
+  final GameController controller;
+  final ValueChanged<sim.Alliance>? onShowOnMap;
+
+  @override
+  Widget build(BuildContext context) {
+    final myAlliances = controller.myAlliances;
+    final worldAlliances = controller.worldAlliances
+        .where(
+          (alliance) => !alliance.involves(controller.state.playerCountryId),
+        )
+        .toList(growable: false);
+    final pending = <(sim.Alliance, sim.AllianceRequest)>[];
+    for (final alliance in controller.state.alliances) {
+      for (final request in alliance.requests) {
+        final playerIsTarget =
+            request.countryId == controller.state.playerCountryId;
+        final playerMustVote =
+            alliance.involves(controller.state.playerCountryId) &&
+            request.kind == sim.AllianceRequestKind.application &&
+            !request.hasVote(controller.state.playerCountryId);
+        if (playerIsTarget || playerMustVote) {
+          pending.add((alliance, request));
+        }
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Союзы мира',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.65),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: () => _createAlliance(context),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Создать союз'),
+            ),
+          ],
+        ),
+        if (pending.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const _SectionTitle('Заявки и приглашения'),
+          const SizedBox(height: 8),
+          for (final entry in pending) ...[
+            _PendingRequestCard(
+              controller: controller,
+              alliance: entry.$1,
+              request: entry.$2,
+            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+        const SizedBox(height: 12),
+        if (myAlliances.isNotEmpty) ...[
+          const _SectionTitle('Мои союзы'),
+          const SizedBox(height: 8),
+          for (final alliance in myAlliances) ...[
+            _AllianceCard(
+              controller: controller,
+              alliance: alliance,
+              onTap: () => _openDetails(context, alliance),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ] else ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.03),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              'Вы пока не состоите в союзах. Создайте свой союз или '
+              'подайте заявку в мировой bloc из списка ниже.',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.5),
+                fontSize: 11,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        const _SectionTitle('Мировые союзы'),
+        const SizedBox(height: 8),
+        if (worldAlliances.isEmpty)
+          Text(
+            'Других союзов пока нет.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 11,
+            ),
+          )
+        else
+          for (final alliance in worldAlliances) ...[
+            _AllianceCard(
+              controller: controller,
+              alliance: alliance,
+              onTap: () => _openDetails(context, alliance),
+            ),
+            const SizedBox(height: 10),
+          ],
+      ],
+    );
+  }
+
+  Future<void> _createAlliance(BuildContext context) async {
+    final data = await showDialog<_CreateAllianceData>(
+      context: context,
+      builder: (context) => _CreateAllianceDialog(controller: controller),
+    );
+    if (data == null || !context.mounted) return;
+    final outcome = controller.createAlliance(
+      data.targetId,
+      data.type,
+      data.name,
+    );
+    _showMessage(context, outcome.message, outcome.ok && outcome.accepted);
+  }
+
+  Future<void> _openDetails(BuildContext context, sim.Alliance alliance) async {
+    final showMap = await showDialog<bool>(
+      context: context,
+      builder: (context) => _AllianceDetailsDialog(
+        controller: controller,
+        allianceId: alliance.id,
+        canShowOnMap: onShowOnMap != null,
+      ),
+    );
+    if (showMap == true && onShowOnMap != null) {
+      final latest = controller.allianceById(alliance.id);
+      if (latest != null) onShowOnMap!(latest);
+    }
+  }
+
+  void _showMessage(BuildContext context, String message, bool good) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: good ? const Color(0xFF1F6B4F) : null,
+        ),
+      );
+  }
+}
+
+class _AllianceCard extends StatelessWidget {
+  const _AllianceCard({
+    required this.controller,
+    required this.alliance,
+    required this.onTap,
+  });
+
+  final GameController controller;
+  final sim.Alliance alliance;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _allianceColor(alliance.type);
+    final founder = controller.state.countries[alliance.founderId];
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF151B2E),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: color.withValues(alpha: 0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CountryFlag(
+                    countryId: alliance.founderId,
+                    width: 30,
+                    height: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          alliance.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '${alliance.type.label} · '
+                          '${alliance.members.length} участников',
+                          style: TextStyle(
+                            color: color.withValues(alpha: 0.9),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: Colors.white38),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Основатель: ${founder?.name ?? alliance.founderId} · '
+                'с ${_formatDate(_dateForDay(alliance.createdDay))}',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PendingRequestCard extends StatelessWidget {
+  const _PendingRequestCard({
+    required this.controller,
+    required this.alliance,
+    required this.request,
+  });
+
+  final GameController controller;
+  final sim.Alliance alliance;
+  final sim.AllianceRequest request;
+
+  @override
+  Widget build(BuildContext context) {
+    final playerId = controller.state.playerCountryId;
+    final isInvite = request.kind == sim.AllianceRequestKind.invite;
+    final isTarget = request.countryId == playerId;
+    final applicant = controller.state.countries[request.countryId];
+    final votes = request.votes;
+    final yes = votes.values.where((v) => v).length;
+    final no = votes.values.where((v) => !v).length;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF18213A),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0x55FFD166)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isInvite
+                ? '${alliance.name} приглашает вас'
+                : 'Заявка в «${alliance.name}»',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isInvite
+                ? 'Вступить в ${alliance.type.label.toLowerCase()}?'
+                : '${applicant?.name ?? request.countryId} просит приёма. '
+                      'Голоса: $yes за, $no против.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (isInvite && isTarget) ...[
+                FilledButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.acceptAllianceInvite(alliance.id, request.id),
+                  ),
+                  child: const Text('Принять'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.declineAllianceInvite(alliance.id, request.id),
+                  ),
+                  child: const Text('Отклонить'),
+                ),
+              ] else if (!isInvite && !request.hasVote(playerId)) ...[
+                FilledButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.voteAllianceRequest(
+                      alliance.id,
+                      request.id,
+                      true,
+                    ),
+                  ),
+                  child: const Text('За'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.voteAllianceRequest(
+                      alliance.id,
+                      request.id,
+                      false,
+                    ),
+                  ),
+                  child: const Text('Против'),
+                ),
+              ] else
+                Text(
+                  'Ожидаем остальные голоса.',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    fontSize: 11,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _run(BuildContext context, sim.AllianceOutcome outcome) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(outcome.message)));
+  }
+}
+
+class _AllianceDetailsDialog extends StatelessWidget {
+  const _AllianceDetailsDialog({
+    required this.controller,
+    required this.allianceId,
+    required this.canShowOnMap,
+  });
+
+  final GameController controller;
+  final String allianceId;
+  final bool canShowOnMap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final alliance = controller.allianceById(allianceId);
+        if (alliance == null) {
+          return AlertDialog(
+            title: const Text('Союз распущен'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Закрыть'),
+              ),
+            ],
+          );
+        }
+        final state = controller.state;
+        final isMember = alliance.involves(state.playerCountryId);
+        final color = _allianceColor(alliance.type);
+        final block = isMember
+            ? null
+            : controller.allianceJoinBlock(alliance.id, state.playerCountryId);
+        final totalGdp = alliance.members.fold<double>(
+          0,
+          (sum, id) => sum + (state.countries[id]?.gdp ?? 0),
+        );
+        final totalArmy = alliance.members.fold<double>(
+          0,
+          (sum, id) => sum + (state.countries[id]?.army ?? 0),
+        );
+
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(
+                alliance.type == sim.AllianceType.military
+                    ? Icons.shield_outlined
+                    : Icons.local_shipping_outlined,
+                color: color,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(alliance.name),
+                    Text(
+                      alliance.type.label,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _InfoRow(
+                    label: 'Основатель',
+                    value:
+                        state.countries[alliance.founderId]?.name ??
+                        alliance.founderId,
+                  ),
+                  _InfoRow(
+                    label: 'Создан',
+                    value: _formatDate(_dateForDay(alliance.createdDay)),
+                  ),
+                  _InfoRow(
+                    label: 'Участники',
+                    value: '${alliance.members.length}',
+                  ),
+                  _InfoRow(
+                    label: 'ВВП союза',
+                    value: '${totalGdp.toStringAsFixed(0)} млрд',
+                  ),
+                  _InfoRow(
+                    label: 'Армия союза',
+                    value: '${totalArmy.toStringAsFixed(0)} тыс.',
+                  ),
+                  const SizedBox(height: 12),
+                  const _SectionTitle('Участники'),
+                  const SizedBox(height: 6),
+                  for (final memberId in alliance.members)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          CountryFlag(
+                            countryId: memberId,
+                            width: 26,
+                            height: 17,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              state.countries[memberId]?.name ?? memberId,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          if (memberId == alliance.founderId)
+                            Text(
+                              'основатель',
+                              style: TextStyle(
+                                color: color.withValues(alpha: 0.8),
+                                fontSize: 10,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (alliance.requests.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    const _SectionTitle('Активные заявки'),
+                    const SizedBox(height: 6),
+                    for (final request in alliance.requests)
+                      _RequestRow(
+                        controller: controller,
+                        alliance: alliance,
+                        request: request,
+                      ),
+                  ],
+                  if (!isMember && block != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      block,
+                      style: const TextStyle(
+                        color: Color(0xFFFFB4A9),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Закрыть'),
+            ),
+            if (canShowOnMap)
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pop(true),
+                icon: const Icon(Icons.map_outlined, size: 18),
+                label: const Text('На карте'),
+              ),
+            if (isMember)
+              TextButton(
+                onPressed: () => _leave(context, alliance),
+                child: const Text('Выйти'),
+              )
+            else
+              FilledButton(
+                onPressed: block == null
+                    ? () => _apply(context, alliance)
+                    : null,
+                child: const Text('Подать заявку'),
+              ),
+            if (isMember)
+              FilledButton(
+                onPressed: () => _invite(context, alliance),
+                child: const Text('Пригласить'),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _invite(BuildContext context, sim.Alliance alliance) async {
+    final target = await showDialog<String>(
+      context: context,
+      builder: (context) => _AllianceCountryPicker(
+        controller: controller,
+        alliance: alliance,
+        title: 'Пригласить в союз',
+        mode: _PickerMode.invite,
+      ),
+    );
+    if (target == null || !context.mounted) return;
+    final outcome = controller.inviteToAlliance(alliance.id, target);
+    _show(context, outcome.message);
+  }
+
+  Future<void> _apply(BuildContext context, sim.Alliance alliance) async {
+    final outcome = controller.applyToAlliance(alliance.id);
+    _show(context, outcome.message);
+  }
+
+  Future<void> _leave(BuildContext context, sim.Alliance alliance) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Выйти из союза?'),
+        content: Text('Вы покинете «${alliance.name}».'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Выйти'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final outcome = controller.leaveAlliance(alliance.id);
+    _show(context, outcome.message);
+  }
+
+  void _show(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _RequestRow extends StatelessWidget {
+  const _RequestRow({
+    required this.controller,
+    required this.alliance,
+    required this.request,
+  });
+
+  final GameController controller;
+  final sim.Alliance alliance;
+  final sim.AllianceRequest request;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = controller.state;
+    final country = state.countries[request.countryId];
+    final isPlayer = request.countryId == state.playerCountryId;
+    final playerCanVote =
+        alliance.involves(state.playerCountryId) &&
+        request.kind == sim.AllianceRequestKind.application &&
+        !request.hasVote(state.playerCountryId) &&
+        !isPlayer;
+    final yes = request.votes.values.where((v) => v).length;
+    final no = request.votes.values.where((v) => !v).length;
+
+    return Container(
+      padding: const EdgeInsets.all(8),
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${country?.name ?? request.countryId} · '
+            '${request.kind == sim.AllianceRequestKind.invite ? 'приглашение' : 'заявка'}',
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            'Голоса: $yes за, $no против · до '
+            '${_formatDate(_dateForDay(request.expiresDay))}',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+            ),
+          ),
+          if (request.kind == sim.AllianceRequestKind.invite &&
+              isPlayer &&
+              request.countryId == state.playerCountryId) ...[
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              children: [
+                FilledButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.acceptAllianceInvite(alliance.id, request.id),
+                  ),
+                  child: const Text('Принять'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.declineAllianceInvite(alliance.id, request.id),
+                  ),
+                  child: const Text('Отклонить'),
+                ),
+              ],
+            ),
+          ] else if (playerCanVote) ...[
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              children: [
+                FilledButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.voteAllianceRequest(
+                      alliance.id,
+                      request.id,
+                      true,
+                    ),
+                  ),
+                  child: const Text('За'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.voteAllianceRequest(
+                      alliance.id,
+                      request.id,
+                      false,
+                    ),
+                  ),
+                  child: const Text('Против'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _run(BuildContext context, sim.AllianceOutcome outcome) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(outcome.message)));
+  }
+}
+
+class _CreateAllianceData {
+  const _CreateAllianceData(this.type, this.targetId, this.name);
+
+  final sim.AllianceType type;
+  final String targetId;
+  final String name;
+}
+
+class _CreateAllianceDialog extends StatefulWidget {
+  const _CreateAllianceDialog({required this.controller});
+
+  final GameController controller;
+
+  @override
+  State<_CreateAllianceDialog> createState() => _CreateAllianceDialogState();
+}
+
+class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
+  sim.AllianceType _type = sim.AllianceType.military;
+  String? _targetId;
+  String _query = '';
+  final TextEditingController _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.controller.state;
+    final threshold = sim.allianceThreshold(_type);
+    final countries =
+        state.countries.values
+            .where((country) => country.id != state.playerCountryId)
+            .where((country) {
+              final relation = sim.relationBetween(
+                state,
+                state.playerCountryId,
+                country.id,
+              );
+              if (relation < threshold) return false;
+              if (_type == sim.AllianceType.military &&
+                  sim.isInMilitaryAlliance(state, country.id)) {
+                return false;
+              }
+              final query = _query.trim().toLowerCase();
+              if (query.isEmpty) return true;
+              return country.name.toLowerCase().contains(query) ||
+                  country.id.toLowerCase().contains(query);
+            })
+            .toList(growable: false)
+          ..sort((a, b) {
+            final ra = sim.relationBetween(state, state.playerCountryId, a.id);
+            final rb = sim.relationBetween(state, state.playerCountryId, b.id);
+            return rb.compareTo(ra);
+          });
+
+    return AlertDialog(
+      title: const Text('Создать союз'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SegmentedButton<sim.AllianceType>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: sim.AllianceType.military,
+                  label: Text('Военный'),
+                  icon: Icon(Icons.shield_outlined, size: 16),
+                ),
+                ButtonSegment(
+                  value: sim.AllianceType.trade,
+                  label: Text('Торговый'),
+                  icon: Icon(Icons.local_shipping_outlined, size: 16),
+                ),
+              ],
+              selected: {_type},
+              onSelectionChanged: (value) {
+                setState(() {
+                  _type = value.first;
+                  _targetId = null;
+                });
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _name,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Название союза',
+                hintText: 'Например, Северный оборонительный союз',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              onChanged: (value) => setState(() => _query = value),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Найти страну',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 220,
+              child: countries.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Нет стран с подходящими отношениями.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.5),
+                          fontSize: 12,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: countries.length,
+                      itemBuilder: (context, index) {
+                        final country = countries[index];
+                        final selected = country.id == _targetId;
+                        final relation = sim.relationBetween(
+                          state,
+                          state.playerCountryId,
+                          country.id,
+                        );
+                        return ListTile(
+                          selected: selected,
+                          dense: true,
+                          leading: CountryFlag(
+                            countryId: country.id,
+                            width: 28,
+                            height: 18,
+                          ),
+                          title: Text(country.name),
+                          subtitle: Text(
+                            '${country.id} · отношения +$relation',
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                          trailing: selected
+                              ? const Icon(
+                                  Icons.check_circle,
+                                  color: Color(0xFF9FE3B0),
+                                )
+                              : null,
+                          onTap: () {
+                            setState(() {
+                              _targetId = country.id;
+                              if (_name.text.trim().isEmpty) {
+                                _name.text =
+                                    'Союз ${state.player.name} и ${country.name}';
+                              }
+                            });
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: _targetId == null || _name.text.trim().isEmpty
+              ? null
+              : () => Navigator.of(context).pop(
+                  _CreateAllianceData(_type, _targetId!, _name.text.trim()),
+                ),
+          child: const Text('Создать'),
+        ),
+      ],
+    );
+  }
+}
+
+enum _PickerMode { invite }
+
+class _AllianceCountryPicker extends StatefulWidget {
+  const _AllianceCountryPicker({
+    required this.controller,
+    required this.alliance,
+    required this.title,
+    required this.mode,
+  });
+
+  final GameController controller;
+  final sim.Alliance alliance;
+  final String title;
+  final _PickerMode mode;
+
+  @override
+  State<_AllianceCountryPicker> createState() => _AllianceCountryPickerState();
+}
+
+class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.controller.state;
+    final threshold = sim.allianceThreshold(widget.alliance.type);
+    final countries =
+        state.countries.values
+            .where((country) {
+              if (widget.alliance.involves(country.id)) return false;
+              if (widget.controller.allianceJoinBlock(
+                    widget.alliance.id,
+                    country.id,
+                  ) !=
+                  null) {
+                return false;
+              }
+              final relation = sim.relationBetween(
+                state,
+                state.playerCountryId,
+                country.id,
+              );
+              if (relation < threshold) return false;
+              final query = _query.trim().toLowerCase();
+              if (query.isEmpty) return true;
+              return country.name.toLowerCase().contains(query) ||
+                  country.id.toLowerCase().contains(query);
+            })
+            .toList(growable: false)
+          ..sort((a, b) {
+            final ra = sim.relationBetween(state, state.playerCountryId, a.id);
+            final rb = sim.relationBetween(state, state.playerCountryId, b.id);
+            return rb.compareTo(ra);
+          });
+
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 460,
+        height: 380,
+        child: Column(
+          children: [
+            TextField(
+              onChanged: (value) => setState(() => _query = value),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Найти страну',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: countries.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Подходящих стран нет.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.5),
+                          fontSize: 12,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: countries.length,
+                      itemBuilder: (context, index) {
+                        final country = countries[index];
+                        final relation = sim.relationBetween(
+                          state,
+                          state.playerCountryId,
+                          country.id,
+                        );
+                        return ListTile(
+                          dense: true,
+                          leading: CountryFlag(
+                            countryId: country.id,
+                            width: 28,
+                            height: 18,
+                          ),
+                          title: Text(country.name),
+                          subtitle: Text(
+                            '${country.id} · отношения +$relation',
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                          onTap: () => Navigator.of(context).pop(country.id),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Отмена'),
+        ),
+      ],
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.45),
+                fontSize: 11,
+              ),
+            ),
+          ),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: Colors.white.withValues(alpha: 0.65),
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.4,
+      ),
+    );
+  }
+}
+
+DateTime _dateForDay(int day) =>
+    sim.WorldState.startDate.add(Duration(days: day));
+
+const List<String> _months = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+];
+
+String _formatDate(DateTime date) =>
+    '${date.day} ${_months[date.month - 1]} ${date.year}';
