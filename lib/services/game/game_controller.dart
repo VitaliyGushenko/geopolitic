@@ -318,6 +318,9 @@ class GameController extends ChangeNotifier {
   String? warDeclarationBlock(String other) =>
       sim.warDeclarationBlock(_state, other);
 
+  sim.CasusBelli casusBelliFor(String other) =>
+      sim.casusBelliFor(_state, _state.playerCountryId, other);
+
   sim.WarOutcome declareWar(String other) =>
       _applyWar(sim.declareWar(_state, other));
 

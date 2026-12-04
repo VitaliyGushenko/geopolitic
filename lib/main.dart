@@ -354,7 +354,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.15.3'),
+        title: const Text('Версия 0.16.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -382,6 +382,8 @@ class _HomePageState extends State<HomePage> {
             '• торговые и военные союзы из любого числа стран;\n'
             '• приглашения, заявки, голосования и подсветка союзов;\n'
             '• вступление в идущие войны лично или всем союзом;\n'
+            '• официальные письма с причинами решений ИИ;\n'
+            '• причины войн и casus belli у каждого конфликта;\n'
             '• автоматическое пополнение армии и ручной призыв;\n'
             '• газета важных мировых событий после хода;\n'
             '• флаги стран в выборе, карточках и HUD;\n'

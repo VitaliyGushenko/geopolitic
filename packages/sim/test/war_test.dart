@@ -213,6 +213,8 @@ void main() {
       expect(result.state.player.stability, 55);
       expect(result.state.wars.first.attackerId, 'AAA');
       expect(result.state.wars.first.defenderId, 'BBB');
+      expect(result.state.wars.first.casusBelliText, isNotEmpty);
+      expect(result.state.wars.first.casusBelliType, isNotNull);
     });
 
     test('военный союз защитника вступает в войну целиком', () {

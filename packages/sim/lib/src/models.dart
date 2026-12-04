@@ -1,6 +1,6 @@
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 12;
+const int currentSaveSchemaVersion = 13;
 
 enum NationalAmbition {
   survival(
@@ -1168,6 +1168,36 @@ enum PeaceOffer {
   }
 }
 
+enum CasusBelliType {
+  territorial('territorial', 'Территориальный спор'),
+  historical('historical', 'Историческая претензия'),
+  compatriots('compatriots', 'Защита соотечественников'),
+  sanctions('sanctions', 'Ответ на санкции'),
+  resources('resources', 'Спор за ресурсы'),
+  security('security', 'Угроза безопасности'),
+  border('border', 'Пограничный инцидент'),
+  influence('influence', 'Борьба за влияние');
+
+  const CasusBelliType(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static CasusBelliType? fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return null;
+  }
+}
+
+class CasusBelli {
+  const CasusBelli(this.type, this.text);
+
+  final CasusBelliType type;
+  final String text;
+}
+
 /// Один бой в рамках войны: кто атаковал, чем закончилось и потери.
 class WarBattle {
   const WarBattle({
@@ -1248,6 +1278,8 @@ class War {
     this.defenderCaptures = 0,
     this.battles = const [],
     this.defenderAllianceId = '',
+    this.casusBelliCode = '',
+    this.casusBelliText = '',
   });
 
   factory War.start({
@@ -1255,6 +1287,8 @@ class War {
     required String defenderId,
     required int startDay,
     String defenderAllianceId = '',
+    String casusBelliCode = '',
+    String casusBelliText = '',
   }) {
     return War(
       id: '$attackerId|$defenderId|$startDay',
@@ -1262,6 +1296,8 @@ class War {
       defenderId: defenderId,
       startDay: startDay,
       defenderAllianceId: defenderAllianceId,
+      casusBelliCode: casusBelliCode,
+      casusBelliText: casusBelliText,
     );
   }
 
@@ -1300,6 +1336,12 @@ class War {
 
   /// Военный союз, который вступился за защитника; пусто — без союза.
   final String defenderAllianceId;
+
+  /// Причина войны, сохранённая на момент объявления.
+  final String casusBelliCode;
+  final String casusBelliText;
+
+  CasusBelliType? get casusBelliType => CasusBelliType.fromCode(casusBelliCode);
 
   int get totalBattles => attackerVictories + defenderVictories;
 
@@ -1356,6 +1398,8 @@ class War {
     int? defenderCaptures,
     List<WarBattle>? battles,
     String? defenderAllianceId,
+    String? casusBelliCode,
+    String? casusBelliText,
   }) {
     return War(
       id: id,
@@ -1377,6 +1421,8 @@ class War {
       defenderCaptures: defenderCaptures ?? this.defenderCaptures,
       battles: battles ?? this.battles,
       defenderAllianceId: defenderAllianceId ?? this.defenderAllianceId,
+      casusBelliCode: casusBelliCode ?? this.casusBelliCode,
+      casusBelliText: casusBelliText ?? this.casusBelliText,
     );
   }
 
@@ -1398,6 +1444,8 @@ class War {
     'defenderCaptures': defenderCaptures,
     'battles': [for (final battle in battles) battle.toJson()],
     'defenderAllianceId': defenderAllianceId,
+    'casusBelliCode': casusBelliCode,
+    'casusBelliText': casusBelliText,
   };
 
   factory War.fromJson(Map<String, dynamic> json) {
@@ -1443,6 +1491,8 @@ class War {
       defenderCaptures: _asInt(json['defenderCaptures']),
       battles: battles,
       defenderAllianceId: json['defenderAllianceId']?.toString() ?? '',
+      casusBelliCode: json['casusBelliCode']?.toString() ?? '',
+      casusBelliText: json['casusBelliText']?.toString() ?? '',
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
+import '../diplomacy/official_letter_dialog.dart';
 
 const Color _tradeColor = Color(0xFF7FD1B9);
 const Color _militaryColor = Color(0xFFFF8A80);
@@ -152,6 +153,21 @@ class WorldAlliancesTab extends StatelessWidget {
       data.name,
     );
     _showMessage(context, outcome.message, outcome.ok && outcome.accepted);
+    final decision = outcome.decision;
+    if (decision == null || !context.mounted) return;
+    final accepted = decision.accepted;
+    await showOfficialLetterDialog(
+      context,
+      state: controller.state,
+      fromCountryId: data.targetId,
+      title: accepted ? 'Союз создан' : 'Предложение союза отклонено',
+      body: accepted
+          ? 'Мы рассмотрели предложение о создании союза '
+                '«${data.name}» и принимаем его. ${outcome.message}'
+          : 'Мы рассмотрели предложение о создании союза '
+                '«${data.name}» и вынуждены отказать. ${outcome.message}',
+      decision: decision,
+    );
   }
 
   Future<void> _openDetails(BuildContext context, sim.Alliance alliance) async {
@@ -628,6 +644,21 @@ class _AllianceDetailsDialog extends StatelessWidget {
     if (target == null || !context.mounted) return;
     final outcome = controller.inviteToAlliance(alliance.id, target);
     _show(context, outcome.message);
+    final decision = outcome.decision;
+    if (decision == null || !context.mounted) return;
+    final accepted = decision.accepted;
+    await showOfficialLetterDialog(
+      context,
+      state: controller.state,
+      fromCountryId: target,
+      title: accepted ? 'Приглашение принято' : 'Приглашение отклонено',
+      body: accepted
+          ? 'Мы рассмотрели приглашение в союз «${alliance.name}» и '
+                'принимаем его. ${outcome.message}'
+          : 'Мы рассмотрели приглашение в союз «${alliance.name}» и '
+                'вынуждены отказать. ${outcome.message}',
+      decision: decision,
+    );
   }
 
   Future<void> _apply(BuildContext context, sim.Alliance alliance) async {

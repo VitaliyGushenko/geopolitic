@@ -284,11 +284,67 @@ String? warDeclarationBlock(WorldState state, String targetId) {
   return null;
 }
 
+CasusBelli casusBelliFor(
+  WorldState state,
+  String attackerId,
+  String defenderId,
+) {
+  final attacker = state.countries[attackerId];
+  final defender = state.countries[defenderId];
+  final attackerName = attacker?.name ?? attackerId;
+  final defenderName = defender?.name ?? defenderId;
+  final relation = relationBetween(state, attackerId, defenderId);
+  final defenderSanctioned = hasSanctionsBy(state, defenderId, attackerId);
+  final attackerSanctioned = hasSanctionsBy(state, attackerId, defenderId);
+
+  final type = defenderSanctioned || attackerSanctioned
+      ? CasusBelliType.sanctions
+      : relation <= -80
+      ? CasusBelliType.historical
+      : relation <= -60 && sharesBorder(state, attackerId, defenderId)
+      ? CasusBelliType.security
+      : relation <= -30 && sharesBorder(state, attackerId, defenderId)
+      ? CasusBelliType.border
+      : (defender?.gdp ?? 0) > (attacker?.gdp ?? 0) * 1.2
+      ? CasusBelliType.resources
+      : (attacker?.continent.isNotEmpty ?? false) &&
+            attacker?.continent == defender?.continent &&
+            relation < 0
+      ? CasusBelliType.compatriots
+      : CasusBelliType.influence;
+
+  final text = switch (type) {
+    CasusBelliType.territorial =>
+      'Территориальные претензии $attackerName к $defenderName и спор о границах.',
+    CasusBelliType.historical =>
+      'Давняя историческая претензия $attackerName к $defenderName и '
+          'нерешённые споры прошлого.',
+    CasusBelliType.compatriots =>
+      'Защита соотечественников и этнических групп на территории '
+          '$defenderName.',
+    CasusBelliType.sanctions =>
+      'Ответ на санкции и экономическое давление со стороны $defenderName.',
+    CasusBelliType.resources =>
+      'Борьба за ресурсы, торговые пути и экономическое влияние '
+          'в регионе $defenderName.',
+    CasusBelliType.security =>
+      'Угроза безопасности $attackerName и враждебная политика '
+          '$defenderName.',
+    CasusBelliType.border =>
+      'Пограничный инцидент и нарушение договорённостей со стороны '
+          '$defenderName.',
+    CasusBelliType.influence =>
+      'Борьба за влияние в регионе и ослабление позиций $defenderName.',
+  };
+  return CasusBelli(type, text);
+}
+
 WarOutcome declareWarBetween(
   WorldState state,
   String attackerId,
   String defenderId, {
   bool playerInitiated = false,
+  CasusBelli? casusBelli,
 }) {
   final block = warDeclarationBlockBetween(state, attackerId, defenderId);
   if (block != null) {
@@ -325,11 +381,14 @@ WarOutcome declareWarBetween(
   );
 
   final defenderAlliance = militaryAllianceOf(next, defenderId);
+  final reason = casusBelli ?? casusBelliFor(next, attackerId, defenderId);
   var war = War.start(
     attackerId: attackerId,
     defenderId: defenderId,
     startDay: next.day,
     defenderAllianceId: defenderAlliance?.id ?? '',
+    casusBelliCode: reason.type.code,
+    casusBelliText: reason.text,
   );
   next = next.copyWith(wars: [...next.wars, war]);
 
@@ -367,7 +426,7 @@ WarOutcome declareWarBetween(
     title: 'Война объявлена',
     body:
         '${_countryName(next, attackerId)} объявила войну '
-        '${_countryName(next, defenderId)}.',
+        '${_countryName(next, defenderId)}.\nПричина: ${reason.text}',
     importance: NewsImportance.breaking,
   );
 
@@ -377,7 +436,8 @@ WarOutcome declareWarBetween(
     accepted: true,
     message:
         'Война: ${_countryName(next, attackerId)} против '
-        '${_countryName(next, defenderId)}.',
+        '${_countryName(next, defenderId)}. '
+        'Причина: ${reason.type.label.toLowerCase()}.',
     warId: war.id,
   );
 }

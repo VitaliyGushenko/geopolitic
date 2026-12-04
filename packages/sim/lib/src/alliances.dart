@@ -1,3 +1,4 @@
+import 'decisions.dart';
 import 'models.dart';
 import 'rng.dart';
 import 'world_blocs.dart';
@@ -13,12 +14,14 @@ class AllianceOutcome {
     required this.ok,
     required this.accepted,
     required this.message,
+    this.decision,
   });
 
   final WorldState state;
   final bool ok;
   final bool accepted;
   final String message;
+  final DiplomaticDecision? decision;
 }
 
 const int _maxNews = 80;
@@ -197,31 +200,96 @@ String? allianceJoinBlock(
   return null;
 }
 
-int allianceAcceptanceChance(
+DiplomaticDecision allianceDecision(
   WorldState state,
   String targetId,
   List<String> members,
   AllianceType type,
 ) {
   final target = state.countries[targetId];
-  if (target == null) return 0;
+  final threshold = allianceThreshold(type);
+  if (target == null) {
+    return DiplomaticDecision(
+      accepted: false,
+      score: 0,
+      threshold: threshold,
+      factors: const [DecisionFactor('Страна не найдена', -100)],
+    );
+  }
   final avg = _averageRelation(state, targetId, members);
-  var score = (avg - allianceThreshold(type)) * 1.4;
-  score += switch (target.aiProfile) {
-    AiProfile.defender => 12,
-    AiProfile.trader => type == AllianceType.trade ? 18 : -4,
-    AiProfile.opportunist => 4,
-    AiProfile.aggressor => -10,
-    AiProfile.isolationist => -30,
+  final factors = <DecisionFactor>[
+    DecisionFactor('Отношения с участниками', avg),
+  ];
+
+  final profile = switch (target.aiProfile) {
+    AiProfile.defender => DecisionFactor(
+      type == AllianceType.military
+          ? 'Оборонный профиль государства'
+          : 'Осторожность во внешней политике',
+      type == AllianceType.military ? 12 : 2,
+    ),
+    AiProfile.trader => DecisionFactor(
+      type == AllianceType.trade
+          ? 'Торговые интересы'
+          : 'Приоритет торговли над армией',
+      type == AllianceType.trade ? 18 : -4,
+    ),
+    AiProfile.opportunist => const DecisionFactor('Поиск выгоды', 4),
+    AiProfile.aggressor => const DecisionFactor(
+      'Нежелание связывать себя союзом',
+      -10,
+    ),
+    AiProfile.isolationist => const DecisionFactor(
+      'Изоляционистский курс',
+      -30,
+    ),
   };
+  factors.add(profile);
+
   if (type == AllianceType.military) {
-    final threat = target.army < 80 ? 8 : 0;
-    score += threat;
+    final needsProtection = target.army < 80;
+    factors.add(
+      DecisionFactor(
+        needsProtection
+            ? 'Потребность в защите'
+            : 'Собственная армия достаточна',
+        needsProtection ? 8 : -4,
+      ),
+    );
   }
-  if (members.any((member) => _atWar(state, targetId, member))) {
-    return 0;
+
+  final atWarWithMember = members.any(
+    (member) => _atWar(state, targetId, member),
+  );
+  if (atWarWithMember) {
+    factors.add(const DecisionFactor('Война с участником союза', -100));
   }
-  return score.clamp(5, 90).round();
+
+  final mood = randomInt(
+    state.seed,
+    state.day,
+    'alliance-decision|$targetId|${members.join(',')}|${type.code}',
+    -4,
+    4,
+  );
+  factors.add(DecisionFactor('Внутренние политические колебания', mood));
+
+  final score = factors.fold<int>(0, (sum, factor) => sum + factor.weight);
+  return DiplomaticDecision(
+    accepted: score >= threshold,
+    score: score,
+    threshold: threshold,
+    factors: factors,
+  );
+}
+
+int allianceAcceptanceChance(
+  WorldState state,
+  String targetId,
+  List<String> members,
+  AllianceType type,
+) {
+  return allianceDecision(state, targetId, members, type).confidence;
 }
 
 String _twoMemberName(WorldState state, String a, String b) {
@@ -300,12 +368,14 @@ AllianceOutcome _success(
   WorldState state,
   String message, {
   bool accepted = true,
+  DiplomaticDecision? decision,
 }) {
   return AllianceOutcome(
     state: state,
     ok: true,
     accepted: accepted,
     message: message,
+    decision: decision,
   );
 }
 
@@ -347,21 +417,13 @@ AllianceOutcome createAlliance(
   }
 
   final target = state.countries[initialCountryId]!;
-  final chance = allianceAcceptanceChance(state, initialCountryId, [
-    founderId,
-  ], type);
-  final accepted =
-      random01(
-        state.seed,
-        state.day,
-        'alliance-create|$founderId|$initialCountryId|${type.code}',
-      ) <
-      chance / 100;
-  if (!accepted) {
+  final decision = allianceDecision(state, initialCountryId, [founderId], type);
+  if (!decision.accepted) {
     return _success(
       state,
-      '${target.name} отклонила создание союза (шанс был $chance%).',
+      '${target.name} отклонила создание союза.',
       accepted: false,
+      decision: decision,
     );
   }
 
@@ -391,7 +453,7 @@ AllianceOutcome createAlliance(
         '${_countryName(next, initialCountryId)} создали '
         '${type.label.toLowerCase()} «$allianceName».',
   );
-  return _success(next, 'Создан союз «$allianceName».');
+  return _success(next, 'Создан союз «$allianceName».', decision: decision);
 }
 
 AllianceOutcome inviteToAlliance(
@@ -440,25 +502,19 @@ AllianceOutcome inviteToAlliance(
     return _success(next, 'Приглашение отправлено.');
   }
 
-  final chance = allianceAcceptanceChance(
+  final decision = allianceDecision(
     next,
     targetCountryId,
     alliance.members,
     alliance.type,
   );
-  final accepted =
-      random01(
-        next.seed,
-        next.day,
-        'alliance-invite|$allianceId|$targetCountryId',
-      ) <
-      chance / 100;
-  if (!accepted) {
+  if (!decision.accepted) {
     next = _removeRequest(next, allianceId, request.id);
     return _success(
       next,
       '${_countryName(next, targetCountryId)} отклонила приглашение.',
       accepted: false,
+      decision: decision,
     );
   }
   return _joinAlliance(
@@ -467,6 +523,7 @@ AllianceOutcome inviteToAlliance(
     targetCountryId,
     '${_countryName(next, targetCountryId)} вступила в союз '
     '«${alliance.name}».',
+    decision: decision,
   );
 }
 
@@ -665,8 +722,9 @@ AllianceOutcome _joinAlliance(
   WorldState state,
   String allianceId,
   String countryId,
-  String newsBody,
-) {
+  String newsBody, {
+  DiplomaticDecision? decision,
+}) {
   final alliance = allianceById(state, allianceId);
   if (alliance == null) return _failure(state, 'Союз не найден');
   if (alliance.involves(countryId)) {
@@ -696,7 +754,7 @@ AllianceOutcome _joinAlliance(
     title: members.length == 2 ? 'Новый союз' : 'Расширение союза',
     body: newsBody,
   );
-  return _success(next, 'Страна вступила в союз «$name».');
+  return _success(next, 'Страна вступила в союз «$name».', decision: decision);
 }
 
 WorldState _autoVoteAiMembers(

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'alliances.dart';
+import 'decisions.dart';
 import 'models.dart';
 import 'rng.dart';
 
@@ -11,6 +12,7 @@ class DiplomacyOutcome {
     required this.ok,
     required this.accepted,
     required this.message,
+    this.decision,
   });
 
   final WorldState state;
@@ -22,6 +24,9 @@ class DiplomacyOutcome {
   final bool accepted;
 
   final String message;
+
+  /// Подробное объяснение решения ИИ для официального письма.
+  final DiplomaticDecision? decision;
 }
 
 const int _maxNews = 80;
@@ -43,12 +48,14 @@ DiplomacyOutcome _success(
   WorldState state,
   String message, {
   bool accepted = true,
+  DiplomaticDecision? decision,
 }) {
   return DiplomacyOutcome(
     state: state,
     ok: true,
     accepted: accepted,
     message: message,
+    decision: decision,
   );
 }
 
@@ -184,18 +191,27 @@ List<Sanction> sanctionsAgainst(WorldState state, String target) {
       .toList(growable: false);
 }
 
-/// Шанс, что ИИ примет предложение о договоре, в процентах.
+/// Оценка, с которой ИИ принимает предложение о договоре.
 int diplomacyAcceptanceChance(WorldState state, String other, TreatyType type) {
-  final score = _treatyScore(state, other, type);
-  final threshold = type.relationThreshold;
-  final chance = ((11 - threshold + score) / 21).clamp(0.0, 1.0);
-  return (chance * 100).round();
+  return treatyDecision(state, other, type).confidence;
 }
 
-int _treatyScore(WorldState state, String other, TreatyType type) {
+DiplomaticDecision treatyDecision(
+  WorldState state,
+  String other,
+  TreatyType type,
+) {
   final player = state.player;
   final target = state.countries[other];
-  if (target == null) return -100;
+  final threshold = type.relationThreshold;
+  if (target == null) {
+    return DiplomaticDecision(
+      accepted: false,
+      score: 0,
+      threshold: threshold,
+      factors: const [DecisionFactor('Страна не найдена', -100)],
+    );
+  }
 
   final relation = relationBetween(state, player.id, other);
   final ratio = player.gdp / math.max(target.gdp, 0.1);
@@ -209,16 +225,48 @@ int _treatyScore(WorldState state, String other, TreatyType type) {
       )
       .length;
 
-  var score = relation - obligations * 5;
+  final factors = <DecisionFactor>[DecisionFactor('Отношения', relation)];
+  if (obligations > 0) {
+    factors.add(
+      DecisionFactor('Обязательства по другим союзам', -obligations * 5),
+    );
+  }
   if (type == TreatyType.militaryAlliance && ratio >= 1.5) {
-    // Более сильный партнёр выглядит как защитник.
-    score += 8;
+    factors.add(const DecisionFactor('Сильный партнёр как защитник', 8));
   }
   if (ratio >= 4) {
-    // Слишком сильного соседа опасаются.
-    score -= 10;
+    factors.add(const DecisionFactor('Опасения из-за сильного соседа', -10));
   }
-  return score;
+  if (hasSanctionsBy(state, player.id, other)) {
+    factors.add(const DecisionFactor('Санкции против партнёра', -20));
+  }
+  if (hasSanctionsBy(state, other, player.id)) {
+    factors.add(const DecisionFactor('Санкции партнёра против вас', -25));
+  }
+  if (type == TreatyType.tradeAgreement &&
+      target.aiProfile == AiProfile.trader) {
+    factors.add(const DecisionFactor('Торговый профиль партнёра', 12));
+  }
+  if (type == TreatyType.militaryAlliance &&
+      target.aiProfile == AiProfile.defender) {
+    factors.add(const DecisionFactor('Оборонный профиль партнёра', 8));
+  }
+  final mood = randomInt(
+    state.seed,
+    state.day,
+    'treaty-decision|${player.id}|$other|${type.code}',
+    -4,
+    4,
+  );
+  factors.add(DecisionFactor('Внутренние политические колебания', mood));
+
+  final score = factors.fold<int>(0, (sum, factor) => sum + factor.weight);
+  return DiplomaticDecision(
+    accepted: score >= threshold,
+    score: score,
+    threshold: threshold,
+    factors: factors,
+  );
 }
 
 /// Улучшить отношения: 1 очко влияния и небольшие расходы.
@@ -354,18 +402,10 @@ DiplomacyOutcome proposeTreaty(
     );
   }
 
-  final chance = diplomacyAcceptanceChance(state, other, type);
-  final roll = randomInt(
-    state.seed,
-    state.day,
-    'treaty|${state.playerCountryId}|$other|${type.code}|$relation',
-    -10,
-    10,
-  );
-  final score = _treatyScore(state, other, type) + roll;
+  final decision = treatyDecision(state, other, type);
 
   var next = _spendInfluence(state, type.influenceCost);
-  if (score < type.relationThreshold) {
+  if (!decision.accepted) {
     next = _withNews(
       next,
       title: 'Предложение отклонено',
@@ -375,9 +415,9 @@ DiplomacyOutcome proposeTreaty(
     );
     return _success(
       next,
-      '${_countryName(next, other)} отклонила предложение '
-      '(шанс был $chance%).',
+      '${_countryName(next, other)} отклонила предложение.',
       accepted: false,
+      decision: decision,
     );
   }
 
@@ -402,6 +442,7 @@ DiplomacyOutcome proposeTreaty(
     next,
     'Подписан договор: ${type.label.toLowerCase()} с '
     '${_countryName(next, other)}.',
+    decision: decision,
   );
 }
 

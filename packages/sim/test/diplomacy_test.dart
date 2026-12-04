@@ -127,6 +127,9 @@ void main() {
       expect(result.state.treaties, hasLength(1));
       expect(result.state.treaties.first.type, TreatyType.tradeAgreement);
       expect(result.state.influence, 9);
+      expect(result.decision, isNotNull);
+      expect(result.decision!.accepted, isTrue);
+      expect(result.decision!.factors, isNotEmpty);
     });
 
     test('старые военные договоры больше не предлагаются', () {

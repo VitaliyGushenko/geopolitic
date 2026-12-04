@@ -281,6 +281,17 @@ class _ConflictDetailsDialog extends StatelessWidget {
                   fontSize: 11,
                 ),
               ),
+              if (war.casusBelliText.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Причина войны: ${war.casusBelliText}',
+                  style: const TextStyle(
+                    color: Color(0xFFFFD166),
+                    fontSize: 11,
+                    height: 1.35,
+                  ),
+                ),
+              ],
               if (war.fullOccupationSince != null) ...[
                 const SizedBox(height: 6),
                 Text(

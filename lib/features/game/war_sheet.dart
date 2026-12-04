@@ -249,6 +249,17 @@ class _WarSheetState extends State<WarSheet> {
               ],
             ],
           ),
+          if (war.casusBelliText.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Причина: ${war.casusBelliText}',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.45),
+                fontSize: 11,
+                height: 1.3,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 18,

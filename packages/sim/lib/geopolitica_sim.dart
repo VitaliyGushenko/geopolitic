@@ -2,6 +2,7 @@ library;
 
 export 'src/ai.dart';
 export 'src/alliances.dart';
+export 'src/decisions.dart';
 export 'src/diplomacy.dart';
 export 'src/economy.dart';
 export 'src/endgame.dart';

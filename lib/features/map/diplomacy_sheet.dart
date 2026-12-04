@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
+import '../diplomacy/official_letter_dialog.dart';
 import 'intel_section.dart';
 import 'map_data.dart';
 
@@ -551,6 +552,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
         ? 'Противник сильнее вас.'
         : 'Противник значительно сильнее.';
 
+    final cause = game.casusBelliFor(countryId);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -582,6 +584,16 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                 ),
               ),
               const SizedBox(height: 12),
+              Text(
+                'Причина войны: ${cause.type.label.toLowerCase()}. '
+                '${cause.text}',
+                style: const TextStyle(
+                  color: Color(0xFFFFD166),
+                  fontSize: 12,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
                 'Война ухудшит отношения, снизит стабильность и начнёт '
                 'бои за регионы. Союзники противника могут вступить.',
@@ -669,8 +681,24 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     );
   }
 
-  void _run(BuildContext context, sim.DiplomacyOutcome outcome) {
+  Future<void> _run(BuildContext context, sim.DiplomacyOutcome outcome) async {
     _showMessage(outcome.message, outcome.ok && outcome.accepted);
+    final decision = outcome.decision;
+    if (decision == null || !mounted) return;
+    final accepted = decision.accepted;
+    final body = accepted
+        ? 'Мы рассмотрели ваше предложение и готовы его принять. '
+              '${outcome.message}'
+        : 'Мы внимательно рассмотрели ваше предложение, но вынуждены '
+              'отказать. ${outcome.message}';
+    await showOfficialLetterDialog(
+      context,
+      state: game.state,
+      fromCountryId: countryId,
+      title: accepted ? 'Предложение принято' : 'Предложение отклонено',
+      body: body,
+      decision: decision,
+    );
   }
 
   void _runIntel(sim.IntelOutcome outcome) {

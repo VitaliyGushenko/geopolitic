@@ -146,6 +146,8 @@ void main() {
         expect(alliance.name, 'Северный союз');
         expect(alliance.members, containsAll(['AAA', 'BBB']));
         expect(alliance.type, AllianceType.military);
+        expect(result.decision, isNotNull);
+        expect(result.decision!.accepted, isTrue);
       }
     }
     expect(accepted, isTrue);
