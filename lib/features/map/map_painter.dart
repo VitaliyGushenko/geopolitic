@@ -455,12 +455,6 @@ class WorldMapPainter extends CustomPainter {
       )..layout();
       final pillWidth = measure.width + padding * 2;
       final pillHeight = measure.height + padding;
-      final painter = TextPainter(
-        text: TextSpan(text: entry.value, style: style),
-        textDirection: TextDirection.ltr,
-        textAlign: TextAlign.center,
-        maxLines: 1,
-      )..layout(maxWidth: pillWidth);
 
       final center = ui.Offset(
         region.centroid.dx * size.width,
@@ -481,9 +475,12 @@ class WorldMapPainter extends CustomPainter {
       );
       canvas.drawRRect(rrect, own ? ownFill : foreignFill);
       canvas.drawRRect(rrect, own ? ownBorder : foreignBorder);
-      painter.paint(
+      measure.paint(
         canvas,
-        ui.Offset(rect.left, rect.center.dy - painter.height / 2),
+        ui.Offset(
+          rect.center.dx - measure.width / 2,
+          rect.center.dy - measure.height / 2,
+        ),
       );
     }
   }
