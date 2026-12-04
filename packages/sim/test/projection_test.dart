@@ -1,0 +1,168 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart';
+import 'package:test/test.dart';
+
+CountryState _country(
+  String id, {
+  String continent = 'Europe',
+  double army = 100,
+}) {
+  return CountryState(
+    id: id,
+    name: id,
+    continent: continent,
+    population: 50,
+    gdp: 1000,
+    taxRate: 0.28,
+    militaryShare: 0.02,
+    socialShare: 0.12,
+    intelShare: 0.005,
+    infraShare: 0.03,
+    debt: 400,
+    treasury: 100,
+    stability: 60,
+    infrastructure: 50,
+    tech: 5,
+    manpower: 0.5,
+    army: army,
+  );
+}
+
+RegionState _region(
+  String id, {
+  required String country,
+  List<String> neighbors = const [],
+  double troops = 0,
+}) {
+  return RegionState(
+    id: id,
+    name: id,
+    countryId: country,
+    ownerId: country,
+    neighbors: neighbors,
+    troops: troops,
+    population: 20,
+    gdp: 100,
+    unrest: 0,
+    fortification: 0,
+  );
+}
+
+WorldState _world({List<Alliance> alliances = const []}) {
+  final war = War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+  return WorldState(
+    seed: 42,
+    day: 30,
+    playerCountryId: 'AAA',
+    countries: {
+      'AAA': _country('AAA'),
+      'BBB': _country('BBB'),
+      'CCC': _country('CCC'),
+    },
+    regions: {
+      'AAA-1': _region('AAA-1', country: 'AAA', troops: 0),
+      'BBB-1': _region(
+        'BBB-1',
+        country: 'BBB',
+        neighbors: ['CCC-1'],
+        troops: 10,
+      ),
+      'CCC-1': _region(
+        'CCC-1',
+        country: 'CCC',
+        neighbors: ['BBB-1'],
+        troops: 10,
+      ),
+    },
+    news: const [],
+    config: EconomyConfig.defaults,
+    influence: 10,
+    wars: [war],
+    alliances: alliances,
+  );
+}
+
+void main() {
+  test('войну можно объявить без границы, если обе страны у моря', () {
+    final state = _world().copyWith(wars: const []);
+    expect(warDeclarationBlockBetween(state, 'AAA', 'BBB'), isNull);
+  });
+
+  test('landlocked-страна не может воевать через море', () {
+    final state = _world();
+    final locked = state.copyWith(
+      countries: {...state.countries, 'CHE': _country('CHE')},
+    );
+
+    expect(
+      warDeclarationBlockBetween(locked, 'CHE', 'BBB'),
+      contains('выхода к морю'),
+    );
+  });
+
+  test('морская высадка открывает цель без общей границы', () {
+    final state = _world();
+    final targets = strategicTargets(
+      state,
+      state.wars.first.id,
+      mode: StrategicAttackMode.naval,
+    );
+
+    expect(targets, isNotEmpty);
+    expect(targets.first.region.id, 'BBB-1');
+
+    final estimate = strategicAttackEstimate(
+      state,
+      state.wars.first.id,
+      'BBB-1',
+      50,
+      mode: StrategicAttackMode.naval,
+    );
+    expect(estimate.canAttack, isTrue);
+    expect(estimate.maxTroops, greaterThan(0));
+  });
+
+  test('морская высадка создаёт плацдарм или несёт потери', () {
+    final state = _world();
+    final result = strategicAttack(
+      state,
+      state.wars.first.id,
+      'BBB-1',
+      50,
+      mode: StrategicAttackMode.naval,
+    );
+
+    expect(result.ok, isTrue);
+    expect(result.state.wars.first.totalBattles, 1);
+    expect(result.state.wars.first.battles, hasLength(1));
+    expect(
+      result.state.wars.first.battles.first.attackerLoss,
+      greaterThanOrEqualTo(0),
+    );
+    expect(result.state.player.army, lessThanOrEqualTo(state.player.army));
+  });
+
+  test('экспедиция через союзника не требует общей границы', () {
+    final state = _world(
+      alliances: [
+        const Alliance(
+          id: 'AL-1',
+          name: 'Тестовый союз',
+          type: AllianceType.military,
+          members: ['AAA', 'CCC'],
+          founderId: 'AAA',
+          createdDay: 0,
+        ),
+      ],
+    );
+    final targets = strategicTargets(
+      state,
+      state.wars.first.id,
+      mode: StrategicAttackMode.expedition,
+    );
+
+    expect(targets, isNotEmpty);
+    expect(targets.first.mode, StrategicAttackMode.expedition);
+    expect(targets.first.region.id, 'BBB-1');
+    expect(targets.first.hostCountryId, 'CCC');
+  });
+}

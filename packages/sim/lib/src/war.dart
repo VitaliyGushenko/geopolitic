@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'alliances.dart';
 import 'diplomacy.dart';
+import 'geography.dart';
 import 'models.dart';
 import 'rng.dart';
 
@@ -266,7 +267,10 @@ String? warDeclarationBlockBetween(
     return 'Военный союз запрещает нападение';
   }
   if (!sharesBorder(state, attackerId, defenderId)) {
-    return 'Нет общей границы: нужна морская высадка';
+    if (isLandlockedCountry(state, attackerId) ||
+        isLandlockedCountry(state, defenderId)) {
+      return 'Нет общей границы и выхода к морю';
+    }
   }
   return null;
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../map/map_focus.dart';
+import '../war/strategic_attack_dialog.dart';
 import 'alliances_tab.dart';
 import 'world_conflicts_tab.dart';
 
@@ -197,6 +198,13 @@ class _WarSheetState extends State<WarSheet> {
               enemySide.contains(region.controllerId),
         )
         .length;
+    final navalTargets = controller.isLandlocked
+        ? const <sim.StrategicTarget>[]
+        : controller.strategicTargets(war.id, sim.StrategicAttackMode.naval);
+    final expeditionTargets = controller.strategicTargets(
+      war.id,
+      sim.StrategicAttackMode.expedition,
+    );
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -271,6 +279,48 @@ class _WarSheetState extends State<WarSheet> {
               _WarMetric(label: 'Потеряно', value: '$lost'),
             ],
           ),
+          if (navalTargets.isNotEmpty || expeditionTargets.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const _SectionTitle('Дальний театр'),
+            const SizedBox(height: 6),
+            Text(
+              controller.isLandlocked
+                  ? 'У вас нет выхода к морю, но можно использовать '
+                        'территорию союзника как плацдарм.'
+                  : 'Можно высадиться на побережье противника или провести '
+                        'экспедицию через территорию союзника.',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.45),
+                fontSize: 10,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (navalTargets.isNotEmpty)
+                  FilledButton.tonalIcon(
+                    onPressed: () => _openStrategicAttack(
+                      war,
+                      sim.StrategicAttackMode.naval,
+                    ),
+                    icon: const Icon(Icons.directions_boat_outlined, size: 18),
+                    label: Text('Высадка · ${navalTargets.length}'),
+                  ),
+                if (expeditionTargets.isNotEmpty)
+                  FilledButton.tonalIcon(
+                    onPressed: () => _openStrategicAttack(
+                      war,
+                      sim.StrategicAttackMode.expedition,
+                    ),
+                    icon: const Icon(Icons.open_in_new, size: 18),
+                    label: Text('Экспедиция · ${expeditionTargets.length}'),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
           const _SectionTitle('Фронт'),
           const SizedBox(height: 8),
@@ -346,6 +396,19 @@ class _WarSheetState extends State<WarSheet> {
         ],
       ),
     );
+  }
+
+  Future<void> _openStrategicAttack(
+    sim.War war,
+    sim.StrategicAttackMode mode,
+  ) async {
+    final outcome = await showDialog<sim.StrategicAttackOutcome>(
+      context: context,
+      builder: (context) =>
+          StrategicAttackDialog(controller: controller, war: war, mode: mode),
+    );
+    if (outcome == null || !mounted) return;
+    _showMessage(outcome.message, outcome.ok && outcome.accepted);
   }
 
   void _runPeace(sim.PeaceOutcome outcome) {

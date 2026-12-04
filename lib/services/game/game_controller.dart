@@ -357,6 +357,40 @@ class GameController extends ChangeNotifier {
   int allyCallChance(String warId, String allyId) =>
       sim.allyCallChance(_state, warId, allyId);
 
+  bool get isLandlocked =>
+      sim.isLandlockedCountry(_state, _state.playerCountryId);
+
+  List<sim.StrategicTarget> strategicTargets(
+    String warId,
+    sim.StrategicAttackMode mode,
+  ) => sim.strategicTargets(_state, warId, mode: mode);
+
+  sim.StrategicAttackEstimate strategicAttackEstimate(
+    String warId,
+    String regionId,
+    double troops, {
+    sim.StrategicAttackMode? mode,
+  }) =>
+      sim.strategicAttackEstimate(_state, warId, regionId, troops, mode: mode);
+
+  sim.StrategicAttackOutcome strategicAttack(
+    String warId,
+    String regionId,
+    double troops, {
+    sim.StrategicAttackMode? mode,
+  }) {
+    final outcome = sim.strategicAttack(
+      _state,
+      warId,
+      regionId,
+      troops,
+      mode: mode,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
   List<sim.RegionState> attackableRegions(String warId) {
     final war = sim.warById(_state, warId);
     if (war == null) return const [];
