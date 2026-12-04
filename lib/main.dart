@@ -354,7 +354,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.15.1'),
+        title: const Text('Версия 0.15.2'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'

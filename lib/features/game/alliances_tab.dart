@@ -834,24 +834,35 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
     super.dispose();
   }
 
+  String? _createBlock(sim.WorldState state, sim.CountryState country) {
+    final relation = sim.relationBetween(
+      state,
+      state.playerCountryId,
+      country.id,
+    );
+    if (relation < sim.allianceThreshold(_type)) {
+      return 'нужны отношения ≥ ${sim.allianceThreshold(_type)}';
+    }
+    if (_type == sim.AllianceType.military &&
+        sim.isInMilitaryAlliance(state, country.id)) {
+      final alliance = sim.militaryAllianceOf(state, country.id);
+      return alliance == null
+          ? 'уже в военном союзе'
+          : 'уже в военном союзе «${alliance.name}»';
+    }
+    if (sim.warBetween(state, state.playerCountryId, country.id) != null) {
+      return 'идёт война';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.controller.state;
-    final threshold = sim.allianceThreshold(_type);
     final countries =
         state.countries.values
             .where((country) => country.id != state.playerCountryId)
             .where((country) {
-              final relation = sim.relationBetween(
-                state,
-                state.playerCountryId,
-                country.id,
-              );
-              if (relation < threshold) return false;
-              if (_type == sim.AllianceType.military &&
-                  sim.isInMilitaryAlliance(state, country.id)) {
-                return false;
-              }
               final query = _query.trim().toLowerCase();
               if (query.isEmpty) return true;
               return country.name.toLowerCase().contains(query) ||
@@ -928,7 +939,7 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
               child: countries.isEmpty
                   ? Center(
                       child: Text(
-                        'Нет стран с подходящими отношениями.',
+                        'Ничего не найдено.',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.5),
                           fontSize: 12,
@@ -939,13 +950,16 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                       itemCount: countries.length,
                       itemBuilder: (context, index) {
                         final country = countries[index];
-                        final selected = country.id == _targetId;
+                        final block = _createBlock(state, country);
+                        final enabled = block == null;
+                        final selected = enabled && country.id == _targetId;
                         final relation = sim.relationBetween(
                           state,
                           state.playerCountryId,
                           country.id,
                         );
                         return ListTile(
+                          enabled: enabled,
                           selected: selected,
                           selectedTileColor: const Color(0x2239D98A),
                           shape: RoundedRectangleBorder(
@@ -959,7 +973,8 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                           ),
                           title: Text(country.name),
                           subtitle: Text(
-                            '${country.id} · отношения +$relation',
+                            '${country.id} · отношения +$relation'
+                            '${block == null ? '' : ' · $block'}',
                             style: const TextStyle(fontSize: 10),
                           ),
                           trailing: selected
@@ -967,16 +982,24 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                                   Icons.check_circle,
                                   color: Color(0xFF9FE3B0),
                                 )
+                              : !enabled
+                              ? const Icon(
+                                  Icons.lock_outline,
+                                  size: 16,
+                                  color: Colors.white38,
+                                )
                               : null,
-                          onTap: () {
-                            setState(() {
-                              _targetId = country.id;
-                              if (_name.text.trim().isEmpty) {
-                                _name.text =
-                                    'Союз ${state.player.name} и ${country.name}';
-                              }
-                            });
-                          },
+                          onTap: enabled
+                              ? () {
+                                  setState(() {
+                                    _targetId = country.id;
+                                    if (_name.text.trim().isEmpty) {
+                                      _name.text =
+                                          'Союз ${state.player.name} и ${country.name}';
+                                    }
+                                  });
+                                }
+                              : null,
                         );
                       },
                     ),
@@ -1027,24 +1050,10 @@ class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
   @override
   Widget build(BuildContext context) {
     final state = widget.controller.state;
-    final threshold = sim.allianceThreshold(widget.alliance.type);
     final countries =
         state.countries.values
             .where((country) {
               if (widget.alliance.involves(country.id)) return false;
-              if (widget.controller.allianceJoinBlock(
-                    widget.alliance.id,
-                    country.id,
-                  ) !=
-                  null) {
-                return false;
-              }
-              final relation = sim.relationBetween(
-                state,
-                state.playerCountryId,
-                country.id,
-              );
-              if (relation < threshold) return false;
               final query = _query.trim().toLowerCase();
               if (query.isEmpty) return true;
               return country.name.toLowerCase().contains(query) ||
@@ -1103,7 +1112,13 @@ class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
                           state.playerCountryId,
                           country.id,
                         );
+                        final block = widget.controller.allianceJoinBlock(
+                          widget.alliance.id,
+                          country.id,
+                        );
+                        final enabled = block == null;
                         return ListTile(
+                          enabled: enabled,
                           dense: true,
                           leading: CountryFlag(
                             countryId: country.id,
@@ -1112,10 +1127,20 @@ class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
                           ),
                           title: Text(country.name),
                           subtitle: Text(
-                            '${country.id} · отношения +$relation',
+                            '${country.id} · отношения +$relation'
+                            '${block == null ? '' : ' · ${block.toLowerCase()}'}',
                             style: const TextStyle(fontSize: 10),
                           ),
-                          onTap: () => Navigator.of(context).pop(country.id),
+                          trailing: enabled
+                              ? null
+                              : const Icon(
+                                  Icons.lock_outline,
+                                  size: 16,
+                                  color: Colors.white38,
+                                ),
+                          onTap: enabled
+                              ? () => Navigator.of(context).pop(country.id)
+                              : null,
                         );
                       },
                     ),
