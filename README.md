@@ -49,6 +49,7 @@
 
 - Описание игры, механик и история разработки: [GAME.md](GAME.md)
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
+- План мировых союзов и газеты событий: [PLAN_ALLIANCES_AND_NEWSPAPER.md](PLAN_ALLIANCES_AND_NEWSPAPER.md)
 - Релизы и APK: [GitHub Releases](https://github.com/VitaliyGushenko/geopolitic/releases)
 
 ## Карта
