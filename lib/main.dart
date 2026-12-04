@@ -127,6 +127,14 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Expanded(
                         child: _InfoCard(
+                          icon: Icons.emoji_events_outlined,
+                          title: 'M9 · Финал партии',
+                          text: 'Национальные амбиции, индекс влияния, рейтинг, поражения и итоговый отчёт.',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _InfoCard(
                           icon: Icons.event_note_outlined,
                           title: 'M8 · События',
                           text: '40 ситуаций с выборами и последствиями, плюс туториал из 6 шагов.',
@@ -138,14 +146,6 @@ class _HomePageState extends State<HomePage> {
                           icon: Icons.psychology_outlined,
                           title: 'M7 · Стратегический ИИ',
                           text: 'Профили стран, бюджеты, дипломатия, войны, бои и мир. Сложность влияет на агрессию.',
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _InfoCard(
-                          icon: Icons.military_tech_outlined,
-                          title: 'M6 · Война',
-                          text: 'Армия, гарнизоны, бои на карте, оккупация, мир и союзники.',
                         ),
                       ),
                     ],
@@ -354,7 +354,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.10.5'),
+        title: const Text('Версия 0.11.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -374,8 +374,11 @@ class _HomePageState extends State<HomePage> {
             '• сложность ИИ: лёгкая, обычная, сложная;\n'
             '• 40 событий с выборами и последствиями;\n'
             '• туториал из 6 шагов при старте новой партии;\n'
+            '• национальные амбиции и индекс влияния;\n'
+            '• место в мире, титул и итоговый экран партии;\n'
+            '• поражения, досрочные итоги и sandbox;\n'
             '• сохранения: автосейв и 3 ручных слота.\n\n'
-            'Дальше по плану: финальный рейтинг и релиз v0.1.',
+            'Остались полировка, производительность и релизный прогон.',
           ),
         ),
         actions: [

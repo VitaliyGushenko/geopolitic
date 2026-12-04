@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
+import '../endgame/game_end_dialog.dart';
 import '../events/event_dialog.dart';
 import '../map/map_data.dart';
 import '../war/peace_dialog.dart';
@@ -89,6 +90,7 @@ class _GameScreenState extends State<GameScreen> {
         _controller = GameController(state!);
         _loading = false;
       });
+      _maybeShowGameEnd();
       _maybeShowPendingPeace();
       _maybeShowPendingEvent();
     } catch (error) {
@@ -105,13 +107,63 @@ class _GameScreenState extends State<GameScreen> {
     if (controller == null) return;
     controller.advanceDay();
     _saves.autosave(controller.state);
+    _maybeShowGameEnd();
     _maybeShowPendingPeace();
     _maybeShowPendingEvent();
+  }
+
+  Future<void> _finishGame() async {
+    final controller = _controller;
+    if (controller == null || !controller.canFinishEarly) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Подвести итоги?'),
+        content: const Text(
+          'Партия завершится досрочно, результат будет зафиксирован. '
+          'Продолжить можно в sandbox.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Подвести итоги'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    controller.finishGameEarly();
+    _saves.autosave(controller.state);
+    _maybeShowGameEnd();
+  }
+
+  void _maybeShowGameEnd() {
+    final controller = _controller;
+    if (controller == null ||
+        controller.state.gameEnd == null ||
+        controller.state.gameEndAcknowledged) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final newGame = await showGameEndDialog(context, controller);
+      if (!mounted) return;
+      controller.acknowledgeGameEnd();
+      _saves.autosave(controller.state);
+      if (newGame) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    });
   }
 
   void _maybeShowPendingEvent() {
     final controller = _controller;
     if (controller == null ||
+        controller.state.gameEnd != null ||
         controller.state.pendingEvent == null ||
         controller.state.pendingPeace != null) {
       return;
@@ -125,7 +177,11 @@ class _GameScreenState extends State<GameScreen> {
 
   void _maybeShowPendingPeace() {
     final controller = _controller;
-    if (controller == null || controller.state.pendingPeace == null) return;
+    if (controller == null ||
+        controller.state.gameEnd != null ||
+        controller.state.pendingPeace == null) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await showPendingPeaceDialog(context, controller);
@@ -193,6 +249,7 @@ class _GameScreenState extends State<GameScreen> {
     );
     if (state != null && _controller != null) {
       _controller!.replace(state);
+      _maybeShowGameEnd();
       _maybeShowPendingPeace();
       _maybeShowPendingEvent();
     }
@@ -349,6 +406,9 @@ class _GameScreenState extends State<GameScreen> {
   Widget _buildEconomyPanel(GameController controller) {
     final country = controller.country;
     final preview = controller.preview;
+    final ranking = controller.worldRanking;
+    final score = ranking.scoreOf(country.id);
+    final ambition = sim.evaluateAmbition(controller.state, ranking);
 
     return _Panel(
       child: SingleChildScrollView(
@@ -389,12 +449,36 @@ class _GameScreenState extends State<GameScreen> {
                   value: '${_num(controller.armyReserve, 0)} тыс.',
                 ),
                 _Metric(
+                  label: 'Место в мире',
+                  value: score == null
+                      ? '—'
+                      : '#${score.rank} из ${ranking.total}',
+                ),
+                _Metric(
                   label: 'Влияние',
                   value:
                       '${controller.state.influence}/${sim.WorldState.maxInfluence}',
                 ),
               ],
             ),
+            const SizedBox(height: 6),
+            Text(
+              'Цель: ${controller.state.ambition.label} · '
+              '${ambition.success ? 'выполнена' : 'в процессе'}',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.45),
+                fontSize: 11,
+              ),
+            ),
+            if (controller.canFinishEarly)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _finishGame,
+                  icon: const Icon(Icons.flag_outlined, size: 16),
+                  label: const Text('Подвести итоги'),
+                ),
+              ),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(12),

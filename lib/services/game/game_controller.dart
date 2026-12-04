@@ -58,6 +58,28 @@ class GameController extends ChangeNotifier {
 
   sim.PendingPeace? get pendingPeace => _state.pendingPeace;
 
+  sim.GameEnd? get gameEnd => _state.gameEnd;
+
+  sim.WorldRanking get worldRanking => sim.buildWorldRanking(_state);
+
+  sim.CountryScore? get playerScore =>
+      worldRanking.scoreOf(_state.playerCountryId);
+
+  sim.AmbitionResult get ambitionResult =>
+      sim.evaluateAmbition(_state, worldRanking);
+
+  bool get canFinishEarly => sim.canFinishGameEarly(_state);
+
+  void finishGameEarly() {
+    _state = sim.finishGameEarly(_state);
+    notifyListeners();
+  }
+
+  void acknowledgeGameEnd() {
+    _state = sim.acknowledgeGameEnd(_state);
+    notifyListeners();
+  }
+
   sim.GameEvent? get pendingEventDefinition {
     final pending = _state.pendingEvent;
     if (pending == null) return null;

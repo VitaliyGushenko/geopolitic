@@ -1377,6 +1377,7 @@ double occupationLoss(WorldState state, String countryId) {
 }
 
 WorldState maybeAiPeaceOffer(WorldState state) {
+  if (state.gameEnd != null) return state;
   if (state.pendingPeace != null) return state;
   final playerId = state.playerCountryId;
   final playerSide = <String>{playerId};

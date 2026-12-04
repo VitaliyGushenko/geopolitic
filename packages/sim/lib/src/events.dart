@@ -1282,6 +1282,7 @@ EventTrigger? pickEventFor(WorldState state, String countryId) {
 }
 
 WorldState maybeTriggerEvent(WorldState state) {
+  if (state.gameEnd != null) return state;
   if (state.pendingEvent != null || state.day < 2) return state;
   if (random01(state.seed, state.day, 'event-trigger') >= 0.10) {
     return state;

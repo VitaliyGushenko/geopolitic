@@ -1,4 +1,125 @@
-const int currentSaveSchemaVersion = 9;
+const int currentSaveSchemaVersion = 10;
+
+enum NationalAmbition {
+  survival(
+    'survival',
+    'Выживание',
+    'Сохранить государство и суверенитет до конца пятилетки.',
+  ),
+  regionalLeader(
+    'regional',
+    'Региональный лидер',
+    'Войти в топ-3 по влиянию на своём континенте.',
+  ),
+  greatPower(
+    'great',
+    'Великая держава',
+    'Войти в топ-10 стран мира по индексу влияния.',
+  ),
+  tradePower(
+    'trade',
+    'Торговая держава',
+    'Войти в топ-20% по ВВП на душу и заключить торговые соглашения.',
+  );
+
+  const NationalAmbition(this.code, this.label, this.description);
+
+  final String code;
+  final String label;
+  final String description;
+
+  static NationalAmbition? fromCode(String? code) {
+    for (final ambition in values) {
+      if (ambition.code == code) return ambition;
+    }
+    return null;
+  }
+}
+
+enum GameEndReason {
+  timeLimit('time', 'Пятилетка завершена'),
+  collapsed('collapsed', 'Государство потеряно'),
+  coup('coup', 'Переворот'),
+  playerEnded('player', 'Итоги подведены досрочно');
+
+  const GameEndReason(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static GameEndReason? fromCode(String? code) {
+    for (final reason in values) {
+      if (reason.code == code) return reason;
+    }
+    return null;
+  }
+}
+
+class GameEnd {
+  const GameEnd({
+    required this.reason,
+    required this.day,
+    required this.score,
+    required this.rank,
+    required this.totalCountries,
+    this.economyScore = 0,
+    this.militaryScore = 0,
+    this.techScore = 0,
+    this.allianceScore = 0,
+    this.stabilityScore = 0,
+    this.penalty = 0,
+    this.title = '',
+  });
+
+  final GameEndReason reason;
+  final int day;
+  final double score;
+  final int rank;
+  final int totalCountries;
+  final double economyScore;
+  final double militaryScore;
+  final double techScore;
+  final double allianceScore;
+  final double stabilityScore;
+  final double penalty;
+  final String title;
+
+  Map<String, dynamic> toJson() => {
+    'reason': reason.code,
+    'day': day,
+    'score': score,
+    'rank': rank,
+    'totalCountries': totalCountries,
+    'economyScore': economyScore,
+    'militaryScore': militaryScore,
+    'techScore': techScore,
+    'allianceScore': allianceScore,
+    'stabilityScore': stabilityScore,
+    'penalty': penalty,
+    'title': title,
+  };
+
+  factory GameEnd.fromJson(Map<String, dynamic> json) {
+    final reason = GameEndReason.fromCode(json['reason']?.toString());
+    if (reason == null) {
+      throw const FormatException('Неизвестная причина завершения партии');
+    }
+    return GameEnd(
+      reason: reason,
+      day: _asInt(json['day']),
+      score: _asDouble(json['score']),
+      rank: _asInt(json['rank'], 1),
+      totalCountries: _asInt(json['totalCountries'], 1),
+      economyScore: _asDouble(json['economyScore']),
+      militaryScore: _asDouble(json['militaryScore']),
+      techScore: _asDouble(json['techScore']),
+      allianceScore: _asDouble(json['allianceScore']),
+      stabilityScore: _asDouble(json['stabilityScore']),
+      penalty: _asDouble(json['penalty']),
+      title: json['title']?.toString() ?? '',
+    );
+  }
+}
 
 enum AiProfile {
   aggressor('aggressor', 'Агрессор'),
@@ -93,6 +214,7 @@ class CountryState {
   const CountryState({
     required this.id,
     required this.name,
+    this.continent = '',
     required this.population,
     required this.gdp,
     required this.taxRate,
@@ -113,6 +235,9 @@ class CountryState {
 
   final String id;
   final String name;
+
+  /// Континент/регион мира для региональных целей.
+  final String continent;
 
   /// Население в миллионах.
   final double population;
@@ -166,6 +291,7 @@ class CountryState {
 
   CountryState copyWith({
     String? name,
+    String? continent,
     double? population,
     double? gdp,
     double? taxRate,
@@ -186,6 +312,7 @@ class CountryState {
     return CountryState(
       id: id,
       name: name ?? this.name,
+      continent: continent ?? this.continent,
       population: population ?? this.population,
       gdp: gdp ?? this.gdp,
       taxRate: taxRate ?? this.taxRate,
@@ -208,6 +335,7 @@ class CountryState {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
+    'continent': continent,
     'population': population,
     'gdp': gdp,
     'taxRate': taxRate,
@@ -231,6 +359,7 @@ class CountryState {
     return CountryState(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
+      continent: json['continent']?.toString() ?? '',
       population: population,
       gdp: _asDouble(json['gdp']),
       taxRate: _asDouble(json['taxRate'], 0.28),
@@ -1017,6 +1146,10 @@ class WorldState {
     this.pendingPeace,
     this.recentEvents = const [],
     this.tutorialDone = true,
+    this.ambition = NationalAmbition.survival,
+    this.lowStabilityDays = 0,
+    this.gameEnd,
+    this.gameEndAcknowledged = false,
     this.schemaVersion = currentSaveSchemaVersion,
   });
 
@@ -1069,6 +1202,18 @@ class WorldState {
 
   /// Пройден ли туториал.
   final bool tutorialDone;
+
+  /// Национальная цель партии.
+  final NationalAmbition ambition;
+
+  /// Сколько дней подряд стабильность на нуле.
+  final int lowStabilityDays;
+
+  /// Итог партии; null — партия продолжается.
+  final GameEnd? gameEnd;
+
+  /// Показан ли игроку итоговый экран.
+  final bool gameEndAcknowledged;
   final int schemaVersion;
 
   static final DateTime startDate = DateTime.utc(2027, 1, 1);
@@ -1106,6 +1251,11 @@ class WorldState {
     bool clearPendingPeace = false,
     List<String>? recentEvents,
     bool? tutorialDone,
+    NationalAmbition? ambition,
+    int? lowStabilityDays,
+    GameEnd? gameEnd,
+    bool clearGameEnd = false,
+    bool? gameEndAcknowledged,
     int? schemaVersion,
   }) {
     return WorldState(
@@ -1133,6 +1283,10 @@ class WorldState {
           : pendingPeace ?? this.pendingPeace,
       recentEvents: recentEvents ?? this.recentEvents,
       tutorialDone: tutorialDone ?? this.tutorialDone,
+      ambition: ambition ?? this.ambition,
+      lowStabilityDays: lowStabilityDays ?? this.lowStabilityDays,
+      gameEnd: clearGameEnd ? null : gameEnd ?? this.gameEnd,
+      gameEndAcknowledged: gameEndAcknowledged ?? this.gameEndAcknowledged,
       schemaVersion: schemaVersion ?? this.schemaVersion,
     );
   }
@@ -1163,6 +1317,10 @@ class WorldState {
     'pendingPeace': pendingPeace?.toJson(),
     'recentEvents': recentEvents,
     'tutorialDone': tutorialDone,
+    'ambition': ambition.code,
+    'lowStabilityDays': lowStabilityDays,
+    'gameEnd': gameEnd?.toJson(),
+    'gameEndAcknowledged': gameEndAcknowledged,
   };
 
   factory WorldState.fromJson(Map<String, dynamic> json) {
@@ -1317,6 +1475,16 @@ class WorldState {
       }
     }
 
+    GameEnd? gameEnd;
+    final rawGameEnd = json['gameEnd'];
+    if (rawGameEnd is Map<String, dynamic>) {
+      try {
+        gameEnd = GameEnd.fromJson(rawGameEnd);
+      } on FormatException {
+        // Пропускаем повреждённый итог партии.
+      }
+    }
+
     final recentEvents = <String>[];
     final rawRecent = json['recentEvents'];
     if (rawRecent is List) {
@@ -1355,6 +1523,12 @@ class WorldState {
       pendingPeace: pendingPeace,
       recentEvents: recentEvents,
       tutorialDone: json['tutorialDone'] != false,
+      ambition:
+          NationalAmbition.fromCode(json['ambition']?.toString()) ??
+          NationalAmbition.survival,
+      lowStabilityDays: _asInt(json['lowStabilityDays']),
+      gameEnd: gameEnd,
+      gameEndAcknowledged: json['gameEndAcknowledged'] == true,
     );
   }
 }

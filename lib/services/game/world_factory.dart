@@ -9,6 +9,7 @@ class WorldFactory {
     WorldMapData map,
     String playerCountryId, {
     AiDifficulty difficulty = AiDifficulty.normal,
+    NationalAmbition ambition = NationalAmbition.survival,
   }) {
     final countries = <String, CountryState>{};
 
@@ -25,6 +26,7 @@ class WorldFactory {
       countries[country.id] = CountryState(
         id: country.id,
         name: country.nameRu,
+        continent: country.continent,
         population: populationM,
         gdp: gdpBn,
         taxRate: 0.28,
@@ -77,6 +79,7 @@ class WorldFactory {
       config: EconomyConfig.defaults,
       aiDifficulty: difficulty,
       tutorialDone: false,
+      ambition: ambition,
     );
   }
 

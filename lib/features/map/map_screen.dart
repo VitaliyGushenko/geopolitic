@@ -7,6 +7,8 @@ import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
 import '../events/event_dialog.dart';
+import '../endgame/ambition_dialog.dart';
+import '../endgame/game_end_dialog.dart';
 import '../game/diplomacy_overview_sheet.dart';
 import '../game/game_screen.dart';
 import '../game/intel_overview_sheet.dart';
@@ -152,6 +154,7 @@ class _MapScreenState extends State<MapScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusCountry(loaded.playerCountryId);
     });
+    _maybeShowGameEnd();
     _maybeShowPendingPeace();
     _maybeShowPendingEvent();
   }
@@ -159,13 +162,34 @@ class _MapScreenState extends State<MapScreen> {
   void _onGameChanged() {
     if (!mounted) return;
     setState(_sanitizeWarSelection);
+    _maybeShowGameEnd();
     _maybeShowPendingPeace();
     _maybeShowPendingEvent();
+  }
+
+  void _maybeShowGameEnd() {
+    final game = _game;
+    if (game == null ||
+        game.state.gameEnd == null ||
+        game.state.gameEndAcknowledged) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final newGame = await showGameEndDialog(context, game);
+      if (!mounted) return;
+      game.acknowledgeGameEnd();
+      _saves.autosave(game.state);
+      if (newGame) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    });
   }
 
   void _maybeShowPendingEvent() {
     final game = _game;
     if (game == null ||
+        game.state.gameEnd != null ||
         game.state.pendingEvent == null ||
         game.state.pendingPeace != null) {
       return;
@@ -179,7 +203,11 @@ class _MapScreenState extends State<MapScreen> {
 
   void _maybeShowPendingPeace() {
     final game = _game;
-    if (game == null || game.state.pendingPeace == null) return;
+    if (game == null ||
+        game.state.gameEnd != null ||
+        game.state.pendingPeace == null) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await showPendingPeaceDialog(context, game);
@@ -617,7 +645,7 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  void _startGame(String countryId) {
+  Future<void> _startGame(String countryId) async {
     final data = _data;
     if (data == null) return;
     final country = data.country(countryId);
@@ -630,10 +658,14 @@ class _MapScreenState extends State<MapScreen> {
       return;
     }
 
+    final ambition = await showAmbitionDialog(context);
+    if (ambition == null || !mounted) return;
+
     final state = WorldFactory.create(
       data,
       countryId,
       difficulty: widget.aiDifficulty,
+      ambition: ambition,
     );
     final game = GameController(state);
     game.addListener(_onGameChanged);
@@ -648,6 +680,7 @@ class _MapScreenState extends State<MapScreen> {
     _focusCountry(countryId);
     _saves.autosave(state);
     _maybeShowTutorial(game);
+    _maybeShowGameEnd();
     _maybeShowPendingPeace();
     _maybeShowPendingEvent();
   }

@@ -1,6 +1,7 @@
 import 'ai.dart';
 import 'diplomacy.dart';
 import 'economy.dart';
+import 'endgame.dart';
 import 'events.dart';
 import 'intel.dart';
 import 'models.dart';
@@ -74,6 +75,7 @@ WorldTickResult advanceDay(WorldState state) {
   next = advanceWarDay(next, nextDay);
   next = advanceAi(next);
   next = maybeTriggerEvent(next);
+  next = updateGameEnd(next);
 
   return WorldTickResult(state: next, summary: summary);
 }
