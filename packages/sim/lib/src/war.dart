@@ -110,10 +110,19 @@ WorldState _updateRegion(
   return state.copyWith(regions: {...state.regions, regionId: update(region)});
 }
 
-WorldState _changeRelation(WorldState state, String other, int delta) {
-  final key = relationKey(state.playerCountryId, other);
+WorldState _changeRelationBetween(
+  WorldState state,
+  String a,
+  String b,
+  int delta,
+) {
+  final key = relationKey(a, b);
   final value = ((state.relations[key] ?? 0) + delta).clamp(-100, 100).toInt();
   return state.copyWith(relations: {...state.relations, key: value});
+}
+
+WorldState _changeRelation(WorldState state, String other, int delta) {
+  return _changeRelationBetween(state, state.playerCountryId, other, delta);
 }
 
 WorldState _replaceWar(WorldState state, War war) {
@@ -161,60 +170,90 @@ bool sharesBorder(WorldState state, String a, String b) {
   return false;
 }
 
-String? warDeclarationBlock(WorldState state, String targetId) {
-  if (targetId == state.playerCountryId) {
+String? warDeclarationBlockBetween(
+  WorldState state,
+  String attackerId,
+  String defenderId,
+) {
+  if (attackerId == defenderId) {
     return 'Нельзя объявить войну самому себе';
   }
-  if (!state.countries.containsKey(targetId)) {
+  if (!state.countries.containsKey(attackerId) ||
+      !state.countries.containsKey(defenderId)) {
     return 'Страна не найдена';
   }
-  if (warBetween(state, state.playerCountryId, targetId) != null) {
+  if (warBetween(state, attackerId, defenderId) != null) {
     return 'Война с этой страной уже идёт';
   }
-  if (hasTreaty(
-    state,
-    state.playerCountryId,
-    targetId,
-    TreatyType.nonAggressionPact,
-  )) {
+  if (hasTreaty(state, attackerId, defenderId, TreatyType.nonAggressionPact)) {
     return 'Пакт о ненападении запрещает войну';
   }
-  if (hasTreaty(
-    state,
-    state.playerCountryId,
-    targetId,
-    TreatyType.militaryAlliance,
-  )) {
+  if (hasTreaty(state, attackerId, defenderId, TreatyType.militaryAlliance)) {
     return 'Военный союз запрещает нападение';
   }
-  if (state.influence < 1) {
-    return 'Нужно 1 очко влияния';
-  }
-  if (!sharesBorder(state, state.playerCountryId, targetId)) {
+  if (!sharesBorder(state, attackerId, defenderId)) {
     return 'Нет общей границы: нужна морская высадка';
   }
   return null;
 }
 
-WarOutcome declareWar(WorldState state, String targetId) {
-  final block = warDeclarationBlock(state, targetId);
+String? warDeclarationBlock(WorldState state, String targetId) {
+  final block = warDeclarationBlockBetween(
+    state,
+    state.playerCountryId,
+    targetId,
+  );
+  if (block != null) return block;
+  if (state.influence < 1) {
+    return 'Нужно 1 очко влияния';
+  }
+  return null;
+}
+
+WarOutcome declareWarBetween(
+  WorldState state,
+  String attackerId,
+  String defenderId, {
+  bool playerInitiated = false,
+}) {
+  final block = warDeclarationBlockBetween(state, attackerId, defenderId);
   if (block != null) {
     return WarOutcome(state: state, ok: false, accepted: false, message: block);
   }
+  final attacker = state.countries[attackerId];
+  final defender = state.countries[defenderId];
+  if (attacker == null || defender == null) {
+    return WarOutcome(
+      state: state,
+      ok: false,
+      accepted: false,
+      message: 'Страна не найдена',
+    );
+  }
+  if (playerInitiated && state.influence < 1) {
+    return WarOutcome(
+      state: state,
+      ok: false,
+      accepted: false,
+      message: 'Нужно 1 очко влияния',
+    );
+  }
 
-  var next = state.copyWith(influence: state.influence - 1);
-  next = _changeRelation(next, targetId, -40);
+  var next = playerInitiated
+      ? state.copyWith(influence: state.influence - 1)
+      : state;
+  next = _changeRelationBetween(next, attackerId, defenderId, -40);
   next = _updateCountry(
     next,
-    state.playerCountryId,
+    attackerId,
     (country) =>
         country.copyWith(stability: (country.stability - 5).clamp(0.0, 100.0)),
   );
 
   var war = War.start(
-    attackerId: state.playerCountryId,
-    defenderId: targetId,
-    startDay: state.day,
+    attackerId: attackerId,
+    defenderId: defenderId,
+    startDay: next.day,
   );
   next = next.copyWith(wars: [...next.wars, war]);
 
@@ -223,21 +262,19 @@ WarOutcome declareWar(WorldState state, String targetId) {
   for (final treaty in next.treaties) {
     if (treaty.type != TreatyType.militaryAlliance ||
         !treaty.isActiveOn(next.day) ||
-        !treaty.involves(targetId)) {
+        !treaty.involves(defenderId)) {
       continue;
     }
-    final ally = treaty.other(targetId);
-    if (ally == state.playerCountryId || !next.countries.containsKey(ally)) {
+    final ally = treaty.other(defenderId);
+    if (ally == attackerId || !next.countries.containsKey(ally)) {
       continue;
     }
-    if (next.wars.any(
-      (w) => w.involves(ally) && w.involves(state.playerCountryId),
-    )) {
+    if (next.wars.any((w) => w.involves(ally) && w.involves(attackerId))) {
       defenderAllies.add(ally);
       continue;
     }
-    final relation = relationBetween(next, targetId, ally);
-    final ratio = next.countries[ally]!.gdp / math.max(state.player.gdp, 0.1);
+    final relation = relationBetween(next, defenderId, ally);
+    final ratio = next.countries[ally]!.gdp / math.max(attacker.gdp, 0.1);
     final chance = (0.35 + (relation - 20) / 150 + ratio * 0.05).clamp(
       0.10,
       0.90,
@@ -247,13 +284,13 @@ WarOutcome declareWar(WorldState state, String targetId) {
     if (!join) continue;
 
     defenderAllies.add(ally);
-    next = _changeRelation(next, ally, -15);
+    next = _changeRelationBetween(next, attackerId, ally, -15);
     next = _withNews(
       next,
       title: 'Союзник вступает в войну',
       body:
           '${_countryName(next, ally)} вступает в войну на стороне '
-          '${_countryName(next, targetId)}.',
+          '${_countryName(next, defenderId)}.',
     );
   }
 
@@ -266,16 +303,31 @@ WarOutcome declareWar(WorldState state, String targetId) {
     next,
     title: 'Война объявлена',
     body:
-        '${_countryName(next, state.playerCountryId)} объявила войну '
-        '${_countryName(next, targetId)}.',
+        '${_countryName(next, attackerId)} объявила войну '
+        '${_countryName(next, defenderId)}.',
   );
 
   return WarOutcome(
     state: next,
     ok: true,
     accepted: true,
-    message: 'Война с ${_countryName(next, targetId)} объявлена.',
+    message:
+        'Война: ${_countryName(next, attackerId)} против '
+        '${_countryName(next, defenderId)}.',
     warId: war.id,
+  );
+}
+
+WarOutcome declareWar(WorldState state, String targetId) {
+  final block = warDeclarationBlock(state, targetId);
+  if (block != null) {
+    return WarOutcome(state: state, ok: false, accepted: false, message: block);
+  }
+  return declareWarBetween(
+    state,
+    state.playerCountryId,
+    targetId,
+    playerInitiated: true,
   );
 }
 

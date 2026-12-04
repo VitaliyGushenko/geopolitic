@@ -5,7 +5,11 @@ import 'package:geopolitica_sim/geopolitica_sim.dart';
 import '../../features/map/map_data.dart';
 
 class WorldFactory {
-  static WorldState create(WorldMapData map, String playerCountryId) {
+  static WorldState create(
+    WorldMapData map,
+    String playerCountryId, {
+    AiDifficulty difficulty = AiDifficulty.normal,
+  }) {
     final countries = <String, CountryState>{};
 
     for (final country in map.countries.values) {
@@ -35,6 +39,7 @@ class WorldFactory {
         tech: tech,
         manpower: populationM * 0.005,
         army: populationM * 2,
+        aiProfile: aiProfileFor(20271231, country.id),
       );
     }
 
@@ -70,6 +75,7 @@ class WorldFactory {
       regions: regions,
       news: const [],
       config: EconomyConfig.defaults,
+      aiDifficulty: difficulty,
     );
   }
 

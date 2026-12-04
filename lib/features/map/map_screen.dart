@@ -21,12 +21,14 @@ class MapScreen extends StatefulWidget {
     this.repository,
     this.initialData,
     this.initialGame,
+    this.aiDifficulty = sim.AiDifficulty.normal,
   });
 
   final bool continueGame;
   final SaveRepository? repository;
   final WorldMapData? initialData;
   final GameController? initialGame;
+  final sim.AiDifficulty aiDifficulty;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -576,7 +578,11 @@ class _MapScreenState extends State<MapScreen> {
       return;
     }
 
-    final state = WorldFactory.create(data, countryId);
+    final state = WorldFactory.create(
+      data,
+      countryId,
+      difficulty: widget.aiDifficulty,
+    );
     final game = GameController(state);
     game.addListener(_onGameChanged);
 

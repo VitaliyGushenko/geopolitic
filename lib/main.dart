@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import 'features/map/map_screen.dart';
@@ -52,6 +53,7 @@ class _HomePageState extends State<HomePage> {
   final SaveRepository _saves = SaveRepository();
   AppVersion? _version;
   bool _hasAutosave = false;
+  sim.AiDifficulty _difficulty = sim.AiDifficulty.normal;
 
   @override
   void initState() {
@@ -74,8 +76,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openMap() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const MapScreen()));
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MapScreen(aiDifficulty: _difficulty),
+      ),
+    );
     await _refreshAutosave();
   }
 
@@ -120,6 +125,14 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Expanded(
                         child: _InfoCard(
+                          icon: Icons.psychology_outlined,
+                          title: 'M7 · Стратегический ИИ',
+                          text: 'Профили стран, бюджеты, дипломатия, войны, бои и мир. Сложность влияет на агрессию.',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _InfoCard(
                           icon: Icons.military_tech_outlined,
                           title: 'M6 · Война',
                           text: 'Армия, гарнизоны, бои на карте, оккупация, мир и союзники.',
@@ -131,14 +144,6 @@ class _HomePageState extends State<HomePage> {
                           icon: Icons.radar,
                           title: 'M5 · Разведка',
                           text: 'Четыре операции, шансы, провал и последствия. Без разведки данные о стране скрыты.',
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _InfoCard(
-                          icon: Icons.handshake_outlined,
-                          title: 'M4 · Дипломатия',
-                          text: 'Договоры, союзы и санкции. ИИ оценивает предложения по отношениям и обязательствам.',
                         ),
                       ),
                     ],
@@ -252,6 +257,35 @@ class _HomePageState extends State<HomePage> {
               height: 1.45,
             ),
           ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Text(
+                'Сложность ИИ',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SegmentedButton<sim.AiDifficulty>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final level in sim.AiDifficulty.values)
+                      ButtonSegment<sim.AiDifficulty>(
+                        value: level,
+                        label: Text(level.label),
+                      ),
+                  ],
+                  selected: {_difficulty},
+                  onSelectionChanged: (selection) {
+                    setState(() => _difficulty = selection.first);
+                  },
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 20),
           if (_hasAutosave) ...[
             FilledButton.icon(
@@ -299,7 +333,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.8.3'),
+        title: const Text('Версия 0.9.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -315,8 +349,10 @@ class _HomePageState extends State<HomePage> {
             '• война на карте: выбор области, стрелка, шансы и подтверждение;\n'
             '• мир: белый мир, репарации, аннексия и капитуляция;\n'
             '• призыв союзников и военная усталость;\n'
+            '• стратегический ИИ: профили, бюджеты, дипломатия и войны;\n'
+            '• сложность ИИ: лёгкая, обычная, сложная;\n'
             '• сохранения: автосейв и 3 ручных слота.\n\n'
-            'Дальше по плану: стратегический ИИ, события и баланс.',
+            'Дальше по плану: события, туториал и баланс.',
           ),
         ),
         actions: [

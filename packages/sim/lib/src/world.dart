@@ -1,3 +1,4 @@
+import 'ai.dart';
 import 'diplomacy.dart';
 import 'economy.dart';
 import 'intel.dart';
@@ -69,6 +70,7 @@ WorldTickResult advanceDay(WorldState state) {
   next = _expireDiplomacy(next, nextDay);
   next = _expireIntel(next, nextDay);
   next = advanceWarDay(next, nextDay);
+  next = advanceAi(next);
 
   return WorldTickResult(state: next, summary: summary);
 }

@@ -1,4 +1,43 @@
-const int currentSaveSchemaVersion = 5;
+const int currentSaveSchemaVersion = 6;
+
+enum AiProfile {
+  aggressor('aggressor', 'Агрессор'),
+  defender('defender', 'Защитник'),
+  trader('trader', 'Торговец'),
+  opportunist('opportunist', 'Оппортунист'),
+  isolationist('isolationist', 'Изоляционист');
+
+  const AiProfile(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static AiProfile? fromCode(String? code) {
+    for (final profile in values) {
+      if (profile.code == code) return profile;
+    }
+    return null;
+  }
+}
+
+enum AiDifficulty {
+  easy('easy', 'Лёгкая', 0.45),
+  normal('normal', 'Обычная', 1.0),
+  hard('hard', 'Сложная', 1.6);
+
+  const AiDifficulty(this.code, this.label, this.aggression);
+
+  final String code;
+  final String label;
+  final double aggression;
+
+  static AiDifficulty? fromCode(String? code) {
+    for (final level in values) {
+      if (level.code == code) return level;
+    }
+    return null;
+  }
+}
 
 double _asDouble(dynamic value, [double fallback = 0]) {
   if (value is num) return value.toDouble();
@@ -68,6 +107,7 @@ class CountryState {
     required this.tech,
     required this.manpower,
     this.army = 0,
+    this.aiProfile = AiProfile.opportunist,
   });
 
   final String id;
@@ -96,6 +136,9 @@ class CountryState {
   /// Вся армия страны в тысячах солдат: резерв + гарнизоны регионов.
   final double army;
 
+  /// Профиль стратегического ИИ; для страны игрока не используется.
+  final AiProfile aiProfile;
+
   double get gdpPerCapita {
     if (population <= 0) return 0;
     return gdp * 1000 / population;
@@ -122,6 +165,7 @@ class CountryState {
     double? tech,
     double? manpower,
     double? army,
+    AiProfile? aiProfile,
   }) {
     return CountryState(
       id: id,
@@ -140,6 +184,7 @@ class CountryState {
       tech: tech ?? this.tech,
       manpower: manpower ?? this.manpower,
       army: army ?? this.army,
+      aiProfile: aiProfile ?? this.aiProfile,
     );
   }
 
@@ -160,6 +205,7 @@ class CountryState {
     'tech': tech,
     'manpower': manpower,
     'army': army,
+    'aiProfile': aiProfile.code,
   };
 
   factory CountryState.fromJson(Map<String, dynamic> json) {
@@ -181,6 +227,9 @@ class CountryState {
       tech: _asDouble(json['tech'], 5),
       manpower: _asDouble(json['manpower']),
       army: json['army'] is num ? _asDouble(json['army']) : population * 2,
+      aiProfile:
+          AiProfile.fromCode(json['aiProfile']?.toString()) ??
+          AiProfile.opportunist,
     );
   }
 }
@@ -870,6 +919,7 @@ class WorldState {
     this.intelReveals = const [],
     this.intelEffects = const [],
     this.wars = const [],
+    this.aiDifficulty = AiDifficulty.normal,
     this.schemaVersion = currentSaveSchemaVersion,
   });
 
@@ -907,6 +957,9 @@ class WorldState {
 
   /// Активные войны.
   final List<War> wars;
+
+  /// Сложность стратегического ИИ.
+  final AiDifficulty aiDifficulty;
   final int schemaVersion;
 
   static final DateTime startDate = DateTime.utc(2027, 1, 1);
@@ -937,6 +990,7 @@ class WorldState {
     List<IntelReveal>? intelReveals,
     List<IntelEffect>? intelEffects,
     List<War>? wars,
+    AiDifficulty? aiDifficulty,
     int? schemaVersion,
   }) {
     return WorldState(
@@ -955,6 +1009,7 @@ class WorldState {
       intelReveals: intelReveals ?? this.intelReveals,
       intelEffects: intelEffects ?? this.intelEffects,
       wars: wars ?? this.wars,
+      aiDifficulty: aiDifficulty ?? this.aiDifficulty,
       schemaVersion: schemaVersion ?? this.schemaVersion,
     );
   }
@@ -980,6 +1035,7 @@ class WorldState {
     'intelReveals': [for (final reveal in intelReveals) reveal.toJson()],
     'intelEffects': [for (final effect in intelEffects) effect.toJson()],
     'wars': [for (final war in wars) war.toJson()],
+    'aiDifficulty': aiDifficulty.code,
   };
 
   factory WorldState.fromJson(Map<String, dynamic> json) {
@@ -1137,6 +1193,9 @@ class WorldState {
       intelReveals: intelReveals,
       intelEffects: intelEffects,
       wars: wars,
+      aiDifficulty:
+          AiDifficulty.fromCode(json['aiDifficulty']?.toString()) ??
+          AiDifficulty.normal,
     );
   }
 }

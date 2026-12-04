@@ -268,8 +268,8 @@ class _WarSheetState extends State<WarSheet> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Один бой за день. Оккупация даёт 30% экономики региона, '
-            'но растит недовольство. Мир возможен в любой момент.',
+            'Один бой за день с каждой стороны. Оккупация даёт 30% экономики '
+            'региона, но растит недовольство. Мир возможен в любой момент.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.38),
               fontSize: 10,

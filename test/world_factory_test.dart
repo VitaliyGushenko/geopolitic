@@ -19,6 +19,16 @@ void main() {
     expect(state.player.name, 'Германия');
     expect(state.player.gdp, greaterThan(0));
     expect(state.player.population, greaterThan(0));
+    expect(state.player.aiProfile, isA<sim.AiProfile>());
+    expect(state.aiDifficulty, sim.AiDifficulty.normal);
+    expect(
+      WorldFactory.create(
+        map,
+        'DEU',
+        difficulty: sim.AiDifficulty.hard,
+      ).aiDifficulty,
+      sim.AiDifficulty.hard,
+    );
     expect(
       state.regions.values.any((region) => region.neighbors.isNotEmpty),
       isTrue,
