@@ -520,14 +520,29 @@ WorldState setRegionTroops(WorldState state, String regionId, double troops) {
   if (region == null || region.controllerId != state.playerCountryId) {
     return state;
   }
+  final country = state.player;
+  final remaining = country.armyMovementRemaining;
+  if (remaining <= 0) return state;
+
   final reserve = armyReserve(state, state.playerCountryId);
-  final maxTroops = region.troops + reserve;
-  final value = troops.clamp(0.0, maxTroops);
-  return _updateRegion(
+  final maxTroops = region.troops + math.min(reserve, remaining);
+  final minTroops = math.max(0.0, region.troops - remaining);
+  final value = troops.clamp(minTroops, maxTroops);
+  final delta = (value - region.troops).abs();
+  if (delta <= 0) return state;
+
+  var next = _updateRegion(
     state,
     regionId,
     (current) => current.copyWith(troops: value),
   );
+  next = _updateCountry(
+    next,
+    state.playerCountryId,
+    (current) =>
+        current.copyWith(armyMovementUsed: current.armyMovementUsed + delta),
+  );
+  return next;
 }
 
 RedeployOutcome redeployTroops(
@@ -560,7 +575,23 @@ RedeployOutcome redeployTroops(
       message: 'Передислокация возможна только между своими регионами',
     );
   }
-  final amount = troops.clamp(0.0, source.troops);
+  final remaining = state.player.armyMovementRemaining;
+  if (remaining <= 0) {
+    return RedeployOutcome(
+      state: state,
+      ok: false,
+      message: 'Дневной лимит перемещения исчерпан',
+    );
+  }
+  final requested = troops.clamp(0.0, source.troops);
+  if (requested > remaining + 1e-9) {
+    return RedeployOutcome(
+      state: state,
+      ok: false,
+      message: 'За день можно переместить не более ${_troops(remaining)}',
+    );
+  }
+  final amount = requested;
   if (amount <= 0) {
     return RedeployOutcome(
       state: state,
@@ -578,6 +609,12 @@ RedeployOutcome redeployTroops(
     next,
     targetRegionId,
     (current) => current.copyWith(troops: current.troops + amount),
+  );
+  next = _updateCountry(
+    next,
+    state.playerCountryId,
+    (current) =>
+        current.copyWith(armyMovementUsed: current.armyMovementUsed + amount),
   );
   return RedeployOutcome(
     state: next,

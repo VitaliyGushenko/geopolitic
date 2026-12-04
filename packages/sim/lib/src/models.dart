@@ -1,4 +1,4 @@
-const int currentSaveSchemaVersion = 8;
+const int currentSaveSchemaVersion = 9;
 
 enum AiProfile {
   aggressor('aggressor', 'Агрессор'),
@@ -108,6 +108,7 @@ class CountryState {
     required this.manpower,
     this.army = 0,
     this.aiProfile = AiProfile.opportunist,
+    this.armyMovementUsed = 0,
   });
 
   final String id;
@@ -139,6 +140,20 @@ class CountryState {
   /// Профиль стратегического ИИ; для страны игрока не используется.
   final AiProfile aiProfile;
 
+  /// Сколько войск уже перемещено за текущий день, тыс.
+  final double armyMovementUsed;
+
+  /// Дневной лимит перемещения войск, тыс.
+  double get armyMovementCapacity {
+    final value = army * 0.15;
+    return value < 1 ? 1 : value;
+  }
+
+  double get armyMovementRemaining {
+    final value = armyMovementCapacity - armyMovementUsed;
+    return value < 0 ? 0 : value;
+  }
+
   double get gdpPerCapita {
     if (population <= 0) return 0;
     return gdp * 1000 / population;
@@ -166,6 +181,7 @@ class CountryState {
     double? manpower,
     double? army,
     AiProfile? aiProfile,
+    double? armyMovementUsed,
   }) {
     return CountryState(
       id: id,
@@ -185,6 +201,7 @@ class CountryState {
       manpower: manpower ?? this.manpower,
       army: army ?? this.army,
       aiProfile: aiProfile ?? this.aiProfile,
+      armyMovementUsed: armyMovementUsed ?? this.armyMovementUsed,
     );
   }
 
@@ -206,6 +223,7 @@ class CountryState {
     'manpower': manpower,
     'army': army,
     'aiProfile': aiProfile.code,
+    'armyMovementUsed': armyMovementUsed,
   };
 
   factory CountryState.fromJson(Map<String, dynamic> json) {
@@ -230,6 +248,7 @@ class CountryState {
       aiProfile:
           AiProfile.fromCode(json['aiProfile']?.toString()) ??
           AiProfile.opportunist,
+      armyMovementUsed: _asDouble(json['armyMovementUsed']),
     );
   }
 }

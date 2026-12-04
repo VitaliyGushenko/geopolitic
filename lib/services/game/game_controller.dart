@@ -237,6 +237,10 @@ class GameController extends ChangeNotifier {
 
   double get armyReserve => sim.armyReserve(_state, _state.playerCountryId);
 
+  double get armyMovementRemaining => _state.player.armyMovementRemaining;
+
+  double get armyMovementCapacity => _state.player.armyMovementCapacity;
+
   double armyOf(String countryId) => _state.countries[countryId]?.army ?? 0;
 
   int militaryAlliesCount(String countryId) => sim

@@ -332,13 +332,10 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                   const SizedBox(width: 6),
                   _StatChip(
-                    label: 'Армия',
-                    value: '${_num(country.army, 0)} тыс.',
-                  ),
-                  const SizedBox(width: 6),
-                  _StatChip(
-                    label: 'Резерв',
-                    value: '${_num(controller.armyReserve, 0)} тыс.',
+                    label: 'Армия / резерв',
+                    value:
+                        '${_num(country.army, 0)} / '
+                        '${_num(controller.armyReserve, 0)}',
                   ),
                 ],
               ),

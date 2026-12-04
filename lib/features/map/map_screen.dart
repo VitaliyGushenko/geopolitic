@@ -259,9 +259,10 @@ class _MapScreenState extends State<MapScreen> {
         return;
       }
       final source = game.state.regions[_warSourceId!];
+      final maxMove = math.min(source?.troops ?? 0, game.armyMovementRemaining);
       setState(() {
         _redeployTargetId = region.id;
-        _redeployAmount = source?.troops ?? 0;
+        _redeployAmount = maxMove;
         _selectedRegion = mapRegion;
       });
       return;
@@ -932,13 +933,10 @@ class _MapScreenState extends State<MapScreen> {
                       ),
                       const SizedBox(width: 6),
                       _GameChip(
-                        label: 'Армия',
-                        value: '${_num(player.army, 0)} тыс.',
-                      ),
-                      const SizedBox(width: 6),
-                      _GameChip(
-                        label: 'Резерв',
-                        value: '${_num(game.armyReserve, 0)} тыс.',
+                        label: 'Армия / резерв',
+                        value:
+                            '${_num(player.army, 0)} / '
+                            '${_num(game.armyReserve, 0)}',
                       ),
                       const SizedBox(width: 6),
                       _GameChip(
@@ -1126,7 +1124,7 @@ class _MapScreenState extends State<MapScreen> {
     }
 
     if (redeployTarget != null && _warAction == _WarAction.redeploy) {
-      final maxAmount = source.troops;
+      final maxAmount = math.min(source.troops, game.armyMovementRemaining);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1146,14 +1144,25 @@ class _MapScreenState extends State<MapScreen> {
             '${_num(maxAmount, 1)} тыс.',
             style: const TextStyle(fontSize: 12),
           ),
+          Text(
+            'Доступно за день: ${_num(game.armyMovementRemaining, 1)} тыс.',
+            style: TextStyle(
+              color: game.armyMovementRemaining > 0
+                  ? Colors.white.withValues(alpha: 0.45)
+                  : const Color(0xFFFFB4A9),
+              fontSize: 10,
+            ),
+          ),
           Slider(
             value: _redeployAmount.clamp(0, math.max(1, maxAmount)),
             max: math.max(1, maxAmount),
             divisions: maxAmount <= 0 ? null : 20,
             label: '${_num(_redeployAmount, 1)} тыс.',
-            onChanged: (value) {
-              setState(() => _redeployAmount = value);
-            },
+            onChanged: maxAmount > 0
+                ? (value) {
+                    setState(() => _redeployAmount = value);
+                  }
+                : null,
           ),
           Row(
             children: [
@@ -1298,7 +1307,11 @@ class _MapScreenState extends State<MapScreen> {
       );
     }
 
-    final maxTroops = source.troops + reserve;
+    final remaining = game.armyMovementRemaining;
+    final capacity = game.armyMovementCapacity;
+    final maxTroops = source.troops + math.min(reserve, remaining);
+    final minTroops = math.max(0.0, source.troops - remaining);
+    final sliderMax = math.max(maxTroops, minTroops + 0.001);
     final attackable = game.attackOptionsFrom(source.id).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1317,14 +1330,27 @@ class _MapScreenState extends State<MapScreen> {
             fontSize: 11,
           ),
         ),
+        Text(
+          'Перемещение за день: ${_num(remaining, 1)} / '
+          '${_num(capacity, 1)} тыс.',
+          style: TextStyle(
+            color: remaining > 0
+                ? Colors.white.withValues(alpha: 0.45)
+                : const Color(0xFFFFB4A9),
+            fontSize: 10,
+          ),
+        ),
         Slider(
-          value: source.troops.clamp(0, math.max(1, maxTroops)),
-          max: math.max(1, maxTroops),
-          divisions: maxTroops <= 0 ? null : 30,
+          value: source.troops.clamp(minTroops, sliderMax),
+          min: minTroops,
+          max: sliderMax,
+          divisions: maxTroops <= minTroops ? null : 30,
           label: '${_num(source.troops, 1)} тыс.',
-          onChanged: (value) {
-            game.setRegionTroops(source.id, value);
-          },
+          onChanged: remaining > 0
+              ? (value) {
+                  game.setRegionTroops(source.id, value);
+                }
+              : null,
         ),
         if (_warAction == _WarAction.redeploy)
           Text(

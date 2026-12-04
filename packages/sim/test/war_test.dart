@@ -354,26 +354,45 @@ void main() {
     test('резерв и распределение войск по регионам', () {
       final state = warWorld();
       expect(armyReserve(state, 'AAA'), 0);
+      expect(state.player.armyMovementCapacity, 15);
 
       final reduced = setRegionTroops(state, 'AAA-1', 60);
-      expect(reduced.regions['AAA-1']!.troops, 60);
-      expect(armyReserve(reduced, 'AAA'), 40);
+      expect(reduced.regions['AAA-1']!.troops, 85);
+      expect(armyReserve(reduced, 'AAA'), 15);
+      expect(reduced.player.armyMovementRemaining, 0);
 
-      final deployed = setRegionTroops(reduced, 'AAA-2', 20);
-      expect(deployed.regions['AAA-2']!.troops, 20);
-      expect(armyReserve(deployed, 'AAA'), 20);
-
-      final clamped = setRegionTroops(reduced, 'AAA-2', 100);
-      expect(clamped.regions['AAA-2']!.troops, 40);
+      final fresh = reduced.copyWith(
+        countries: {
+          ...reduced.countries,
+          'AAA': reduced.player.copyWith(armyMovementUsed: 0),
+        },
+      );
+      final deployed = setRegionTroops(fresh, 'AAA-2', 10);
+      expect(deployed.regions['AAA-2']!.troops, 10);
+      expect(armyReserve(deployed, 'AAA'), 5);
     });
 
-    test('передислокация перебрасывает войска между своими регионами', () {
-      final result = redeployTroops(warWorld(), 'AAA-1', 'AAA-2', 40);
+    test('передислокация не превышает дневной лимит', () {
+      final state = warWorld();
+      final tooMuch = redeployTroops(state, 'AAA-1', 'AAA-2', 40);
 
+      expect(tooMuch.ok, isFalse);
+
+      final result = redeployTroops(state, 'AAA-1', 'AAA-2', 15);
       expect(result.ok, isTrue);
-      expect(result.state.regions['AAA-1']!.troops, 60);
-      expect(result.state.regions['AAA-2']!.troops, 40);
-      expect(armyReserve(result.state, 'AAA'), 0);
+      expect(result.state.regions['AAA-1']!.troops, 85);
+      expect(result.state.regions['AAA-2']!.troops, 15);
+      expect(result.state.player.armyMovementUsed, 15);
+      expect(result.state.player.armyMovementRemaining, 0);
+    });
+
+    test('лимит перемещения обнуляется за день', () {
+      final moved = redeployTroops(warWorld(), 'AAA-1', 'AAA-2', 15).state;
+      expect(moved.player.armyMovementRemaining, 0);
+
+      final next = advanceDay(moved).state;
+      expect(next.player.armyMovementUsed, 0);
+      expect(next.player.armyMovementRemaining, 15);
     });
 
     test('карта находит цели для атаки из выбранной области', () {

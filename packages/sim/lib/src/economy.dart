@@ -115,6 +115,7 @@ CountryDayResult applyCountryDay(
     infrastructure: infrastructure,
     tech: tech,
     manpower: manpower,
+    armyMovementUsed: 0,
   );
 
   final summary = DaySummary(
