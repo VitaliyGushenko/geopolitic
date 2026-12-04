@@ -453,8 +453,10 @@ class WorldMapPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();
-      final pillWidth = measure.width + padding * 2;
-      final pillHeight = measure.height + padding;
+      final contentSize = measure.width > measure.height
+          ? measure.width
+          : measure.height;
+      final side = contentSize + padding * 2;
 
       final center = ui.Offset(
         region.centroid.dx * size.width,
@@ -462,8 +464,8 @@ class WorldMapPainter extends CustomPainter {
       );
       final rect = ui.Rect.fromCenter(
         center: center,
-        width: pillWidth,
-        height: pillHeight,
+        width: side,
+        height: side,
       );
       if (rects.any((other) => other.overlaps(rect.inflate(padding)))) {
         continue;
