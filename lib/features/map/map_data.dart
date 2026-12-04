@@ -111,6 +111,10 @@ class WorldMapData {
   final Map<String, List<MapRegion>> regionsByCountry;
   final Map<String, int> colorIndex;
 
+  late final Map<String, MapRegion> regionsById = {
+    for (final region in regions) region.id: region,
+  };
+
   static Future<WorldMapData> load() async {
     final source = await rootBundle.loadString('assets/map/world.json');
     final json = await compute(_decodeWorld, source);

@@ -49,6 +49,13 @@ class _MapScreenState extends State<MapScreen> {
   String? _error;
   Size _viewport = Size.zero;
 
+  bool _warMode = false;
+  String? _warSourceId;
+  String? _warTargetId;
+  String? _redeployTargetId;
+  _WarAction _warAction = _WarAction.attack;
+  double _redeployAmount = 0;
+
   @override
   void initState() {
     super.initState();
@@ -125,9 +132,10 @@ class _MapScreenState extends State<MapScreen> {
     }
 
     final data = _data;
-    final loaded = data == null
+    var loaded = data == null
         ? state
         : WorldFactory.attachNeighbors(state, data);
+    loaded = WorldFactory.ensureArmies(loaded);
 
     final game = GameController(loaded);
     game.addListener(_onGameChanged);
@@ -142,7 +150,132 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _onGameChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(_sanitizeWarSelection);
+  }
+
+  void _sanitizeWarSelection() {
+    final game = _game;
+    if (game == null) {
+      _warSourceId = null;
+      _warTargetId = null;
+      _redeployTargetId = null;
+      return;
+    }
+    final playerId = game.state.playerCountryId;
+    final source = _warSourceId == null
+        ? null
+        : game.state.regions[_warSourceId];
+    if (source == null || source.controllerId != playerId) {
+      _warSourceId = null;
+      _warTargetId = null;
+      _redeployTargetId = null;
+    }
+    if (_warTargetId != null && !game.state.regions.containsKey(_warTargetId)) {
+      _warTargetId = null;
+    }
+    if (_warSourceId != null &&
+        _warTargetId != null &&
+        game.warForAttack(_warSourceId!, _warTargetId!) == null) {
+      _warTargetId = null;
+    }
+    final redeploy = _redeployTargetId == null
+        ? null
+        : game.state.regions[_redeployTargetId];
+    if (redeploy == null || redeploy.controllerId != playerId) {
+      _redeployTargetId = null;
+    }
+  }
+
+  void _handleWarTap(MapRegion? mapRegion, GameController game) {
+    if (mapRegion == null) {
+      setState(() {
+        _warSourceId = null;
+        _warTargetId = null;
+        _redeployTargetId = null;
+      });
+      return;
+    }
+    final region = game.state.regions[mapRegion.id];
+    if (region == null) return;
+    final playerId = game.state.playerCountryId;
+
+    if (_warAction == _WarAction.redeploy && _warSourceId != null) {
+      if (region.controllerId != playerId || region.id == _warSourceId) {
+        _showSnack('Выбери другую свою область для передислокации');
+        return;
+      }
+      final source = game.state.regions[_warSourceId!];
+      setState(() {
+        _redeployTargetId = region.id;
+        _redeployAmount = source?.troops ?? 0;
+        _selectedRegion = mapRegion;
+      });
+      return;
+    }
+
+    if (_warSourceId == null) {
+      if (region.controllerId != playerId) {
+        _showSnack('Сначала выбери свою область');
+        return;
+      }
+      setState(() {
+        _warSourceId = region.id;
+        _warTargetId = null;
+        _redeployTargetId = null;
+        _warAction = _WarAction.attack;
+        _selectedRegion = mapRegion;
+      });
+      return;
+    }
+
+    if (region.id == _warSourceId) {
+      setState(() {
+        _warSourceId = null;
+        _warTargetId = null;
+        _redeployTargetId = null;
+      });
+      return;
+    }
+
+    if (region.controllerId == playerId) {
+      setState(() {
+        _warSourceId = region.id;
+        _warTargetId = null;
+        _redeployTargetId = null;
+        _warAction = _WarAction.attack;
+        _selectedRegion = mapRegion;
+      });
+      return;
+    }
+
+    final war = game.warForAttack(_warSourceId!, region.id);
+    if (war == null) {
+      _showSnack('Нет общей границы или войны с этой областью');
+      return;
+    }
+    setState(() {
+      _warTargetId = region.id;
+      _redeployTargetId = null;
+      _selectedRegion = mapRegion;
+    });
+  }
+
+  void _showSnack(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void _toggleWarMode() {
+    setState(() {
+      _warMode = !_warMode;
+      _warSourceId = null;
+      _warTargetId = null;
+      _redeployTargetId = null;
+      _warAction = _WarAction.attack;
+      _selectedRegion = null;
+    });
   }
 
   Matrix4 _cameraMatrix(double scale, double dx, double dy) {
@@ -247,6 +380,11 @@ class _MapScreenState extends State<MapScreen> {
       return;
     }
 
+    if (_warMode) {
+      _handleWarTap(region, game);
+      return;
+    }
+
     if (region == null) {
       setState(() => _selectedCountry = game.state.playerCountryId);
       return;
@@ -342,6 +480,20 @@ class _MapScreenState extends State<MapScreen> {
     };
   }
 
+  Set<String> _attackableRegionIds() {
+    final game = _game;
+    if (game == null ||
+        !_warMode ||
+        _warAction != _WarAction.attack ||
+        _warSourceId == null) {
+      return const {};
+    }
+    return {
+      for (final option in game.attackOptionsFrom(_warSourceId!))
+        option.region.id,
+    };
+  }
+
   void _advanceDay() {
     final game = _game;
     if (game == null) return;
@@ -426,6 +578,7 @@ class _MapScreenState extends State<MapScreen> {
               if (data != null && !_loading) ...[
                 if (game != null) ...[
                   _buildGameTopBar(data, game),
+                  if (_warMode) _buildWarPanel(data, game),
                   _buildGameBottomBar(),
                 ] else ...[
                   _buildTopBar(data),
@@ -465,6 +618,10 @@ class _MapScreenState extends State<MapScreen> {
                 playerCountryId: _game?.state.playerCountryId,
                 occupations: _occupations(),
                 owners: _owners(),
+                attackableRegionIds: _attackableRegionIds(),
+                warSourceRegionId: _warSourceId,
+                warTargetRegionId: _warTargetId,
+                redeployTargetRegionId: _redeployTargetId,
               ),
             ),
           ),
@@ -569,6 +726,11 @@ class _MapScreenState extends State<MapScreen> {
                       ),
                       const SizedBox(width: 6),
                       _GameChip(
+                        label: 'Армия',
+                        value: '${_num(player.army, 0)} тыс.',
+                      ),
+                      const SizedBox(width: 6),
+                      _GameChip(
                         label: 'Влияние',
                         value:
                             '${game.state.influence}/${sim.WorldState.maxInfluence}',
@@ -620,7 +782,9 @@ class _MapScreenState extends State<MapScreen> {
           children: [
             Expanded(
               child: Text(
-                'Своя страна — экономика · чужая — дипломатия и война',
+                _warMode
+                    ? 'Режим войны: выбери свою область, затем цель на карте'
+                    : 'Своя страна — экономика · чужая — дипломатия и война',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -632,7 +796,16 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              onPressed: _toggleWarMode,
+              icon: Icon(
+                _warMode ? Icons.map_outlined : Icons.military_tech_outlined,
+                size: 18,
+              ),
+              label: Text(_warMode ? 'Карта' : 'Война'),
+            ),
+            const SizedBox(width: 8),
             FloatingActionButton.extended(
               onPressed: _advanceDay,
               icon: const Icon(Icons.skip_next, size: 20),
@@ -643,6 +816,373 @@ class _MapScreenState extends State<MapScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildWarPanel(WorldMapData data, GameController game) {
+    final source = _warSourceId == null
+        ? null
+        : game.state.regions[_warSourceId];
+    final target = _warTargetId == null
+        ? null
+        : game.state.regions[_warTargetId];
+    final redeployTarget = _redeployTargetId == null
+        ? null
+        : game.state.regions[_redeployTargetId];
+    final reserve = game.armyReserve;
+    final known = target != null && game.isIntelRevealed(target.controllerId);
+
+    final width = math.min(380.0, _viewport.width * 0.48);
+    final maxHeight = math.max(190.0, _viewport.height - 190);
+
+    return Positioned(
+      left: 16,
+      bottom: 88,
+      width: width,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xF2161E33),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: _warAction == _WarAction.redeploy
+                  ? const Color(0x5566D9A8)
+                  : const Color(0x55FFB74D),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x66000000),
+                blurRadius: 24,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          child: SingleChildScrollView(
+            child: _buildWarPanelBody(
+              game,
+              source,
+              target,
+              redeployTarget,
+              reserve,
+              known,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWarPanelBody(
+    GameController game,
+    sim.RegionState? source,
+    sim.RegionState? target,
+    sim.RegionState? redeployTarget,
+    double reserve,
+    bool known,
+  ) {
+    final playerId = game.state.playerCountryId;
+
+    if (source == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Режим войны',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Нажми на свою область с гарнизоном. Затем на подсвеченную '
+            'область противника — появится стрелка и подтверждение атаки.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.6),
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Армия: ${_num(game.armyOf(playerId), 0)} тыс. · '
+            'резерв: ${_num(reserve, 0)} тыс.',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ],
+      );
+    }
+
+    if (redeployTarget != null && _warAction == _WarAction.redeploy) {
+      final maxAmount = source.troops;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Передислокация',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${source.name} → ${redeployTarget.name}',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Перебросить: ${_num(_redeployAmount, 1)} из '
+            '${_num(maxAmount, 1)} тыс.',
+            style: const TextStyle(fontSize: 12),
+          ),
+          Slider(
+            value: _redeployAmount.clamp(0, math.max(1, maxAmount)),
+            max: math.max(1, maxAmount),
+            divisions: maxAmount <= 0 ? null : 20,
+            label: '${_num(_redeployAmount, 1)} тыс.',
+            onChanged: (value) {
+              setState(() => _redeployAmount = value);
+            },
+          ),
+          Row(
+            children: [
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _redeployTargetId = null;
+                    _redeployAmount = 0;
+                  });
+                },
+                child: const Text('Отмена'),
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: maxAmount <= 0
+                    ? null
+                    : () {
+                        final outcome = game.redeployTroops(
+                          source.id,
+                          redeployTarget.id,
+                          _redeployAmount,
+                        );
+                        _showSnack(outcome.message);
+                        setState(() {
+                          _redeployTargetId = null;
+                          _redeployAmount = 0;
+                        });
+                      },
+                child: const Text('Перебросить'),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    if (target != null && _warAction == _WarAction.attack) {
+      final war = game.warForAttack(source.id, target.id);
+      final estimate = war == null
+          ? null
+          : game.battleEstimate(war.id, target.id, sourceRegionId: source.id);
+      final targetName =
+          game.state.countries[target.ownerId]?.name ?? target.ownerId;
+      final canAttack = estimate?.canAttack ?? false;
+      final chance = estimate?.winChance ?? 0;
+      final displayChance = known
+          ? '$chance%'
+          : '≈${((chance / 10).round() * 10).clamp(0, 100)}%';
+      final enemyTroops = known
+          ? '${_num(target.troops, 1)} тыс.'
+          : '≈${_num((target.troops / 10).round() * 10, 0)} тыс.';
+      final attackerLoss = estimate?.attackerLossEstimate ?? 0;
+      final defenderLoss = estimate?.defenderLossEstimate ?? 0;
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Атака: ${target.name}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            targetName,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _WarInfoRow(
+            label: 'Ваши войска',
+            value: '${_num(source.troops, 1)} тыс.',
+          ),
+          _WarInfoRow(
+            label: known ? 'Войска врага' : 'Войска врага (оценка)',
+            value: enemyTroops,
+          ),
+          _WarInfoRow(label: 'Шанс победы', value: displayChance),
+          _WarInfoRow(
+            label: 'Ожидаемые потери',
+            value: '~${_num(attackerLoss, 1)} / ~${_num(defenderLoss, 1)} тыс.',
+          ),
+          if (!known)
+            Text(
+              'Точные силы врага скрыты. Разведка покажет их точно.',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.4),
+                fontSize: 10,
+              ),
+            ),
+          if (estimate?.reason != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              estimate!.reason!,
+              style: const TextStyle(color: Color(0xFFFFB4A9), fontSize: 11),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              TextButton(
+                onPressed: () => setState(() => _warTargetId = null),
+                child: const Text('Отмена'),
+              ),
+              const Spacer(),
+              FilledButton.icon(
+                onPressed: canAttack
+                    ? () {
+                        final outcome = game.attackRegion(
+                          war!.id,
+                          target.id,
+                          sourceRegionId: source.id,
+                        );
+                        _showSnack(outcome.message);
+                        setState(() {
+                          _warTargetId = null;
+                          _warSourceId = source.id;
+                        });
+                      }
+                    : null,
+                icon: const Icon(Icons.gps_fixed, size: 18),
+                label: const Text('Атаковать'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFB03A3A),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    final maxTroops = source.troops + reserve;
+    final attackable = game.attackOptionsFrom(source.id).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          source.name,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          'Гарнизон: ${_num(source.troops, 1)} тыс. · '
+          'резерв: ${_num(reserve, 1)} тыс.',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.55),
+            fontSize: 11,
+          ),
+        ),
+        Slider(
+          value: source.troops.clamp(0, math.max(1, maxTroops)),
+          max: math.max(1, maxTroops),
+          divisions: maxTroops <= 0 ? null : 30,
+          label: '${_num(source.troops, 1)} тыс.',
+          onChanged: (value) {
+            game.setRegionTroops(source.id, value);
+          },
+        ),
+        if (_warAction == _WarAction.redeploy)
+          Text(
+            'Нажми на другую свою область на карте — появится зелёная '
+            'стрелка и подтверждение переброски.',
+            style: TextStyle(
+              color: const Color(0xFF66D9A8).withValues(alpha: 0.9),
+              fontSize: 11,
+              height: 1.35,
+            ),
+          )
+        else
+          Text(
+            attackable > 0
+                ? 'Подсвечено целей: $attackable. Нажми на область врага, '
+                      'чтобы увидеть шансы и потери.'
+                : 'Рядом нет областей противника. Нужна общая граница и война.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+              fontSize: 11,
+              height: 1.35,
+            ),
+          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _warAction == _WarAction.attack
+                  ? FilledButton.tonalIcon(
+                      onPressed: () {
+                        setState(() {
+                          _warAction = _WarAction.attack;
+                          _warTargetId = null;
+                          _redeployTargetId = null;
+                        });
+                      },
+                      icon: const Icon(Icons.gps_fixed, size: 18),
+                      label: const Text('Атака'),
+                    )
+                  : OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _warAction = _WarAction.attack;
+                          _redeployTargetId = null;
+                        });
+                      },
+                      icon: const Icon(Icons.gps_fixed, size: 18),
+                      label: const Text('Атака'),
+                    ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _warAction == _WarAction.redeploy
+                  ? FilledButton.tonalIcon(
+                      onPressed: () {
+                        setState(() {
+                          _warAction = _WarAction.redeploy;
+                          _warTargetId = null;
+                          _redeployTargetId = null;
+                        });
+                      },
+                      icon: const Icon(Icons.swap_horiz, size: 18),
+                      label: const Text('Передислокация'),
+                    )
+                  : OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _warAction = _WarAction.redeploy;
+                          _warTargetId = null;
+                          _redeployTargetId = null;
+                        });
+                      },
+                      icon: const Icon(Icons.swap_horiz, size: 18),
+                      label: const Text('Передислокация'),
+                    ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -834,6 +1374,39 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 }
+
+class _WarInfoRow extends StatelessWidget {
+  const _WarInfoRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.5),
+                fontSize: 11,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _WarAction { attack, redeploy }
 
 class _MapControlButton extends StatelessWidget {
   const _MapControlButton({

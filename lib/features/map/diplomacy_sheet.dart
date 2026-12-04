@@ -154,6 +154,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         value: revealed ? country.tech.toStringAsFixed(1) : '—',
                       ),
                       _SheetMetric(
+                        label: 'Армия',
+                        value: revealed ? '${_num(country.army, 0)} тыс.' : '—',
+                      ),
+                      _SheetMetric(
                         label: 'Казна',
                         value: revealed ? _money(country.treasury) : '—',
                       ),
@@ -519,13 +523,68 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
 
   Future<void> _confirmWar(BuildContext context) async {
     final name = game.state.countries[countryId]?.name ?? countryId;
+    final playerId = game.state.playerCountryId;
+    final yourArmy = game.armyOf(playerId);
+    final known = game.isIntelRevealed(countryId);
+    final enemyArmy = game.armyOf(countryId);
+    final yourAllies = game.militaryAlliesCount(playerId);
+    final enemyAllies = game.militaryAlliesCount(countryId);
+    final ratio = known && enemyArmy > 0 ? yourArmy / enemyArmy : null;
+    final assessment = ratio == null
+        ? 'Силы противника неизвестны. Проведи разведку, '
+              'чтобы увидеть его армию.'
+        : ratio >= 1.5
+        ? 'Вы заметно сильнее.'
+        : ratio >= 1.1
+        ? 'У вас небольшое преимущество.'
+        : ratio >= 0.9
+        ? 'Силы примерно равны.'
+        : ratio >= 0.6
+        ? 'Противник сильнее вас.'
+        : 'Противник значительно сильнее.';
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Объявить войну?'),
-        content: Text(
-          'Война с $name ухудшит отношения, снизит стабильность '
-          'и позволит захватывать регионы. Это серьёзный шаг.',
+        title: Text('Объявить войну: $name?'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Ваша армия: ${_num(yourArmy, 0)} тыс.'),
+              const SizedBox(height: 4),
+              Text(
+                known
+                    ? 'Армия противника: ${_num(enemyArmy, 0)} тыс.'
+                    : 'Армия противника: неизвестна',
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Военные союзники: у вас $yourAllies, у противника $enemyAllies',
+              ),
+              const SizedBox(height: 12),
+              Text(
+                assessment,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: ratio != null && ratio < 0.9
+                      ? const Color(0xFFFF9A9A)
+                      : const Color(0xFF9FE3B0),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Война ухудшит отношения, снизит стабильность и начнёт '
+                'бои за регионы. Союзники противника могут вступить.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 12,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(

@@ -1,4 +1,4 @@
-const int currentSaveSchemaVersion = 4;
+const int currentSaveSchemaVersion = 5;
 
 double _asDouble(dynamic value, [double fallback = 0]) {
   if (value is num) return value.toDouble();
@@ -67,6 +67,7 @@ class CountryState {
     required this.infrastructure,
     required this.tech,
     required this.manpower,
+    this.army = 0,
   });
 
   final String id;
@@ -91,6 +92,9 @@ class CountryState {
 
   /// Доступные людские ресурсы в миллионах.
   final double manpower;
+
+  /// Вся армия страны в тысячах солдат: резерв + гарнизоны регионов.
+  final double army;
 
   double get gdpPerCapita {
     if (population <= 0) return 0;
@@ -117,6 +121,7 @@ class CountryState {
     double? infrastructure,
     double? tech,
     double? manpower,
+    double? army,
   }) {
     return CountryState(
       id: id,
@@ -134,6 +139,7 @@ class CountryState {
       infrastructure: infrastructure ?? this.infrastructure,
       tech: tech ?? this.tech,
       manpower: manpower ?? this.manpower,
+      army: army ?? this.army,
     );
   }
 
@@ -153,13 +159,15 @@ class CountryState {
     'infrastructure': infrastructure,
     'tech': tech,
     'manpower': manpower,
+    'army': army,
   };
 
   factory CountryState.fromJson(Map<String, dynamic> json) {
+    final population = _asDouble(json['population']);
     return CountryState(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
-      population: _asDouble(json['population']),
+      population: population,
       gdp: _asDouble(json['gdp']),
       taxRate: _asDouble(json['taxRate'], 0.28),
       militaryShare: _asDouble(json['militaryShare'], 0.02),
@@ -172,6 +180,7 @@ class CountryState {
       infrastructure: _asDouble(json['infrastructure'], 50),
       tech: _asDouble(json['tech'], 5),
       manpower: _asDouble(json['manpower']),
+      army: json['army'] is num ? _asDouble(json['army']) : population * 2,
     );
   }
 }
@@ -188,6 +197,7 @@ class RegionState {
     required this.fortification,
     this.occupierId = '',
     this.neighbors = const [],
+    this.troops = 0,
   });
 
   final String id;
@@ -200,6 +210,9 @@ class RegionState {
 
   /// Соседние регионы по карте; нужны для войны и фронта.
   final List<String> neighbors;
+
+  /// Гарнизон контролирующей страны в тысячах солдат.
+  final double troops;
 
   /// Население в миллионах.
   final double population;
@@ -218,6 +231,7 @@ class RegionState {
     String? ownerId,
     String? occupierId,
     List<String>? neighbors,
+    double? troops,
     double? population,
     double? gdp,
     double? unrest,
@@ -230,6 +244,7 @@ class RegionState {
       ownerId: ownerId ?? this.ownerId,
       occupierId: occupierId ?? this.occupierId,
       neighbors: neighbors ?? this.neighbors,
+      troops: troops ?? this.troops,
       population: population ?? this.population,
       gdp: gdp ?? this.gdp,
       unrest: unrest ?? this.unrest,
@@ -244,6 +259,7 @@ class RegionState {
     'ownerId': ownerId,
     'occupierId': occupierId,
     'neighbors': neighbors,
+    'troops': troops,
     'population': population,
     'gdp': gdp,
     'unrest': unrest,
@@ -263,6 +279,7 @@ class RegionState {
                 .map((value) => value.toString())
                 .toList(growable: false)
           : const [],
+      troops: _asDouble(json['troops']),
       population: _asDouble(json['population']),
       gdp: _asDouble(json['gdp']),
       unrest: _asDouble(json['unrest']),

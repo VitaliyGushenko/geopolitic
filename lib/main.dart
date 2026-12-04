@@ -122,7 +122,7 @@ class _HomePageState extends State<HomePage> {
                         child: _InfoCard(
                           icon: Icons.military_tech_outlined,
                           title: 'M6 · Война',
-                          text: 'Объявление войны, бои за регионы, оккупация, военный счёт, мир и союзники.',
+                          text: 'Армия, гарнизоны, бои на карте, оккупация, мир и союзники.',
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -299,7 +299,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.7.0'),
+        title: const Text('Версия 0.8.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -311,6 +311,8 @@ class _HomePageState extends State<HomePage> {
             '• санкции, осуждение и гуманитарная помощь;\n'
             '• разведка: 4 операции, шансы, провал, утечка и последствия;\n'
             '• война: бои за соседние регионы, оккупация, военный счёт;\n'
+            '• армия: резерв, гарнизоны по областям и передислокация;\n'
+            '• война на карте: выбор области, стрелка, шансы и подтверждение;\n'
             '• мир: белый мир, репарации, аннексия и капитуляция;\n'
             '• призыв союзников и военная усталость;\n'
             '• сохранения: автосейв и 3 ручных слота.\n\n'

@@ -80,6 +80,7 @@ class _GameScreenState extends State<GameScreen> {
       if (map != null) {
         state = WorldFactory.attachNeighbors(state, map);
       }
+      state = WorldFactory.ensureArmies(state);
 
       if (!mounted) return;
       setState(() {
@@ -294,6 +295,11 @@ class _GameScreenState extends State<GameScreen> {
                     label: 'Стабильность',
                     value: country.stability.toStringAsFixed(0),
                   ),
+                  const SizedBox(width: 6),
+                  _StatChip(
+                    label: 'Армия',
+                    value: '${_num(country.army, 0)} тыс.',
+                  ),
                 ],
               ),
             ),
@@ -340,6 +346,7 @@ class _GameScreenState extends State<GameScreen> {
                   label: 'Технологии',
                   value: country.tech.toStringAsFixed(1),
                 ),
+                _Metric(label: 'Армия', value: '${_num(country.army, 0)} тыс.'),
                 _Metric(
                   label: 'Влияние',
                   value:

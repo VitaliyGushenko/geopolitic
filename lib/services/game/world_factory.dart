@@ -34,6 +34,7 @@ class WorldFactory {
         infrastructure: infrastructure,
         tech: tech,
         manpower: populationM * 0.005,
+        army: populationM * 2,
       );
     }
 
@@ -58,6 +59,8 @@ class WorldFactory {
         fortification: 0,
       );
     }
+
+    _distributeArmies(regions, countries);
 
     return WorldState(
       seed: 20271231,
@@ -89,5 +92,56 @@ class WorldFactory {
       changed = true;
     }
     return changed ? state.copyWith(regions: regions) : state;
+  }
+
+  /// Для старых сейвов: армия из населения и гарнизоны по регионам.
+  static WorldState ensureArmies(WorldState state) {
+    final anyTroops = state.regions.values.any((region) => region.troops > 0);
+    final regions = <String, RegionState>{...state.regions};
+    final countries = <String, CountryState>{...state.countries};
+    var changed = false;
+
+    for (final entry in state.countries.entries) {
+      var country = entry.value;
+      if (country.army <= 0) {
+        country = country.copyWith(army: country.population * 2);
+        changed = true;
+      }
+      final owned = regions.values
+          .where((region) => region.ownerId == country.id)
+          .toList(growable: false);
+      if (!anyTroops && owned.isNotEmpty) {
+        final per = country.army / owned.length;
+        for (final region in owned) {
+          regions[region.id] = region.copyWith(troops: per);
+        }
+        changed = true;
+      }
+      countries[country.id] = country;
+    }
+
+    return changed
+        ? state.copyWith(countries: countries, regions: regions)
+        : state;
+  }
+
+  static void _distributeArmies(
+    Map<String, RegionState> regions,
+    Map<String, CountryState> countries,
+  ) {
+    final byCountry = <String, List<String>>{};
+    for (final region in regions.values) {
+      byCountry.putIfAbsent(region.countryId, () => []).add(region.id);
+    }
+    for (final entry in byCountry.entries) {
+      final country = countries[entry.key];
+      if (country == null || entry.value.isEmpty) continue;
+      final per = country.army / entry.value.length;
+      for (final regionId in entry.value) {
+        final region = regions[regionId];
+        if (region == null) continue;
+        regions[regionId] = region.copyWith(troops: per);
+      }
+    }
   }
 }

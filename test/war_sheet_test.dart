@@ -25,6 +25,7 @@ sim.CountryState country(
     infrastructure: 50,
     tech: 5,
     manpower: 0.5,
+    army: 100,
   );
 }
 
@@ -33,13 +34,17 @@ sim.RegionState region(
   required String countryId,
   required double gdp,
   List<String> neighbors = const [],
+  double troops = 0,
+  String occupierId = '',
 }) {
   return sim.RegionState(
     id: id,
     name: id,
     countryId: countryId,
     ownerId: countryId,
+    occupierId: occupierId,
     neighbors: neighbors,
+    troops: troops,
     population: 20,
     gdp: gdp,
     unrest: 0,
@@ -63,12 +68,15 @@ sim.WorldState warState() {
         countryId: 'AAA',
         gdp: 5000,
         neighbors: ['BBB-1'],
+        troops: 100,
       ),
       'BBB-1': region(
         'BBB-1',
         countryId: 'BBB',
         gdp: 300,
         neighbors: ['AAA-1'],
+        troops: 100,
+        occupierId: 'AAA',
       ),
     },
     news: const [],
@@ -79,15 +87,12 @@ sim.WorldState warState() {
 }
 
 void main() {
-  testWidgets('штаб войны атакует регион и заключает белый мир', (
-    tester,
-  ) async {
+  testWidgets('штаб войны заключает белый мир', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final state = warState();
     final controller = GameController(state);
-    final warId = state.wars.first.id;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -106,12 +111,7 @@ void main() {
 
     expect(find.text('BBB'), findsWidgets);
     expect(find.text('Фронт'), findsOneWidget);
-
-    await tester.tap(find.byKey(ValueKey('attack-$warId-BBB-1')));
-    await tester.pumpAndSettle();
-
-    expect(controller.state.regions['BBB-1']!.occupierId, 'AAA');
-    expect(tester.takeException(), isNull);
+    expect(controller.state.regions['BBB-1']!.isOccupied, isTrue);
 
     await tester.tap(find.text('Белый мир'));
     await tester.pumpAndSettle();

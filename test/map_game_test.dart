@@ -138,5 +138,11 @@ void main() {
 
     expect(find.textContaining('день 2'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Война'));
+    await tester.pumpAndSettle();
+    expect(find.text('Режим войны'), findsOneWidget);
+    expect(find.text('Карта'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

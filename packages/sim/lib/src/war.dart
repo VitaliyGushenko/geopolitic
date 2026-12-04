@@ -30,16 +30,45 @@ class BattleEstimate {
     required this.cost,
     required this.canAttack,
     required this.reason,
+    this.sourceRegionId = '',
+    this.attackerTroops = 0,
+    this.defenderTroops = 0,
+    this.attackerLossEstimate = 0,
+    this.defenderLossEstimate = 0,
   });
 
   final String regionId;
   final String regionName;
+  final String sourceRegionId;
+  final double attackerTroops;
+  final double defenderTroops;
+  final double attackerLossEstimate;
+  final double defenderLossEstimate;
   final double attackPower;
   final double defensePower;
   final int winChance;
   final double cost;
   final bool canAttack;
   final String? reason;
+}
+
+class AttackOption {
+  const AttackOption({required this.war, required this.region});
+
+  final War war;
+  final RegionState region;
+}
+
+class RedeployOutcome {
+  const RedeployOutcome({
+    required this.state,
+    required this.ok,
+    required this.message,
+  });
+
+  final WorldState state;
+  final bool ok;
+  final String message;
 }
 
 const int _maxNews = 80;
@@ -366,6 +395,149 @@ WarOutcome callAllyToWar(WorldState state, String warId, String allyId) {
   );
 }
 
+War? warForAttack(
+  WorldState state,
+  String sourceRegionId,
+  String targetRegionId,
+) {
+  final source = state.regions[sourceRegionId];
+  final target = state.regions[targetRegionId];
+  if (source == null || target == null) return null;
+  if (source.controllerId != state.playerCountryId) return null;
+  if (!source.neighbors.contains(targetRegionId)) return null;
+
+  for (final war in state.wars) {
+    if (!war.involves(state.playerCountryId)) continue;
+    final friendly = war.sideOf(state.playerCountryId).toSet();
+    final enemy = war
+        .sideOf(war.opponentLeaderOf(state.playerCountryId))
+        .toSet();
+    if (friendly.contains(source.controllerId) &&
+        enemy.contains(target.controllerId)) {
+      return war;
+    }
+  }
+  return null;
+}
+
+List<AttackOption> attackOptionsFromRegion(
+  WorldState state,
+  String sourceRegionId,
+) {
+  final source = state.regions[sourceRegionId];
+  if (source == null || source.controllerId != state.playerCountryId) {
+    return const [];
+  }
+  final seen = <String>{};
+  final options = <AttackOption>[];
+  for (final war in state.wars) {
+    if (!war.involves(state.playerCountryId)) continue;
+    final friendly = war.sideOf(state.playerCountryId).toSet();
+    final enemy = war
+        .sideOf(war.opponentLeaderOf(state.playerCountryId))
+        .toSet();
+    if (!friendly.contains(source.controllerId)) continue;
+    for (final neighborId in source.neighbors) {
+      if (seen.contains(neighborId)) continue;
+      final neighbor = state.regions[neighborId];
+      if (neighbor == null || !enemy.contains(neighbor.controllerId)) {
+        continue;
+      }
+      seen.add(neighborId);
+      options.add(AttackOption(war: war, region: neighbor));
+    }
+  }
+  options.sort((a, b) => b.region.gdp.compareTo(a.region.gdp));
+  return options;
+}
+
+double armyReserve(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return 0;
+  var deployed = 0.0;
+  for (final region in state.regions.values) {
+    if (region.controllerId == countryId) {
+      deployed += region.troops;
+    }
+  }
+  return math.max(0.0, country.army - deployed);
+}
+
+WorldState setRegionTroops(WorldState state, String regionId, double troops) {
+  final region = state.regions[regionId];
+  if (region == null || region.controllerId != state.playerCountryId) {
+    return state;
+  }
+  final reserve = armyReserve(state, state.playerCountryId);
+  final maxTroops = region.troops + reserve;
+  final value = troops.clamp(0.0, maxTroops);
+  return _updateRegion(
+    state,
+    regionId,
+    (current) => current.copyWith(troops: value),
+  );
+}
+
+RedeployOutcome redeployTroops(
+  WorldState state,
+  String sourceRegionId,
+  String targetRegionId,
+  double troops,
+) {
+  final source = state.regions[sourceRegionId];
+  final target = state.regions[targetRegionId];
+  if (source == null || target == null) {
+    return RedeployOutcome(
+      state: state,
+      ok: false,
+      message: 'Регион не найден',
+    );
+  }
+  if (sourceRegionId == targetRegionId) {
+    return RedeployOutcome(
+      state: state,
+      ok: false,
+      message: 'Выбери другой регион',
+    );
+  }
+  if (source.controllerId != state.playerCountryId ||
+      target.controllerId != state.playerCountryId) {
+    return RedeployOutcome(
+      state: state,
+      ok: false,
+      message: 'Передислокация возможна только между своими регионами',
+    );
+  }
+  final amount = troops.clamp(0.0, source.troops);
+  if (amount <= 0) {
+    return RedeployOutcome(
+      state: state,
+      ok: false,
+      message: 'Нужно выбрать количество войск',
+    );
+  }
+
+  var next = _updateRegion(
+    state,
+    sourceRegionId,
+    (current) => current.copyWith(troops: current.troops - amount),
+  );
+  next = _updateRegion(
+    next,
+    targetRegionId,
+    (current) => current.copyWith(troops: current.troops + amount),
+  );
+  return RedeployOutcome(
+    state: next,
+    ok: true,
+    message:
+        'Переброшено ${_troops(amount)} из ${source.name} '
+        'в ${target.name}.',
+  );
+}
+
+String _troops(double value) => '${value.toStringAsFixed(1)} тыс.';
+
 List<RegionState> attackableRegions(WorldState state, War war) {
   if (!war.involves(state.playerCountryId)) return const [];
   final friendly = war.sideOf(state.playerCountryId).toSet();
@@ -387,11 +559,27 @@ List<RegionState> attackableRegions(WorldState state, War war) {
   return result;
 }
 
-double _power(CountryState country) {
-  return math.max(0.01, country.gdp * country.militaryShare);
+RegionState? _bestSourceRegion(WorldState state, War war, RegionState target) {
+  RegionState? best;
+  final friendly = war.sideOf(state.playerCountryId).toSet();
+  for (final neighborId in target.neighbors) {
+    final neighbor = state.regions[neighborId];
+    if (neighbor == null) continue;
+    if (!friendly.contains(neighbor.controllerId)) continue;
+    if (neighbor.troops <= 0) continue;
+    if (best == null || neighbor.troops > best.troops) {
+      best = neighbor;
+    }
+  }
+  return best;
 }
 
-BattleEstimate battleEstimate(WorldState state, War war, String regionId) {
+BattleEstimate battleEstimate(
+  WorldState state,
+  War war,
+  String regionId, {
+  String? sourceRegionId,
+}) {
   final region = state.regions[regionId];
   if (region == null) {
     return BattleEstimate(
@@ -406,12 +594,44 @@ BattleEstimate battleEstimate(WorldState state, War war, String regionId) {
     );
   }
 
+  final enemy = war.sideOf(war.opponentLeaderOf(state.playerCountryId)).toSet();
+  if (!enemy.contains(region.controllerId)) {
+    return BattleEstimate(
+      regionId: region.id,
+      regionName: region.name,
+      attackPower: 0,
+      defensePower: 0,
+      winChance: 0,
+      cost: 0,
+      canAttack: false,
+      reason: 'Этот регион не принадлежит противнику',
+    );
+  }
+
+  final source = sourceRegionId == null
+      ? _bestSourceRegion(state, war, region)
+      : state.regions[sourceRegionId];
+  if (source == null ||
+      source.controllerId != state.playerCountryId ||
+      !region.neighbors.contains(source.id)) {
+    return BattleEstimate(
+      regionId: region.id,
+      regionName: region.name,
+      attackPower: 0,
+      defensePower: 0,
+      winChance: 0,
+      cost: 0,
+      canAttack: false,
+      reason: 'Нет своей области с войсками рядом',
+    );
+  }
+
   final attacker = state.player;
   final defender =
       state.countries[region.controllerId] ?? state.countries[region.ownerId];
   if (defender == null) {
     return BattleEstimate(
-      regionId: regionId,
+      regionId: region.id,
       regionName: region.name,
       attackPower: 0,
       defensePower: 0,
@@ -422,14 +642,14 @@ BattleEstimate battleEstimate(WorldState state, War war, String regionId) {
     );
   }
 
-  final attackerPower =
-      _power(attacker) *
+  final attackPower =
+      math.max(0.1, source.troops) *
       (0.8 + attacker.stability / 250) *
       (1 + attacker.tech * 0.03);
   final defenderSide = war.sideOf(region.controllerId);
   final allyBonus = 1 + 0.03 * math.max(0, defenderSide.length - 1);
   final defensePower =
-      _power(defender) *
+      math.max(0.5, region.troops) *
       (0.8 + defender.stability / 250) *
       (1 + defender.tech * 0.03) *
       (1 + region.fortification * 0.15) *
@@ -437,12 +657,17 @@ BattleEstimate battleEstimate(WorldState state, War war, String regionId) {
       allyBonus;
 
   final threshold = defensePower * 1.2;
-  final ratio = threshold <= 0 ? 2.0 : attackerPower / threshold;
+  final ratio = threshold <= 0 ? 2.0 : attackPower / threshold;
   final winChance = ((ratio - 0.85) / 0.30 * 100).clamp(0, 100).round();
+  final likelyWin = winChance >= 50;
+  final attackerLossEstimate = source.troops * (likelyWin ? 0.055 : 0.14);
+  final defenderLossEstimate = region.troops * (likelyWin ? 0.14 : 0.055);
 
   final cost = math.max(0.01, attacker.gdp * 0.0005);
   String? reason;
-  if (war.lastBattleDay == state.day) {
+  if (source.troops <= 0) {
+    reason = 'В выбранной области нет войск';
+  } else if (war.lastBattleDay == state.day) {
     reason = 'Бой в этой войне уже был сегодня';
   } else if (attacker.treasury < cost) {
     reason = 'В казне недостаточно средств';
@@ -451,7 +676,12 @@ BattleEstimate battleEstimate(WorldState state, War war, String regionId) {
   return BattleEstimate(
     regionId: region.id,
     regionName: region.name,
-    attackPower: attackerPower,
+    sourceRegionId: source.id,
+    attackerTroops: source.troops,
+    defenderTroops: region.troops,
+    attackerLossEstimate: attackerLossEstimate,
+    defenderLossEstimate: defenderLossEstimate,
+    attackPower: attackPower,
     defensePower: defensePower,
     winChance: winChance,
     cost: cost,
@@ -460,7 +690,12 @@ BattleEstimate battleEstimate(WorldState state, War war, String regionId) {
   );
 }
 
-WarOutcome attackRegion(WorldState state, String warId, String regionId) {
+WarOutcome attackRegion(
+  WorldState state,
+  String warId,
+  String regionId, {
+  String? sourceRegionId,
+}) {
   final war = warById(state, warId);
   if (war == null || !war.involves(state.playerCountryId)) {
     return WarOutcome(
@@ -480,7 +715,6 @@ WarOutcome attackRegion(WorldState state, String warId, String regionId) {
     );
   }
 
-  final friendly = war.sideOf(state.playerCountryId).toSet();
   final enemy = war.sideOf(war.opponentLeaderOf(state.playerCountryId)).toSet();
   if (!enemy.contains(region.controllerId)) {
     return WarOutcome(
@@ -490,24 +724,21 @@ WarOutcome attackRegion(WorldState state, String warId, String regionId) {
       message: 'Этот регион не принадлежит противнику',
     );
   }
-  var adjacent = false;
-  for (final neighborId in region.neighbors) {
-    final neighbor = state.regions[neighborId];
-    if (neighbor != null && friendly.contains(neighbor.controllerId)) {
-      adjacent = true;
-      break;
-    }
-  }
-  if (!adjacent) {
+  if (sourceRegionId != null && !region.neighbors.contains(sourceRegionId)) {
     return WarOutcome(
       state: state,
       ok: false,
       accepted: false,
-      message: 'Нет общей границы с этим регионом',
+      message: 'Нет общей границы с выбранной областью',
     );
   }
 
-  final estimate = battleEstimate(state, war, regionId);
+  final estimate = battleEstimate(
+    state,
+    war,
+    regionId,
+    sourceRegionId: sourceRegionId,
+  );
   if (!estimate.canAttack) {
     return WarOutcome(
       state: state,
@@ -518,6 +749,7 @@ WarOutcome attackRegion(WorldState state, String warId, String regionId) {
     );
   }
 
+  final source = state.regions[estimate.sourceRegionId]!;
   final attacker = state.player;
   final defender =
       state.countries[region.controllerId] ?? state.countries[region.ownerId]!;
@@ -546,23 +778,29 @@ WarOutcome attackRegion(WorldState state, String warId, String regionId) {
             random01(state.seed, state.day, 'battle-loss-d|$warId|$regionId') *
                 0.07;
 
+  final committed = source.troops;
+  final attackerLoss = committed * attackerLossFactor;
+  final attackerSurvivors = math.max(0.0, committed - attackerLoss);
+  final defenderCommitted = region.troops;
+  final defenderLoss = defenderCommitted * defenderLossFactor;
+  final defenderSurvivors = math.max(0.0, defenderCommitted - defenderLoss);
+
   var next = _updateCountry(
     state,
     attacker.id,
     (country) => country.copyWith(
       treasury: math.max(0.0, country.treasury - estimate.cost),
-      manpower: math.max(0.0, country.manpower * (1 - attackerLossFactor)),
+      army: math.max(0.0, country.army - attackerLoss),
     ),
   );
   next = _updateCountry(
     next,
     defender.id,
     (country) => country.copyWith(
-      treasury: math.max(
+      army: math.max(
         0.0,
-        country.treasury - math.max(0.01, defender.gdp * 0.0002),
+        country.army - (success ? defenderCommitted : defenderLoss),
       ),
-      manpower: math.max(0.0, country.manpower * (1 - defenderLossFactor)),
     ),
   );
 
@@ -588,12 +826,19 @@ WarOutcome attackRegion(WorldState state, String warId, String regionId) {
               ));
   next = _replaceWar(next, updatedWar);
 
+  next = _updateRegion(
+    next,
+    source.id,
+    (current) => current.copyWith(troops: success ? 0 : attackerSurvivors),
+  );
+
   if (success) {
     next = _updateRegion(
       next,
       regionId,
       (current) => current.copyWith(
         occupierId: attacker.id,
+        troops: attackerSurvivors,
         unrest: math.min(100.0, current.unrest + 10),
       ),
     );
@@ -612,12 +857,18 @@ WarOutcome attackRegion(WorldState state, String warId, String regionId) {
       accepted: true,
       message:
           'Регион ${region.name} оккупирован. '
+          'Вошло войск: ${_troops(attackerSurvivors)}. '
           'Потери: ${(attackerLossFactor * 100).toStringAsFixed(0)}% / '
           '${(defenderLossFactor * 100).toStringAsFixed(0)}%.',
       warId: warId,
     );
   }
 
+  next = _updateRegion(
+    next,
+    regionId,
+    (current) => current.copyWith(troops: defenderSurvivors),
+  );
   next = _withNews(
     next,
     title: 'Атака отбита',
@@ -633,6 +884,7 @@ WarOutcome attackRegion(WorldState state, String warId, String regionId) {
     accepted: false,
     message:
         'Атака на ${region.name} отбита. '
+        'Вернулось войск: ${_troops(attackerSurvivors)}. '
         'Потери: ${(attackerLossFactor * 100).toStringAsFixed(0)}% / '
         '${(defenderLossFactor * 100).toStringAsFixed(0)}%.',
     warId: warId,
@@ -717,7 +969,7 @@ WorldState _restoreOccupations(WorldState state, War war) {
         (defenderSide.contains(region.ownerId) &&
             attackerSide.contains(region.controllerId));
     regions[entry.key] = crossOccupied
-        ? region.copyWith(occupierId: '')
+        ? region.copyWith(occupierId: '', troops: 0)
         : region;
   }
   return state.copyWith(regions: regions);
@@ -1025,7 +1277,7 @@ WorldState advanceWarDay(WorldState state, int day) {
       next = _updateRegion(
         next,
         region.id,
-        (current) => current.copyWith(occupierId: '', unrest: 50),
+        (current) => current.copyWith(occupierId: '', troops: 0, unrest: 50),
       );
       if (wasPlayer) {
         next = _withNews(

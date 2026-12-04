@@ -154,7 +154,11 @@ class GameController extends ChangeNotifier {
     return sim.attackableRegions(_state, war);
   }
 
-  sim.BattleEstimate battleEstimate(String warId, String regionId) {
+  sim.BattleEstimate battleEstimate(
+    String warId,
+    String regionId, {
+    String? sourceRegionId,
+  }) {
     final war = sim.warById(_state, warId);
     if (war == null) {
       return const sim.BattleEstimate(
@@ -168,7 +172,12 @@ class GameController extends ChangeNotifier {
         reason: 'Война не найдена',
       );
     }
-    return sim.battleEstimate(_state, war, regionId);
+    return sim.battleEstimate(
+      _state,
+      war,
+      regionId,
+      sourceRegionId: sourceRegionId,
+    );
   }
 
   int warScore(String warId) {
@@ -183,8 +192,51 @@ class GameController extends ChangeNotifier {
     return sim.peaceAcceptanceChance(_state, war, offer);
   }
 
-  sim.WarOutcome attackRegion(String warId, String regionId) =>
-      _applyWar(sim.attackRegion(_state, warId, regionId));
+  sim.WarOutcome attackRegion(
+    String warId,
+    String regionId, {
+    String? sourceRegionId,
+  }) => _applyWar(
+    sim.attackRegion(_state, warId, regionId, sourceRegionId: sourceRegionId),
+  );
+
+  sim.War? warForAttack(String sourceRegionId, String targetRegionId) =>
+      sim.warForAttack(_state, sourceRegionId, targetRegionId);
+
+  List<sim.AttackOption> attackOptionsFrom(String sourceRegionId) =>
+      sim.attackOptionsFromRegion(_state, sourceRegionId);
+
+  double get armyReserve => sim.armyReserve(_state, _state.playerCountryId);
+
+  double armyOf(String countryId) => _state.countries[countryId]?.army ?? 0;
+
+  int militaryAlliesCount(String countryId) => sim
+      .activeTreatiesOf(_state, countryId)
+      .where((treaty) => treaty.type == sim.TreatyType.militaryAlliance)
+      .length;
+
+  double regionTroops(String regionId) => _state.regions[regionId]?.troops ?? 0;
+
+  void setRegionTroops(String regionId, double troops) {
+    _state = sim.setRegionTroops(_state, regionId, troops);
+    notifyListeners();
+  }
+
+  sim.RedeployOutcome redeployTroops(
+    String sourceRegionId,
+    String targetRegionId,
+    double troops,
+  ) {
+    final outcome = sim.redeployTroops(
+      _state,
+      sourceRegionId,
+      targetRegionId,
+      troops,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
 
   sim.PeaceOutcome proposePeace(String warId, sim.PeaceOffer offer) =>
       _applyPeace(sim.proposePeace(_state, warId, offer));

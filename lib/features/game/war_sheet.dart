@@ -137,7 +137,6 @@ class _WarSheetState extends State<WarSheet> {
               enemySide.contains(region.controllerId),
         )
         .length;
-    final attackable = controller.attackableRegions(war.id);
     final allies = controller.militaryAllyIds
         .where((id) => !war.involves(id))
         .toList(growable: false);
@@ -199,29 +198,15 @@ class _WarSheetState extends State<WarSheet> {
           const SizedBox(height: 14),
           const _SectionTitle('Фронт'),
           const SizedBox(height: 8),
-          if (attackable.isEmpty)
-            Text(
-              'Нет регионов, доступных для атаки. Нужна общая граница '
-              'с противником.',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
-                fontSize: 11,
-                height: 1.35,
-              ),
-            )
-          else
-            for (final region in attackable.take(8)) ...[
-              _buildAttackRow(war, region),
-              const SizedBox(height: 6),
-            ],
-          if (attackable.length > 8)
-            Text(
-              'И ещё ${attackable.length - 8} регион(ов) на фронте.',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
-                fontSize: 11,
-              ),
+          Text(
+            'Бои ведутся на карте: включи режим «Война», выбери свою '
+            'область с гарнизоном и цель. Здесь — только мир и союзники.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+              fontSize: 11,
+              height: 1.35,
             ),
+          ),
           if (allies.isNotEmpty) ...[
             const SizedBox(height: 14),
             const _SectionTitle('Союзники'),
@@ -290,63 +275,6 @@ class _WarSheetState extends State<WarSheet> {
               fontSize: 10,
               height: 1.35,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAttackRow(sim.War war, sim.RegionState region) {
-    final estimate = controller.battleEstimate(war.id, region.id);
-    final owner =
-        controller.state.countries[region.ownerId]?.name ?? region.ownerId;
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.place, size: 18, color: Color(0xFFFFD166)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${region.name} · $owner',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  estimate.canAttack
-                      ? 'Шанс: ${estimate.winChance}% · '
-                            '${_money(estimate.cost)} · '
-                            'сила ${_power(estimate.attackPower)} / '
-                            '${_power(estimate.defensePower)}'
-                      : estimate.reason ?? 'Атака невозможна',
-                  style: TextStyle(
-                    color: estimate.canAttack
-                        ? Colors.white.withValues(alpha: 0.5)
-                        : const Color(0xFFFFB4A9),
-                    fontSize: 10,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.tonal(
-            key: ValueKey('attack-${war.id}-${region.id}'),
-            onPressed: estimate.canAttack
-                ? () => _runWar(controller.attackRegion(war.id, region.id))
-                : null,
-            child: const Text('Атаковать'),
           ),
         ],
       ),
@@ -578,11 +506,3 @@ const List<String> _months = [
 
 String _formatDate(DateTime date) =>
     '${date.day} ${_months[date.month - 1]} ${date.year}';
-
-String _money(double value) => '${value.toStringAsFixed(2)} млрд';
-
-String _power(double value) {
-  if (value >= 100) return '${(value / 100).toStringAsFixed(0)}00';
-  if (value >= 10) return value.toStringAsFixed(0);
-  return value.toStringAsFixed(1);
-}

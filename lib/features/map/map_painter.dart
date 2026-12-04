@@ -63,6 +63,10 @@ class WorldMapPainter extends CustomPainter {
     this.playerCountryId,
     this.occupations = const {},
     this.owners = const {},
+    this.attackableRegionIds = const {},
+    this.warSourceRegionId,
+    this.warTargetRegionId,
+    this.redeployTargetRegionId,
   });
 
   final WorldMapData data;
@@ -78,6 +82,12 @@ class WorldMapPainter extends CustomPainter {
   /// regionId -> фактический владелец (для аннексий).
   final Map<String, String> owners;
 
+  /// Регионы, доступные для атаки из выбранной своей области.
+  final Set<String> attackableRegionIds;
+  final String? warSourceRegionId;
+  final String? warTargetRegionId;
+  final String? redeployTargetRegionId;
+
   final ui.Paint _ocean = ui.Paint()..color = const ui.Color(0xFF08111F);
   final ui.Paint _fill = ui.Paint()..style = ui.PaintingStyle.fill;
   final ui.Paint _border = ui.Paint()
@@ -91,6 +101,10 @@ class WorldMapPainter extends CustomPainter {
   final ui.Paint _hatch = ui.Paint()
     ..style = ui.PaintingStyle.stroke
     ..strokeCap = ui.StrokeCap.butt;
+  final ui.Paint _arrowLine = ui.Paint()
+    ..style = ui.PaintingStyle.stroke
+    ..strokeCap = ui.StrokeCap.round;
+  final ui.Paint _arrowHead = ui.Paint()..style = ui.PaintingStyle.fill;
 
   @override
   void paint(ui.Canvas canvas, ui.Size size) {
@@ -154,6 +168,8 @@ class WorldMapPainter extends CustomPainter {
       canvas.drawPath(playerCountryData.path, _highlight);
     }
 
+    _paintWarOverlay(canvas, visible, pixelsPerUnit);
+
     if (selectedRegionData != null) {
       _fill.color = const ui.Color(0x66FFD166);
       canvas.drawPath(selectedRegionData.path, _fill);
@@ -168,6 +184,128 @@ class WorldMapPainter extends CustomPainter {
     if (selectedRegionData != null && cameraScale > 0.75) {
       _paintRegionLabel(canvas, size, selectedRegionData);
     }
+  }
+
+  void _paintWarOverlay(
+    ui.Canvas canvas,
+    ui.Rect visible,
+    double pixelsPerUnit,
+  ) {
+    for (final id in attackableRegionIds) {
+      final region = data.regionsById[id];
+      if (region == null || !region.bounds.overlaps(visible)) continue;
+      _paintRegionOverlay(
+        canvas,
+        region,
+        const ui.Color(0xFFFFB74D),
+        pixelsPerUnit,
+        fillAlpha: 0.22,
+      );
+    }
+
+    final source = warSourceRegionId == null
+        ? null
+        : data.regionsById[warSourceRegionId];
+    if (source != null && source.bounds.overlaps(visible)) {
+      _paintRegionOverlay(
+        canvas,
+        source,
+        const ui.Color(0xFF66D9A8),
+        pixelsPerUnit,
+        fillAlpha: 0.25,
+      );
+    }
+
+    if (source != null && redeployTargetRegionId != null) {
+      final target = data.regionsById[redeployTargetRegionId];
+      if (target != null) {
+        _paintRegionOverlay(
+          canvas,
+          target,
+          const ui.Color(0xFF66D9A8),
+          pixelsPerUnit,
+          fillAlpha: 0.24,
+        );
+        _paintArrow(
+          canvas,
+          source,
+          target,
+          const ui.Color(0xFF66D9A8),
+          pixelsPerUnit,
+        );
+      }
+    }
+
+    if (source != null && warTargetRegionId != null) {
+      final target = data.regionsById[warTargetRegionId];
+      if (target != null) {
+        _paintRegionOverlay(
+          canvas,
+          target,
+          const ui.Color(0xFFFF5252),
+          pixelsPerUnit,
+          fillAlpha: 0.26,
+        );
+        _paintArrow(
+          canvas,
+          source,
+          target,
+          const ui.Color(0xFFFF5252),
+          pixelsPerUnit,
+        );
+      }
+    }
+  }
+
+  void _paintRegionOverlay(
+    ui.Canvas canvas,
+    MapRegion region,
+    ui.Color color,
+    double pixelsPerUnit, {
+    required double fillAlpha,
+  }) {
+    _fill.color = color.withAlpha((255 * fillAlpha).round());
+    canvas.drawPath(region.path, _fill);
+    _highlight
+      ..color = color
+      ..strokeWidth = (2.2 / pixelsPerUnit).clamp(0.00001, 0.05);
+    canvas.drawPath(region.path, _highlight);
+  }
+
+  void _paintArrow(
+    ui.Canvas canvas,
+    MapRegion from,
+    MapRegion to,
+    ui.Color color,
+    double pixelsPerUnit,
+  ) {
+    final start = from.centroid;
+    final end = to.centroid;
+    final delta = end - start;
+    final length = delta.distance;
+    if (length <= 0) return;
+    final unit = delta / length;
+    final perp = ui.Offset(-unit.dy, unit.dx);
+    final head = (14.0 / pixelsPerUnit).clamp(0.006, 0.07);
+
+    _arrowLine
+      ..color = color
+      ..strokeWidth = (3.0 / pixelsPerUnit).clamp(0.00002, 0.03);
+    canvas.drawLine(start, end - unit * head * 0.9, _arrowLine);
+
+    final path = ui.Path()
+      ..moveTo(end.dx, end.dy)
+      ..lineTo(
+        (end - unit * head + perp * head * 0.55).dx,
+        (end - unit * head + perp * head * 0.55).dy,
+      )
+      ..lineTo(
+        (end - unit * head - perp * head * 0.55).dx,
+        (end - unit * head - perp * head * 0.55).dy,
+      )
+      ..close();
+    _arrowHead.color = color;
+    canvas.drawPath(path, _arrowHead);
   }
 
   void _paintCountries(ui.Canvas canvas, ui.Rect visible) {
@@ -316,6 +454,10 @@ class WorldMapPainter extends CustomPainter {
         oldDelegate.selectedRegion != selectedRegion ||
         oldDelegate.playerCountryId != playerCountryId ||
         !mapEquals(oldDelegate.occupations, occupations) ||
-        !mapEquals(oldDelegate.owners, owners);
+        !mapEquals(oldDelegate.owners, owners) ||
+        !setEquals(oldDelegate.attackableRegionIds, attackableRegionIds) ||
+        oldDelegate.warSourceRegionId != warSourceRegionId ||
+        oldDelegate.warTargetRegionId != warTargetRegionId ||
+        oldDelegate.redeployTargetRegionId != redeployTargetRegionId;
   }
 }

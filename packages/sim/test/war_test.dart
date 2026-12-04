@@ -10,6 +10,7 @@ CountryState country(
   double stability = 60,
   double tech = 5,
   double manpower = 0.5,
+  double army = 100,
 }) {
   return CountryState(
     id: id,
@@ -27,6 +28,7 @@ CountryState country(
     infrastructure: 50,
     tech: tech,
     manpower: manpower,
+    army: army,
   );
 }
 
@@ -37,6 +39,7 @@ RegionState region(
   required double population,
   List<String> neighbors = const [],
   String occupierId = '',
+  double troops = 0,
   double unrest = 0,
 }) {
   return RegionState(
@@ -46,6 +49,7 @@ RegionState region(
     ownerId: country,
     occupierId: occupierId,
     neighbors: neighbors,
+    troops: troops,
     population: population,
     gdp: gdp,
     unrest: unrest,
@@ -74,6 +78,7 @@ WorldState warWorld({
         militaryShare: attackerMilitary,
         treasury: 100,
         manpower: 0.5,
+        army: 100,
       ),
       'BBB': country(
         'BBB',
@@ -82,8 +87,9 @@ WorldState warWorld({
         militaryShare: defenderMilitary,
         treasury: 30,
         manpower: 0.2,
+        army: 20,
       ),
-      'CCC': country('CCC', gdp: 1000, population: 60, treasury: 40),
+      'CCC': country('CCC', gdp: 1000, population: 60, treasury: 40, army: 50),
     },
     regions: {
       'AAA-1': region(
@@ -91,23 +97,39 @@ WorldState warWorld({
         country: 'AAA',
         gdp: 5000,
         population: 100,
+        troops: 100,
         neighbors: border ? ['BBB-1'] : const [],
+      ),
+      'AAA-2': region(
+        'AAA-2',
+        country: 'AAA',
+        gdp: 0,
+        population: 0,
+        neighbors: border ? ['AAA-1', 'BBB-1'] : ['AAA-1'],
       ),
       'BBB-1': region(
         'BBB-1',
         country: 'BBB',
         gdp: 150,
         population: 20,
-        neighbors: border ? ['AAA-1', 'BBB-2'] : ['BBB-2'],
+        troops: 10,
+        neighbors: border ? ['AAA-1', 'AAA-2', 'BBB-2'] : ['BBB-2'],
       ),
       'BBB-2': region(
         'BBB-2',
         country: 'BBB',
         gdp: 150,
         population: 20,
+        troops: 10,
         neighbors: ['BBB-1'],
       ),
-      'CCC-1': region('CCC-1', country: 'CCC', gdp: 1000, population: 60),
+      'CCC-1': region(
+        'CCC-1',
+        country: 'CCC',
+        gdp: 1000,
+        population: 60,
+        troops: 50,
+      ),
     },
     news: const [],
     config: EconomyConfig.defaults,
@@ -234,7 +256,7 @@ void main() {
       expect(result.state.wars.first.lastBattleDay, 0);
       expect(result.state.wars.first.attackerVictories, 1);
       expect(result.state.player.treasury, lessThan(before.treasury));
-      expect(result.state.player.manpower, lessThan(before.manpower));
+      expect(result.state.player.army, lessThan(before.army));
       expect(occupationIncome(result.state, 'AAA'), greaterThan(0));
       expect(occupationLoss(result.state, 'BBB'), greaterThan(0));
     });
@@ -242,10 +264,10 @@ void main() {
     test('слабый игрок не может захватить регион', () {
       final state = declaredWorld();
       final weak = state.copyWith(
-        countries: {
-          ...state.countries,
-          'AAA': state.countries['AAA']!.copyWith(militaryShare: 0.005),
-          'BBB': state.countries['BBB']!.copyWith(militaryShare: 0.20),
+        regions: {
+          ...state.regions,
+          'AAA-1': state.regions['AAA-1']!.copyWith(troops: 1),
+          'BBB-1': state.regions['BBB-1']!.copyWith(troops: 100),
         },
       );
       final war = weak.wars.first;
@@ -278,6 +300,29 @@ void main() {
       expect(targets.map((region) => region.id), isNot(contains('BBB-1')));
     });
 
+    test('атака идёт только из выбранной области', () {
+      final state = declaredWorld();
+      final war = state.wars.first;
+
+      final emptySource = attackRegion(
+        state,
+        war.id,
+        'BBB-1',
+        sourceRegionId: 'AAA-2',
+      );
+      expect(emptySource.ok, isFalse);
+      expect(emptySource.message, contains('нет войск'));
+
+      final strongSource = attackRegion(
+        state,
+        war.id,
+        'BBB-1',
+        sourceRegionId: 'AAA-1',
+      );
+      expect(strongSource.accepted, isTrue);
+      expect(strongSource.state.regions['BBB-1']!.occupierId, 'AAA');
+    });
+
     test('военный счёт растёт от оккупации', () {
       final state = occupiedWorld(both: true);
       final war = state.wars.first;
@@ -302,6 +347,41 @@ void main() {
 
       expect(next.regions['BBB-1']!.isOccupied, isFalse);
       expect(next.regions['BBB-1']!.unrest, 50);
+    });
+  });
+
+  group('армия', () {
+    test('резерв и распределение войск по регионам', () {
+      final state = warWorld();
+      expect(armyReserve(state, 'AAA'), 0);
+
+      final reduced = setRegionTroops(state, 'AAA-1', 60);
+      expect(reduced.regions['AAA-1']!.troops, 60);
+      expect(armyReserve(reduced, 'AAA'), 40);
+
+      final deployed = setRegionTroops(reduced, 'AAA-2', 20);
+      expect(deployed.regions['AAA-2']!.troops, 20);
+      expect(armyReserve(deployed, 'AAA'), 20);
+
+      final clamped = setRegionTroops(reduced, 'AAA-2', 100);
+      expect(clamped.regions['AAA-2']!.troops, 40);
+    });
+
+    test('передислокация перебрасывает войска между своими регионами', () {
+      final result = redeployTroops(warWorld(), 'AAA-1', 'AAA-2', 40);
+
+      expect(result.ok, isTrue);
+      expect(result.state.regions['AAA-1']!.troops, 60);
+      expect(result.state.regions['AAA-2']!.troops, 40);
+      expect(armyReserve(result.state, 'AAA'), 0);
+    });
+
+    test('карта находит цели для атаки из выбранной области', () {
+      final state = declaredWorld();
+      final options = attackOptionsFromRegion(state, 'AAA-1');
+
+      expect(options.map((option) => option.region.id), contains('BBB-1'));
+      expect(options.first.war.defenderId, 'BBB');
     });
   });
 
