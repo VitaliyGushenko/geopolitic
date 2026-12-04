@@ -1,4 +1,4 @@
-const int currentSaveSchemaVersion = 10;
+const int currentSaveSchemaVersion = 11;
 
 enum NationalAmbition {
   survival(
@@ -904,6 +904,67 @@ enum PeaceOffer {
   }
 }
 
+/// Один бой в рамках войны: кто атаковал, чем закончилось и потери.
+class WarBattle {
+  const WarBattle({
+    required this.day,
+    required this.regionId,
+    required this.regionName,
+    required this.attackerId,
+    required this.defenderId,
+    required this.success,
+    required this.attackerLoss,
+    required this.defenderLoss,
+    required this.attackerWasWarAttacker,
+  });
+
+  final int day;
+  final String regionId;
+  final String regionName;
+
+  /// Страна, чьи войска шли в атаку.
+  final String attackerId;
+
+  /// Страна, контролировавшая регион до боя.
+  final String defenderId;
+  final bool success;
+
+  /// Потери атакующей страны в тысячах солдат.
+  final double attackerLoss;
+
+  /// Потери обороняющейся страны в тысячах солдат.
+  final double defenderLoss;
+
+  /// Атаковала ли страна на стороне изначального нападавшего.
+  final bool attackerWasWarAttacker;
+
+  Map<String, dynamic> toJson() => {
+    'day': day,
+    'regionId': regionId,
+    'regionName': regionName,
+    'attackerId': attackerId,
+    'defenderId': defenderId,
+    'success': success,
+    'attackerLoss': attackerLoss,
+    'defenderLoss': defenderLoss,
+    'attackerWasWarAttacker': attackerWasWarAttacker,
+  };
+
+  factory WarBattle.fromJson(Map<String, dynamic> json) {
+    return WarBattle(
+      day: _asInt(json['day']),
+      regionId: json['regionId']?.toString() ?? '',
+      regionName: json['regionName']?.toString() ?? '',
+      attackerId: json['attackerId']?.toString() ?? '',
+      defenderId: json['defenderId']?.toString() ?? '',
+      success: json['success'] == true,
+      attackerLoss: _asDouble(json['attackerLoss']),
+      defenderLoss: _asDouble(json['defenderLoss']),
+      attackerWasWarAttacker: json['attackerWasWarAttacker'] != false,
+    );
+  }
+}
+
 class War {
   const War({
     required this.id,
@@ -917,6 +978,11 @@ class War {
     this.lastBattleDay = -1,
     this.lastPeaceOfferDay = -1,
     this.fullOccupationSince,
+    this.attackerLosses = 0,
+    this.defenderLosses = 0,
+    this.attackerCaptures = 0,
+    this.defenderCaptures = 0,
+    this.battles = const [],
   });
 
   factory War.start({
@@ -949,6 +1015,25 @@ class War {
 
   /// День, с которого защитник полностью оккупирован; null — не оккупирован.
   final int? fullOccupationSince;
+
+  /// Суммарные потери нападающей стороны в тысячах солдат.
+  final double attackerLosses;
+
+  /// Суммарные потери обороняющейся стороны в тысячах солдат.
+  final double defenderLosses;
+
+  /// Сколько регионов заняла нападающая сторона.
+  final int attackerCaptures;
+
+  /// Сколько регионов заняла обороняющаяся сторона.
+  final int defenderCaptures;
+
+  /// Последние бои, новые сверху.
+  final List<WarBattle> battles;
+
+  int get totalBattles => attackerVictories + defenderVictories;
+
+  int get totalCaptures => attackerCaptures + defenderCaptures;
 
   List<String> get attackerSide => [attackerId, ...attackerAllies];
   List<String> get defenderSide => [defenderId, ...defenderAllies];
@@ -995,6 +1080,11 @@ class War {
     int? lastPeaceOfferDay,
     int? fullOccupationSince,
     bool clearFullOccupation = false,
+    double? attackerLosses,
+    double? defenderLosses,
+    int? attackerCaptures,
+    int? defenderCaptures,
+    List<WarBattle>? battles,
   }) {
     return War(
       id: id,
@@ -1010,6 +1100,11 @@ class War {
       fullOccupationSince: clearFullOccupation
           ? null
           : fullOccupationSince ?? this.fullOccupationSince,
+      attackerLosses: attackerLosses ?? this.attackerLosses,
+      defenderLosses: defenderLosses ?? this.defenderLosses,
+      attackerCaptures: attackerCaptures ?? this.attackerCaptures,
+      defenderCaptures: defenderCaptures ?? this.defenderCaptures,
+      battles: battles ?? this.battles,
     );
   }
 
@@ -1025,6 +1120,11 @@ class War {
     'lastBattleDay': lastBattleDay,
     'lastPeaceOfferDay': lastPeaceOfferDay,
     'fullOccupationSince': fullOccupationSince,
+    'attackerLosses': attackerLosses,
+    'defenderLosses': defenderLosses,
+    'attackerCaptures': attackerCaptures,
+    'defenderCaptures': defenderCaptures,
+    'battles': [for (final battle in battles) battle.toJson()],
   };
 
   factory War.fromJson(Map<String, dynamic> json) {
@@ -1037,6 +1137,16 @@ class War {
       final raw = json[key];
       if (raw is! List) return const [];
       return raw.map((value) => value.toString()).toList(growable: false);
+    }
+
+    final battles = <WarBattle>[];
+    final rawBattles = json['battles'];
+    if (rawBattles is List) {
+      for (final item in rawBattles) {
+        if (item is Map<String, dynamic>) {
+          battles.add(WarBattle.fromJson(item));
+        }
+      }
     }
 
     final startDay = _asInt(json['startDay']);
@@ -1054,6 +1164,11 @@ class War {
       fullOccupationSince: json['fullOccupationSince'] is num
           ? (json['fullOccupationSince'] as num).toInt()
           : null,
+      attackerLosses: _asDouble(json['attackerLosses']),
+      defenderLosses: _asDouble(json['defenderLosses']),
+      attackerCaptures: _asInt(json['attackerCaptures']),
+      defenderCaptures: _asInt(json['defenderCaptures']),
+      battles: battles,
     );
   }
 }

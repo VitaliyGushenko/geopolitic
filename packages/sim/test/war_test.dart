@@ -709,4 +709,111 @@ void main() {
       expect(decoded.regions['BBB-1']!.neighbors, isEmpty);
     });
   });
+
+  group('конфликты', () {
+    test('бой попадает в историю войны с потерями', () {
+      final state = declaredWorld();
+      final war = state.wars.first;
+      final result = attackRegion(
+        state,
+        war.id,
+        'BBB-1',
+        sourceRegionId: 'AAA-1',
+      );
+
+      expect(result.ok, isTrue);
+      final updated = result.state.wars.first;
+      expect(updated.battles, hasLength(1));
+      expect(updated.battles.first.regionId, 'BBB-1');
+      expect(updated.battles.first.attackerId, 'AAA');
+      expect(updated.attackerLosses + updated.defenderLosses, greaterThan(0));
+      if (updated.battles.first.success) {
+        expect(updated.attackerCaptures, 1);
+      }
+    });
+
+    test('захваченные регионы делятся по сторонам войны', () {
+      final state = occupiedWorld();
+      final war = state.wars.first;
+      final byAttacker = warOccupiedRegions(state, war, byAttacker: true);
+      final byDefender = warOccupiedRegions(state, war, byAttacker: false);
+
+      expect(byAttacker.map((region) => region.id), contains('BBB-1'));
+      expect(byDefender, isEmpty);
+    });
+
+    test('потери и захваты копятся по сторонам', () {
+      var state = declaredWorld();
+      state = recordWarBattle(
+        state,
+        state.wars.first,
+        attackerId: 'AAA',
+        defenderId: 'BBB',
+        regionId: 'BBB-1',
+        regionName: 'BBB-1',
+        success: true,
+        attackerLoss: 3,
+        defenderLoss: 12,
+      );
+      expect(state.wars.first.attackerLosses, 3);
+      expect(state.wars.first.defenderLosses, 12);
+      expect(state.wars.first.attackerCaptures, 1);
+
+      state = recordWarBattle(
+        state,
+        state.wars.first,
+        attackerId: 'BBB',
+        defenderId: 'AAA',
+        regionId: 'AAA-1',
+        regionName: 'AAA-1',
+        success: false,
+        attackerLoss: 4,
+        defenderLoss: 2,
+      );
+      expect(state.wars.first.attackerLosses, 5);
+      expect(state.wars.first.defenderLosses, 16);
+      expect(state.wars.first.defenderCaptures, 0);
+      expect(state.wars.first.battles, hasLength(2));
+    });
+
+    test('история конфликта сохраняется и читается', () {
+      final state = declaredWorld();
+      final war = state.wars.first;
+      final result = attackRegion(
+        state,
+        war.id,
+        'BBB-1',
+        sourceRegionId: 'AAA-1',
+      );
+      final decoded = SaveCodec.decode(SaveCodec.encode(result.state));
+      final saved = decoded.wars.first;
+
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+      expect(saved.battles, hasLength(1));
+      expect(saved.attackerLosses + saved.defenderLosses, greaterThan(0));
+    });
+
+    test('сохранение v10 получает пустую историю конфликтов', () {
+      final json = SaveCodec.encode(occupiedWorld());
+      json['schemaVersion'] = 10;
+      for (final item in (json['wars'] as List)) {
+        final war = item as Map<String, dynamic>;
+        war.remove('attackerLosses');
+        war.remove('defenderLosses');
+        war.remove('attackerCaptures');
+        war.remove('defenderCaptures');
+        war.remove('battles');
+      }
+
+      final decoded = SaveCodec.decode(json);
+      final war = decoded.wars.first;
+
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+      expect(war.attackerLosses, 0);
+      expect(war.defenderLosses, 0);
+      expect(war.attackerCaptures, 0);
+      expect(war.defenderCaptures, 0);
+      expect(war.battles, isEmpty);
+    });
+  });
 }

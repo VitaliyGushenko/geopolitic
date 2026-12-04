@@ -134,6 +134,51 @@ WorldState _replaceWar(WorldState state, War war) {
   );
 }
 
+const int _maxWarBattles = 40;
+
+/// Записывает бой в историю войны и копит потери и захваты по сторонам.
+WorldState recordWarBattle(
+  WorldState state,
+  War war, {
+  required String attackerId,
+  required String defenderId,
+  required String regionId,
+  required String regionName,
+  required bool success,
+  required double attackerLoss,
+  required double defenderLoss,
+}) {
+  final attackerWasWarAttacker = war.isAttackerSide(attackerId);
+  final battle = WarBattle(
+    day: state.day,
+    regionId: regionId,
+    regionName: regionName,
+    attackerId: attackerId,
+    defenderId: defenderId,
+    success: success,
+    attackerLoss: attackerLoss,
+    defenderLoss: defenderLoss,
+    attackerWasWarAttacker: attackerWasWarAttacker,
+  );
+  final updated = war.copyWith(
+    attackerLosses:
+        war.attackerLosses +
+        (attackerWasWarAttacker ? attackerLoss : defenderLoss),
+    defenderLosses:
+        war.defenderLosses +
+        (attackerWasWarAttacker ? defenderLoss : attackerLoss),
+    attackerCaptures:
+        war.attackerCaptures + (success && attackerWasWarAttacker ? 1 : 0),
+    defenderCaptures:
+        war.defenderCaptures + (success && !attackerWasWarAttacker ? 1 : 0),
+    battles: [
+      battle,
+      ...war.battles,
+    ].take(_maxWarBattles).toList(growable: false),
+  );
+  return _replaceWar(state, updated);
+}
+
 War? warById(WorldState state, String warId) {
   for (final war in state.wars) {
     if (war.id == warId) return war;
@@ -152,6 +197,27 @@ List<War> warsFor(WorldState state, String countryId) {
   return state.wars
       .where((war) => war.involves(countryId))
       .toList(growable: false);
+}
+
+/// Регионы, которые сторона войны сейчас удерживает на чужой территории.
+List<RegionState> warOccupiedRegions(
+  WorldState state,
+  War war, {
+  required bool byAttacker,
+}) {
+  final attackerSide = war.attackerSide.toSet();
+  final defenderSide = war.defenderSide.toSet();
+  final occupiers = byAttacker ? attackerSide : defenderSide;
+  final owners = byAttacker ? defenderSide : attackerSide;
+  final result = state.regions.values
+      .where(
+        (region) =>
+            owners.contains(region.ownerId) &&
+            occupiers.contains(region.controllerId),
+      )
+      .toList(growable: false);
+  result.sort((a, b) => b.gdp.compareTo(a.gdp));
+  return result;
 }
 
 bool atWar(WorldState state, String a, String b) =>
@@ -917,6 +983,17 @@ WarOutcome attackRegion(
                 lastBattleDay: state.day,
               ));
   next = _replaceWar(next, updatedWar);
+  next = recordWarBattle(
+    next,
+    warById(next, warId)!,
+    attackerId: attacker.id,
+    defenderId: defender.id,
+    regionId: region.id,
+    regionName: region.name,
+    success: success,
+    attackerLoss: attackerLoss,
+    defenderLoss: success ? defenderCommitted : defenderLoss,
+  );
 
   next = _updateRegion(
     next,

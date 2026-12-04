@@ -539,6 +539,17 @@ WorldState _resolveAiBattle(
                 lastBattleDay: battleDay,
               ));
   next = _replaceWar(next, updatedWar);
+  next = recordWarBattle(
+    next,
+    warById(next, war.id)!,
+    attackerId: attacker.id,
+    defenderId: defender.id,
+    regionId: attack.target.id,
+    regionName: attack.target.name,
+    success: success,
+    attackerLoss: attackerLoss,
+    defenderLoss: success ? defenderCommitted : defenderLoss,
+  );
 
   next = _updateRegion(
     next,

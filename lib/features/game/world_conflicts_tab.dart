@@ -1,0 +1,729 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/game/game_controller.dart';
+
+const Color _attackerColor = Color(0xFFFF7B7B);
+const Color _defenderColor = Color(0xFF6BA8FF);
+
+/// Вкладка со всеми войнами мира и подробностями по каждой.
+class WorldConflictsTab extends StatelessWidget {
+  const WorldConflictsTab({
+    super.key,
+    required this.controller,
+    this.mapEnabled = false,
+    this.onShowOnMap,
+  });
+
+  final GameController controller;
+  final bool mapEnabled;
+  final ValueChanged<sim.War>? onShowOnMap;
+
+  @override
+  Widget build(BuildContext context) {
+    final wars = controller.worldWars;
+    if (wars.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        children: const [
+          _EmptyState(
+            'В мире сейчас нет активных войн. Когда страны начнут воевать, '
+            'здесь появятся все конфликты, их участники, захваты и потери.',
+          ),
+        ],
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      itemCount: wars.length,
+      separatorBuilder: (context, _) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final war = wars[index];
+        return _ConflictCard(
+          controller: controller,
+          war: war,
+          onTap: () => _openDetails(context, war),
+        );
+      },
+    );
+  }
+
+  Future<void> _openDetails(BuildContext context, sim.War war) async {
+    final showOnMap = await showDialog<bool>(
+      context: context,
+      builder: (context) => _ConflictDetailsDialog(
+        controller: controller,
+        war: war,
+        mapEnabled: mapEnabled,
+      ),
+    );
+    if (showOnMap != true) return;
+    final latest = sim.warById(controller.state, war.id) ?? war;
+    onShowOnMap?.call(latest);
+  }
+}
+
+class _ConflictCard extends StatelessWidget {
+  const _ConflictCard({
+    required this.controller,
+    required this.war,
+    required this.onTap,
+  });
+
+  final GameController controller;
+  final sim.War war;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = controller.state;
+    final playerInvolved = war.involves(state.playerCountryId);
+    final days = (state.day - war.startDay).clamp(0, 1 << 30);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF151B2E),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: playerInvolved
+                  ? const Color(0x55FFD166)
+                  : Colors.white.withValues(alpha: 0.07),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _SideDot(color: _attackerColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _name(state, war.attackerId),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.swap_horiz, size: 18, color: Colors.white38),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _name(state, war.defenderId),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _SideDot(color: _defenderColor),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Нападавший · ${_plural(days, 'день', 'дня', 'дней')} войны'
+                '${playerInvolved ? ' · вы участвуете' : ''}',
+                style: TextStyle(
+                  color: playerInvolved
+                      ? const Color(0xFFFFD166)
+                      : Colors.white.withValues(alpha: 0.45),
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 18,
+                runSpacing: 8,
+                children: [
+                  _Metric(label: 'Боёв', value: '${war.totalBattles}'),
+                  _Metric(
+                    label: 'Победы',
+                    value:
+                        '${war.attackerVictories} : ${war.defenderVictories}',
+                  ),
+                  _Metric(
+                    label: 'Захвачено',
+                    value: '${war.attackerCaptures} : ${war.defenderCaptures}',
+                  ),
+                  _Metric(
+                    label: 'Потери',
+                    value:
+                        '${_troops(war.attackerLosses)} : '
+                        '${_troops(war.defenderLosses)}',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Text(
+                    'Подробнее',
+                    style: TextStyle(
+                      color: _attackerColor.withValues(alpha: 0.9),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 16,
+                    color: _attackerColor.withValues(alpha: 0.9),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConflictDetailsDialog extends StatelessWidget {
+  const _ConflictDetailsDialog({
+    required this.controller,
+    required this.war,
+    required this.mapEnabled,
+  });
+
+  final GameController controller;
+  final sim.War war;
+  final bool mapEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = controller.state;
+    final attackerName = _name(state, war.attackerId);
+    final defenderName = _name(state, war.defenderId);
+    final days = (state.day - war.startDay).clamp(0, 1 << 30);
+    final attackerOccupied = controller.warOccupiedRegions(
+      war.id,
+      byAttacker: true,
+    );
+    final defenderOccupied = controller.warOccupiedRegions(
+      war.id,
+      byAttacker: false,
+    );
+    final score = sim.warScoreFor(state, war, war.attackerId);
+    final playerInvolved = war.involves(state.playerCountryId);
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          const Icon(
+            Icons.local_fire_department_outlined,
+            color: _attackerColor,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Детали конфликта'),
+                Text(
+                  '$attackerName против $defenderName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.5),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Начало: ${_formatDate(_dateForDay(war.startDay))} · '
+                '${_plural(days, 'день', 'дня', 'дней')}'
+                '${playerInvolved ? ' · вы участвуете' : ''}',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  fontSize: 11,
+                ),
+              ),
+              if (war.fullOccupationSince != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Защитник полностью оккупирован с '
+                  '${_formatDate(_dateForDay(war.fullOccupationSince!))}.',
+                  style: const TextStyle(
+                    color: Color(0xFFFFD166),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              _SidePanel(
+                color: _attackerColor,
+                label: 'Нападавшая сторона',
+                leader: attackerName,
+                allies: war.attackerAllies
+                    .map((id) => _name(state, id))
+                    .toList(growable: false),
+              ),
+              const SizedBox(height: 8),
+              _SidePanel(
+                color: _defenderColor,
+                label: 'Обороняющаяся сторона',
+                leader: defenderName,
+                allies: war.defenderAllies
+                    .map((id) => _name(state, id))
+                    .toList(growable: false),
+              ),
+              const SizedBox(height: 16),
+              const _SectionTitle('Ход войны'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 22,
+                runSpacing: 10,
+                children: [
+                  _Metric(label: 'Боёв', value: '${war.totalBattles}'),
+                  _Metric(
+                    label: 'Победы',
+                    value:
+                        '$attackerName ${war.attackerVictories} : '
+                        '${war.defenderVictories} $defenderName',
+                  ),
+                  _Metric(
+                    label: 'Захвачено',
+                    value:
+                        '$attackerName ${war.attackerCaptures} : '
+                        '${war.defenderCaptures} $defenderName',
+                  ),
+                  _Metric(
+                    label: 'Военный счёт',
+                    value: score > 0 ? '+$score' : '$score',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _LossPanel(
+                      color: _attackerColor,
+                      label: 'Потери $attackerName',
+                      value: _troops(war.attackerLosses),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _LossPanel(
+                      color: _defenderColor,
+                      label: 'Потери $defenderName',
+                      value: _troops(war.defenderLosses),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const _SectionTitle('Захваченные территории'),
+              const SizedBox(height: 8),
+              if (attackerOccupied.isEmpty && defenderOccupied.isEmpty)
+                Text(
+                  'Сейчас ни одна сторона не удерживает чужих регионов.',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    fontSize: 11,
+                  ),
+                )
+              else ...[
+                if (attackerOccupied.isNotEmpty)
+                  _OccupiedBlock(
+                    color: _attackerColor,
+                    title: '$attackerName удерживает',
+                    regions: attackerOccupied,
+                    state: state,
+                  ),
+                if (defenderOccupied.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  _OccupiedBlock(
+                    color: _defenderColor,
+                    title: '$defenderName удерживает',
+                    regions: defenderOccupied,
+                    state: state,
+                  ),
+                ],
+              ],
+              const SizedBox(height: 16),
+              const _SectionTitle('Последние бои'),
+              const SizedBox(height: 8),
+              if (war.battles.isEmpty)
+                Text(
+                  'Боёв ещё не было.',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    fontSize: 11,
+                  ),
+                )
+              else
+                for (final battle in war.battles.take(10)) ...[
+                  _BattleRow(battle: battle, state: state),
+                  const SizedBox(height: 6),
+                ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Закрыть'),
+        ),
+        if (mapEnabled)
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pop(true),
+            icon: const Icon(Icons.map_outlined, size: 18),
+            label: const Text('Показать на карте'),
+          ),
+      ],
+    );
+  }
+}
+
+class _SidePanel extends StatelessWidget {
+  const _SidePanel({
+    required this.color,
+    required this.label,
+    required this.leader,
+    required this.allies,
+  });
+
+  final Color color;
+  final String label;
+  final String leader;
+  final List<String> allies;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _SideDot(color: color),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            leader,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          if (allies.isNotEmpty)
+            Text(
+              'Союзники: ${allies.join(', ')}',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.55),
+                fontSize: 11,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LossPanel extends StatelessWidget {
+  const _LossPanel({
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  final Color color;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OccupiedBlock extends StatelessWidget {
+  const _OccupiedBlock({
+    required this.color,
+    required this.title,
+    required this.regions,
+    required this.state,
+  });
+
+  final Color color;
+  final String title;
+  final List<sim.RegionState> regions;
+  final sim.WorldState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color: color,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
+        for (final region in regions)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+              '${region.name} · ранее ${_name(state, region.ownerId)}',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.65),
+                fontSize: 11,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _BattleRow extends StatelessWidget {
+  const _BattleRow({required this.battle, required this.state});
+
+  final sim.WarBattle battle;
+  final sim.WorldState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final attacker = _name(state, battle.attackerId);
+    final defender = _name(state, battle.defenderId);
+    final text = battle.success
+        ? '$attacker заняла ${battle.regionName} у $defender'
+        : '$attacker не смогла взять ${battle.regionName}';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.035),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 74,
+            child: Text(
+              _formatDate(_dateForDay(battle.day)),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.45),
+                fontSize: 10,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(text, style: const TextStyle(fontSize: 11)),
+                Text(
+                  'Потери: ${_troops(battle.attackerLoss)} / '
+                  '${_troops(battle.defenderLoss)}',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.4),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 132,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SideDot extends StatelessWidget {
+  const _SideDot({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: Colors.white.withValues(alpha: 0.65),
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.4,
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: 0.5),
+          fontSize: 12,
+          height: 1.4,
+        ),
+      ),
+    );
+  }
+}
+
+String _name(sim.WorldState state, String id) =>
+    state.countries[id]?.name ?? id;
+
+String _troops(double value) => '${value.toStringAsFixed(1)} тыс.';
+
+String _plural(int value, String one, String few, String many) {
+  final mod100 = value % 100;
+  final mod10 = value % 10;
+  if (mod100 >= 11 && mod100 <= 14) return '$value $many';
+  if (mod10 == 1) return '$value $one';
+  if (mod10 >= 2 && mod10 <= 4) return '$value $few';
+  return '$value $many';
+}
+
+DateTime _dateForDay(int day) =>
+    sim.WorldState.startDate.add(Duration(days: day));
+
+const List<String> _months = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+];
+
+String _formatDate(DateTime date) =>
+    '${date.day} ${_months[date.month - 1]} ${date.year}';

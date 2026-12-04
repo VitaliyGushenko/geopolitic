@@ -67,6 +67,8 @@ class WorldMapPainter extends CustomPainter {
     this.warSourceRegionId,
     this.warTargetRegionId,
     this.redeployTargetRegionId,
+    this.focusCountryIds = const {},
+    this.focusCountryColors = const {},
   });
 
   final WorldMapData data;
@@ -87,6 +89,12 @@ class WorldMapPainter extends CustomPainter {
   final String? warSourceRegionId;
   final String? warTargetRegionId;
   final String? redeployTargetRegionId;
+
+  /// Страны, которые нужно подсветить; остальные приглушаются.
+  final Set<String> focusCountryIds;
+
+  /// Цвет стороны конфликта для каждой подсвеченной страны.
+  final Map<String, ui.Color> focusCountryColors;
 
   final ui.Paint _ocean = ui.Paint()..color = const ui.Color(0xFF08111F);
   final ui.Paint _fill = ui.Paint()..style = ui.PaintingStyle.fill;
@@ -169,6 +177,7 @@ class WorldMapPainter extends CustomPainter {
     }
 
     _paintWarOverlay(canvas, visible, pixelsPerUnit);
+    _paintConflictFocus(canvas, visible, pixelsPerUnit);
 
     if (selectedRegionData != null) {
       _fill.color = const ui.Color(0x66FFD166);
@@ -254,6 +263,33 @@ class WorldMapPainter extends CustomPainter {
           pixelsPerUnit,
         );
       }
+    }
+  }
+
+  void _paintConflictFocus(
+    ui.Canvas canvas,
+    ui.Rect visible,
+    double pixelsPerUnit,
+  ) {
+    if (focusCountryIds.isEmpty) return;
+
+    _fill.color = const ui.Color(0xFF2A2E38);
+    for (final country in data.countries.values) {
+      if (focusCountryIds.contains(country.id)) continue;
+      if (!country.bounds.overlaps(visible)) continue;
+      canvas.drawPath(country.path, _fill);
+    }
+
+    for (final id in focusCountryIds) {
+      final country = data.countries[id];
+      if (country == null || !country.bounds.overlaps(visible)) continue;
+      final color = focusCountryColors[id] ?? const ui.Color(0xFFFFFFFF);
+      _fill.color = color.withAlpha(38);
+      canvas.drawPath(country.path, _fill);
+      _highlight
+        ..color = color
+        ..strokeWidth = (3.0 / pixelsPerUnit).clamp(0.00001, 0.05);
+      canvas.drawPath(country.path, _highlight);
     }
   }
 
@@ -458,6 +494,8 @@ class WorldMapPainter extends CustomPainter {
         !setEquals(oldDelegate.attackableRegionIds, attackableRegionIds) ||
         oldDelegate.warSourceRegionId != warSourceRegionId ||
         oldDelegate.warTargetRegionId != warTargetRegionId ||
-        oldDelegate.redeployTargetRegionId != redeployTargetRegionId;
+        oldDelegate.redeployTargetRegionId != redeployTargetRegionId ||
+        !setEquals(oldDelegate.focusCountryIds, focusCountryIds) ||
+        !mapEquals(oldDelegate.focusCountryColors, focusCountryColors);
   }
 }

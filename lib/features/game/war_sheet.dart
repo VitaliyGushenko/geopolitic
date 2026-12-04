@@ -2,11 +2,19 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import 'world_conflicts_tab.dart';
 
 class WarSheet extends StatefulWidget {
-  const WarSheet({super.key, required this.controller});
+  const WarSheet({
+    super.key,
+    required this.controller,
+    this.mapEnabled = false,
+  });
 
   final GameController controller;
+
+  /// Показывать ли кнопку «Показать на карте».
+  final bool mapEnabled;
 
   @override
   State<WarSheet> createState() => _WarSheetState();
@@ -36,76 +44,114 @@ class _WarSheetState extends State<WarSheet> {
         ),
         child: SafeArea(
           top: false,
-          child: ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) {
-              final wars = controller.activeWars;
-              return ListView(
-                controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-                children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(999),
+          child: DefaultTabController(
+            length: 2,
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) {
+                return Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Война',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 8, 0),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Войны',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                        ),
+                          Text(
+                            'Влияние: ${controller.state.influence} / '
+                            '${sim.WorldState.maxInfluence}',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.55),
+                              fontSize: 12,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
                       ),
-                      Text(
-                        'Влияние: ${controller.state.influence} / '
-                        '${sim.WorldState.maxInfluence}',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          fontSize: 12,
-                        ),
+                    ),
+                    const TabBar(
+                      labelColor: Colors.white,
+                      unselectedLabelColor: Colors.white54,
+                      indicatorColor: Color(0xFF9FB6FF),
+                      tabs: [
+                        Tab(text: 'Мои войны'),
+                        Tab(text: 'Мировые конфликты'),
+                      ],
+                    ),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          _buildMyWarsList(),
+                          WorldConflictsTab(
+                            controller: controller,
+                            mapEnabled: widget.mapEnabled,
+                            onShowOnMap: _showWarOnMap,
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                  if (_message != null) ...[
-                    const SizedBox(height: 8),
-                    _MessageBanner(
-                      message: _message!,
-                      good: _messageOk,
-                      onClose: () => setState(() => _message = null),
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  if (wars.isEmpty)
-                    const _EmptyState(
-                      'Активных войн нет. Объявить войну можно в карточке '
-                      'чужой страны, если есть общая граница.',
-                    )
-                  else
-                    for (final war in wars) ...[
-                      _buildWarCard(war),
-                      const SizedBox(height: 14),
-                    ],
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildMyWarsList() {
+    final wars = controller.activeWars;
+    return ListView(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      children: [
+        if (_message != null) ...[
+          _MessageBanner(
+            message: _message!,
+            good: _messageOk,
+            onClose: () => setState(() => _message = null),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (wars.isEmpty)
+          const _EmptyState(
+            'Активных войн нет. Объявить войну можно в карточке '
+            'чужой страны, если есть общая граница.',
+          )
+        else
+          for (final war in wars) ...[
+            _buildWarCard(war),
+            const SizedBox(height: 14),
+          ],
+      ],
+    );
+  }
+
+  void _showWarOnMap(sim.War war) {
+    if (!mounted) return;
+    Navigator.of(context).pop(war);
   }
 
   Widget _buildWarCard(sim.War war) {
@@ -182,6 +228,15 @@ class _WarSheetState extends State<WarSheet> {
                 ),
               ),
               _ScoreChip(score: score),
+              if (widget.mapEnabled) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  onPressed: () => _showWarOnMap(war),
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  tooltip: 'Показать на карте',
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 12),

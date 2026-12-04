@@ -182,6 +182,31 @@ class GameController extends ChangeNotifier {
 
   List<sim.War> get activeWars => sim.warsFor(_state, _state.playerCountryId);
 
+  /// Все войны мира: сначала конфликты игрока, затем самые свежие.
+  List<sim.War> get worldWars {
+    final wars = [..._state.wars];
+    int activity(sim.War war) =>
+        war.lastBattleDay >= 0 ? war.lastBattleDay : war.startDay;
+    wars.sort((a, b) {
+      final playerA = a.involves(_state.playerCountryId) ? 0 : 1;
+      final playerB = b.involves(_state.playerCountryId) ? 0 : 1;
+      if (playerA != playerB) return playerA.compareTo(playerB);
+      final byActivity = activity(b).compareTo(activity(a));
+      if (byActivity != 0) return byActivity;
+      return b.startDay.compareTo(a.startDay);
+    });
+    return wars;
+  }
+
+  List<sim.RegionState> warOccupiedRegions(
+    String warId, {
+    required bool byAttacker,
+  }) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return const [];
+    return sim.warOccupiedRegions(_state, war, byAttacker: byAttacker);
+  }
+
   sim.War? warWith(String other) =>
       sim.warBetween(_state, _state.playerCountryId, other);
 

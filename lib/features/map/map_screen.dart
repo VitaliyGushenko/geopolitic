@@ -63,6 +63,11 @@ class _MapScreenState extends State<MapScreen> {
   _WarAction _warAction = _WarAction.attack;
   double _redeployAmount = 0;
 
+  Set<String> _conflictCountryIds = const {};
+  Map<String, Color> _conflictSideColors = const {};
+  String _conflictTitle = '';
+  String? _conflictWarId;
+
   @override
   void initState() {
     super.initState();
@@ -161,10 +166,25 @@ class _MapScreenState extends State<MapScreen> {
 
   void _onGameChanged() {
     if (!mounted) return;
-    setState(_sanitizeWarSelection);
+    setState(() {
+      _sanitizeWarSelection();
+      _sanitizeConflict();
+    });
     _maybeShowGameEnd();
     _maybeShowPendingPeace();
     _maybeShowPendingEvent();
+  }
+
+  void _sanitizeConflict() {
+    final warId = _conflictWarId;
+    if (warId == null) return;
+    final game = _game;
+    if (game == null || game.state.wars.every((war) => war.id != warId)) {
+      _conflictWarId = null;
+      _conflictCountryIds = const {};
+      _conflictSideColors = const {};
+      _conflictTitle = '';
+    }
   }
 
   void _maybeShowGameEnd() {
@@ -357,7 +377,20 @@ class _MapScreenState extends State<MapScreen> {
       _redeployTargetId = null;
       _warAction = _WarAction.attack;
       _selectedRegion = null;
+      _clearConflictState();
     });
+  }
+
+  void _clearConflictState() {
+    _conflictCountryIds = const {};
+    _conflictSideColors = const {};
+    _conflictTitle = '';
+    _conflictWarId = null;
+  }
+
+  void _clearConflict() {
+    if (_conflictCountryIds.isEmpty) return;
+    setState(_clearConflictState);
   }
 
   Matrix4 _cameraMatrix(double scale, double dx, double dy) {
@@ -397,6 +430,7 @@ class _MapScreenState extends State<MapScreen> {
       _loading = false;
       _selectedRegion = null;
       _selectedCountry = null;
+      _clearConflictState();
     });
   }
 
@@ -487,16 +521,17 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  void _openEconomy() {
+  Future<void> _openEconomy() async {
     final game = _game;
     final data = _data;
     if (game == null || data == null) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final war = await Navigator.of(context).push<sim.War>(
+      MaterialPageRoute<sim.War>(
         builder: (_) =>
             GameScreen(mapData: data, controller: game, repository: _saves),
       ),
     );
+    if (war != null && mounted) _focusConflict(war);
   }
 
   void _openDiplomacy() {
@@ -521,15 +556,84 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  void _openWar() {
+  Future<void> _openWar() async {
     final game = _game;
     if (game == null) return;
-    showModalBottomSheet<void>(
+    final war = await showModalBottomSheet<sim.War>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => WarSheet(controller: game),
+      builder: (context) => WarSheet(controller: game, mapEnabled: true),
     );
+    if (war != null && mounted) _focusConflict(war);
+  }
+
+  void _focusConflict(sim.War war) {
+    final game = _game;
+    final data = _data;
+    if (game == null || data == null) return;
+
+    const attackerLeaderColor = Color(0xFFFF6B6B);
+    const attackerAllyColor = Color(0xFFFFB199);
+    const defenderLeaderColor = Color(0xFF6BA8FF);
+    const defenderAllyColor = Color(0xFFA9C7FF);
+
+    final colors = <String, Color>{};
+    for (final id in war.attackerSide) {
+      if (!game.state.countries.containsKey(id)) continue;
+      colors[id] = id == war.attackerId
+          ? attackerLeaderColor
+          : attackerAllyColor;
+    }
+    for (final id in war.defenderSide) {
+      if (!game.state.countries.containsKey(id)) continue;
+      colors[id] = id == war.defenderId
+          ? defenderLeaderColor
+          : defenderAllyColor;
+    }
+    if (colors.isEmpty) return;
+
+    Rect? bounds;
+    for (final id in colors.keys) {
+      final country = data.country(id);
+      if (country == null || country.bounds.isEmpty) continue;
+      bounds = bounds == null
+          ? country.bounds
+          : bounds.expandToInclude(country.bounds);
+    }
+
+    var scale = _cameraScale;
+    if (bounds != null && _viewport.width > 0 && _viewport.height > 0) {
+      final target = math.min(
+        _viewport.width / (bounds.width * _mapSize),
+        _viewport.height / (bounds.height * _mapSize),
+      );
+      scale = (target * 0.82).clamp(0.12, 8.0);
+      final dx = _viewport.width / 2 - bounds.center.dx * _mapSize * scale;
+      final dy = _viewport.height / 2 - bounds.center.dy * _mapSize * scale;
+      _controller.value = _cameraMatrix(scale, dx, dy);
+    }
+
+    final attackerName =
+        game.state.countries[war.attackerId]?.name ?? war.attackerId;
+    final defenderName =
+        game.state.countries[war.defenderId]?.name ?? war.defenderId;
+
+    setState(() {
+      _warMode = false;
+      _warSourceId = null;
+      _warTargetId = null;
+      _redeployTargetId = null;
+      _selectedRegion = null;
+      _selectedCountry = null;
+      _conflictCountryIds = colors.keys.toSet();
+      _conflictSideColors = colors;
+      _conflictTitle = '$attackerName ↔ $defenderName';
+      _conflictWarId = war.id;
+      _cameraScale = scale;
+      _fitted = true;
+      _loading = false;
+    });
   }
 
   void _showForeignCountry(String countryId) {
@@ -711,6 +815,7 @@ class _MapScreenState extends State<MapScreen> {
               if (data != null && !_loading) ...[
                 if (game != null) ...[
                   _buildGameTopBar(data, game),
+                  if (_conflictCountryIds.isNotEmpty) _buildConflictBanner(),
                   if (_warMode) _buildWarPanel(data, game),
                   _buildGameBottomBar(),
                 ] else ...[
@@ -760,6 +865,8 @@ class _MapScreenState extends State<MapScreen> {
                     warSourceRegionId: _warSourceId,
                     warTargetRegionId: _warTargetId,
                     redeployTargetRegionId: _redeployTargetId,
+                    focusCountryIds: _conflictCountryIds,
+                    focusCountryColors: _conflictSideColors,
                   ),
                 ),
               ),
@@ -1006,6 +1113,95 @@ class _MapScreenState extends State<MapScreen> {
                 tooltip: 'Экономика',
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConflictBanner() {
+    return Positioned(
+      top: 74,
+      left: 16,
+      right: 16,
+      child: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 520),
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+            decoration: BoxDecoration(
+              color: const Color(0xF2161E33),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x66000000),
+                  blurRadius: 20,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.local_fire_department_outlined,
+                  color: Color(0xFFFF6B6B),
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Конфликт на карте',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.45),
+                          fontSize: 10,
+                        ),
+                      ),
+                      Text(
+                        _conflictTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 12,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: const [
+                          _LegendDot(
+                            color: Color(0xFFFF6B6B),
+                            text: 'нападавшие',
+                          ),
+                          _LegendDot(color: Color(0xFF6BA8FF), text: 'оборона'),
+                          Text(
+                            'остальные приглушены',
+                            style: TextStyle(
+                              color: Colors.white38,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: _clearConflict,
+                  icon: const Icon(Icons.close, size: 18),
+                  tooltip: 'Снять подсветку',
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1754,6 +1950,29 @@ class _GameChip extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.text});
+
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(text, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+      ],
     );
   }
 }

@@ -127,9 +127,9 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Expanded(
                         child: _InfoCard(
-                          icon: Icons.emoji_events_outlined,
-                          title: 'M9 · Финал партии',
-                          text: 'Национальные амбиции, индекс влияния, рейтинг, поражения и итоговый отчёт.',
+                          icon: Icons.local_fire_department_outlined,
+                          title: 'M10 · Конфликты мира',
+                          text: 'Все войны, стороны, захваты и потери. Участников можно подсветить на карте.',
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -354,7 +354,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.11.1'),
+        title: const Text('Версия 0.12.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -377,6 +377,8 @@ class _HomePageState extends State<HomePage> {
             '• национальные амбиции и индекс влияния;\n'
             '• место в мире, титул и итоговый экран партии;\n'
             '• поражения, досрочные итоги и sandbox;\n'
+            '• вкладка мировых конфликтов: стороны, захваты и потери;\n'
+            '• подсветка участников войны на карте;\n'
             '• сохранения: автосейв и 3 ручных слота.\n\n'
             'Остались полировка, производительность и релизный прогон.',
           ),

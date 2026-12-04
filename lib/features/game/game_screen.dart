@@ -214,15 +214,21 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
-  void _openWar() {
+  Future<void> _openWar() async {
     final controller = _controller;
     if (controller == null) return;
-    showModalBottomSheet<void>(
+    final mapEnabled = widget.mapData != null;
+    final war = await showModalBottomSheet<sim.War>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => WarSheet(controller: controller),
+      builder: (context) =>
+          WarSheet(controller: controller, mapEnabled: mapEnabled),
     );
+    if (war == null || !mounted) return;
+    if (mapEnabled) {
+      Navigator.of(context).pop(war);
+    }
   }
 
   Future<void> _save() async {
