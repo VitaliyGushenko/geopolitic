@@ -145,7 +145,7 @@ WorldState advanceAi(WorldState state) {
 }
 
 WorldState _maybeAiEvent(WorldState state) {
-  if (random01(state.seed, state.day, 'ai-event-trigger') >= 0.08) {
+  if (random01(state.seed, state.day, 'ai-event-trigger') >= 0.06) {
     return state;
   }
   final countries = state.countries.values

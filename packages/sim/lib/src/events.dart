@@ -1284,7 +1284,7 @@ EventTrigger? pickEventFor(WorldState state, String countryId) {
 WorldState maybeTriggerEvent(WorldState state) {
   if (state.gameEnd != null) return state;
   if (state.pendingEvent != null || state.day < 2) return state;
-  if (random01(state.seed, state.day, 'event-trigger') >= 0.10) {
+  if (random01(state.seed, state.day, 'event-trigger') >= 0.07) {
     return state;
   }
   final trigger = pickEventFor(state, state.playerCountryId);
@@ -1340,6 +1340,23 @@ WorldState resolveEvent(WorldState state, int choiceIndex) {
   );
 }
 
+/// Фактическое изменение казны от события.
+///
+/// Стоимость события ограничена тремя днями доходов: иначе одно случайное
+/// событие могло обнулить всю казну и мгновенно загнать страну в долг.
+double eventTreasuryDelta(CountryState country, EventEffects effects) {
+  if (effects.treasuryShare == 0) return 0;
+  final raw = country.gdp * effects.treasuryShare;
+  if (raw == 0) return 0;
+  final dailyRevenue =
+      country.gdp *
+      country.taxRate /
+      365 *
+      (0.7 + 0.3 * country.stability / 100);
+  final cap = math.max(dailyRevenue * 3, country.gdp * 0.0015);
+  return raw.clamp(-cap, cap);
+}
+
 WorldState applyEventChoice(
   WorldState state,
   String countryId,
@@ -1350,7 +1367,7 @@ WorldState applyEventChoice(
   if (country == null) return state;
 
   final effects = choice.effects;
-  var treasury = country.treasury + country.gdp * effects.treasuryShare;
+  var treasury = country.treasury + eventTreasuryDelta(country, effects);
   var debt = country.debt + country.gdp * effects.debtShare;
   if (treasury < 0) {
     debt += -treasury;

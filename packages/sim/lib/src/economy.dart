@@ -63,7 +63,9 @@ CountryDayResult applyCountryDay(
   var treasury = country.treasury;
 
   if (rawBalance >= 0) {
-    final repay = math.min(rawBalance, debt);
+    // Половина профицита идёт на долг, половина остаётся в казне.
+    // Иначе любое случайное событие снова обнуляет резерв.
+    final repay = math.min(rawBalance * 0.5, debt);
     debt -= repay;
     treasury += rawBalance - repay;
   } else {

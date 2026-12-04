@@ -136,6 +136,23 @@ void main() {
     expect(result.news.first.title, 'Протесты');
   });
 
+  test('стоимость события ограничена тремя днями доходов', () {
+    final state = eventWorld(treasury: 100);
+    final country = state.player;
+    final delta = eventTreasuryDelta(
+      country,
+      const EventEffects(treasuryShare: -0.05),
+    );
+    final dailyRevenue =
+        country.gdp *
+        country.taxRate /
+        365 *
+        (0.7 + 0.3 * country.stability / 100);
+
+    expect(delta, lessThan(0));
+    expect(delta, closeTo(-dailyRevenue * 3, 0.0001));
+  });
+
   test('эффекты не уводят экономику в минус и NaN', () {
     final state = eventWorld(treasury: 0);
     final choice = gameEvents.first.choices.first;

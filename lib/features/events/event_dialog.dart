@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/format.dart';
 
 bool _eventDialogShowing = false;
 
@@ -79,6 +80,7 @@ class _EventDialog extends StatelessWidget {
             for (var index = 0; index < event.choices.length; index += 1) ...[
               _ChoiceCard(
                 choice: event.choices[index],
+                country: controller.country,
                 onPressed: () {
                   controller.resolveEvent(index);
                   Navigator.of(context).pop();
@@ -94,14 +96,19 @@ class _EventDialog extends StatelessWidget {
 }
 
 class _ChoiceCard extends StatelessWidget {
-  const _ChoiceCard({required this.choice, required this.onPressed});
+  const _ChoiceCard({
+    required this.choice,
+    required this.country,
+    required this.onPressed,
+  });
 
   final sim.EventChoice choice;
+  final sim.CountryState country;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final effects = _effectSummary(choice.effects);
+    final effects = _effectSummary(choice.effects, country);
     return InkWell(
       onTap: onPressed,
       borderRadius: BorderRadius.circular(14),
@@ -156,11 +163,13 @@ IconData _eventIcon(String type) {
   };
 }
 
-String _effectSummary(sim.EventEffects effects) {
+String _effectSummary(sim.EventEffects effects, sim.CountryState country) {
   final parts = <String>[];
-  if (effects.treasuryShare != 0) {
-    final pct = (effects.treasuryShare * 100).toStringAsFixed(1);
-    parts.add('казна ${effects.treasuryShare > 0 ? '+' : ''}$pct% ВВП');
+  final treasuryDelta = sim.eventTreasuryDelta(country, effects);
+  if (treasuryDelta.abs() >= 0.0000001) {
+    parts.add(
+      'казна ${treasuryDelta > 0 ? '+' : ''}${formatMoney(treasuryDelta)}',
+    );
   }
   if (effects.gdpShare != 0) {
     final pct = (effects.gdpShare * 100).toStringAsFixed(1);

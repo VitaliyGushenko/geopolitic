@@ -81,6 +81,15 @@ void main() {
       expect(result.summary.stability, inInclusiveRange(0, 100));
     });
 
+    test('профицит делится между казной и долгом', () {
+      final before = country('AAA', treasury: 0, debt: 400);
+      final result = applyCountryDay(before, EconomyConfig.defaults, day: 1);
+
+      expect(result.summary.balance, greaterThan(0));
+      expect(result.country.treasury, greaterThan(0));
+      expect(result.country.debt, lessThan(before.debt));
+    });
+
     test('дефицит увеличивает долг', () {
       final before = country(
         'AAA',

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
+import '../common/format.dart';
 import 'intel_section.dart';
 import 'map_data.dart';
 
@@ -842,6 +843,6 @@ String _num(double value, [int digits = 1]) {
   return parts.length > 1 ? '$integer,${parts[1]}' : integer;
 }
 
-String _money(double value) => '${_num(value)} млрд';
+String _money(double value) => formatMoney(value);
 
 String _pct(double value) => '${(value * 100).toStringAsFixed(1)}%';

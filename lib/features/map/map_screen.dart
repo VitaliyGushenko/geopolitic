@@ -7,6 +7,7 @@ import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
 import '../common/country_flag.dart';
+import '../common/format.dart';
 import '../events/event_dialog.dart';
 import '../endgame/ambition_dialog.dart';
 import '../endgame/game_end_dialog.dart';
@@ -1023,97 +1024,95 @@ class _MapScreenState extends State<MapScreen> {
               colors: [Color(0xF208111F), Color(0x0008111F)],
             ),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.arrow_back),
-                tooltip: 'В меню',
-              ),
-              const SizedBox(width: 4),
-              CountryFlag(countryId: player.id, width: 30, height: 19),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      player.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      '${_formatDate(game.state.date)} · день ${game.state.day + 1}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.55),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  reverse: true,
-                  child: Row(
-                    children: [
-                      _GameChip(label: 'ВВП', value: _money(player.gdp)),
-                      const SizedBox(width: 6),
-                      _GameChip(label: 'Казна', value: _money(player.treasury)),
-                      const SizedBox(width: 6),
-                      _GameChip(
-                        label: 'Стабильность',
-                        value: player.stability.toStringAsFixed(0),
-                      ),
-                      const SizedBox(width: 6),
-                      _GameChip(
-                        label: 'Армия / резерв',
-                        value:
-                            '${_num(player.army, 0)} / '
-                            '${_num(game.armyReserve, 0)}',
-                      ),
-                      const SizedBox(width: 6),
-                      _GameChip(
-                        label: 'Влияние',
-                        value:
-                            '${game.state.influence}/${sim.WorldState.maxInfluence}',
-                      ),
-                    ],
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.arrow_back),
+                    tooltip: 'В меню',
                   ),
-                ),
+                  const SizedBox(width: 4),
+                  CountryFlag(countryId: player.id, width: 30, height: 19),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          player.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '${_formatDate(game.state.date)} · день '
+                          '${game.state.day + 1}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
+                    onPressed: _openDiplomacy,
+                    icon: const Icon(Icons.handshake_outlined),
+                    tooltip: 'Договоры и санкции',
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
+                    onPressed: _openIntel,
+                    icon: const Icon(Icons.radar),
+                    tooltip: 'Разведка',
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
+                    onPressed: _openWar,
+                    icon: const Icon(Icons.military_tech_outlined),
+                    tooltip: 'Война',
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
+                    onPressed: _openEconomy,
+                    icon: const Icon(Icons.account_balance_outlined),
+                    tooltip: 'Экономика',
+                  ),
+                ],
               ),
-              const SizedBox(width: 4),
-              IconButton.filledTonal(
-                onPressed: _openDiplomacy,
-                icon: const Icon(Icons.handshake_outlined),
-                tooltip: 'Договоры и санкции',
-              ),
-              const SizedBox(width: 4),
-              IconButton.filledTonal(
-                onPressed: _openIntel,
-                icon: const Icon(Icons.radar),
-                tooltip: 'Разведка',
-              ),
-              const SizedBox(width: 4),
-              IconButton.filledTonal(
-                onPressed: _openWar,
-                icon: const Icon(Icons.military_tech_outlined),
-                tooltip: 'Война',
-              ),
-              const SizedBox(width: 4),
-              IconButton.filledTonal(
-                onPressed: _openEconomy,
-                icon: const Icon(Icons.account_balance_outlined),
-                tooltip: 'Экономика',
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _GameChip(label: 'ВВП', value: _money(player.gdp)),
+                  _GameChip(label: 'Казна', value: _money(player.treasury)),
+                  _GameChip(
+                    label: 'Стабильность',
+                    value: player.stability.toStringAsFixed(0),
+                  ),
+                  _GameChip(
+                    label: 'Армия / резерв',
+                    value:
+                        '${_num(player.army, 0)} / '
+                        '${_num(game.armyReserve, 0)}',
+                  ),
+                  _GameChip(
+                    label: 'Влияние',
+                    value:
+                        '${game.state.influence}/${sim.WorldState.maxInfluence}',
+                  ),
+                ],
               ),
             ],
           ),
@@ -1124,7 +1123,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Widget _buildConflictBanner() {
     return Positioned(
-      top: 74,
+      top: 124,
       left: 16,
       right: 16,
       child: SafeArea(
@@ -2012,7 +2011,7 @@ String _num(double value, [int digits = 1]) {
   return parts.length > 1 ? '$integer,${parts[1]}' : integer;
 }
 
-String _money(double value) => '${_num(value)} млрд';
+String _money(double value) => formatMoney(value);
 
 class _CountryPickerState extends State<_CountryPicker> {
   final TextEditingController _search = TextEditingController();

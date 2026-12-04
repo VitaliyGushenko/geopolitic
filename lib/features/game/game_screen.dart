@@ -5,6 +5,7 @@ import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
 import '../common/country_flag.dart';
+import '../common/format.dart';
 import '../endgame/game_end_dialog.dart';
 import '../events/event_dialog.dart';
 import '../map/map_data.dart';
@@ -345,67 +346,66 @@ class _GameScreenState extends State<GameScreen> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 12, 8),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconButton(
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
-            tooltip: 'Назад',
-          ),
-          const SizedBox(width: 4),
-          CountryFlag(countryId: country.id, width: 32, height: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  country.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  '${_formatDate(controller.state.date)} · день ${controller.state.day + 1} · регионов: $regionCount',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              reverse: true,
-              child: Row(
-                children: [
-                  _StatChip(label: 'ВВП', value: _money(country.gdp)),
-                  const SizedBox(width: 6),
-                  _StatChip(label: 'Казна', value: _money(country.treasury)),
-                  const SizedBox(width: 6),
-                  _StatChip(
-                    label: 'Стабильность',
-                    value: country.stability.toStringAsFixed(0),
-                  ),
-                  const SizedBox(width: 6),
-                  _StatChip(
-                    label: 'Армия / резерв',
-                    value:
-                        '${_num(country.army, 0)} / '
-                        '${_num(controller.armyReserve, 0)}',
-                  ),
-                ],
+          Row(
+            children: [
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'Назад',
               ),
-            ),
+              const SizedBox(width: 4),
+              CountryFlag(countryId: country.id, width: 32, height: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      country.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '${_formatDate(controller.state.date)} · день '
+                      '${controller.state.day + 1} · регионов: $regionCount',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.55),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _StatChip(label: 'ВВП', value: _money(country.gdp)),
+              _StatChip(label: 'Казна', value: _money(country.treasury)),
+              _StatChip(
+                label: 'Стабильность',
+                value: country.stability.toStringAsFixed(0),
+              ),
+              _StatChip(
+                label: 'Армия / резерв',
+                value:
+                    '${_num(country.army, 0)} / '
+                    '${_num(controller.armyReserve, 0)}',
+              ),
+            ],
           ),
         ],
       ),
@@ -523,6 +523,19 @@ class _GameScreenState extends State<GameScreen> {
                 ],
               ),
             ),
+            if (preview.balance > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Половина профицита остаётся в казне, половина идёт '
+                  'на погашение долга.',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.38),
+                    fontSize: 10,
+                    height: 1.35,
+                  ),
+                ),
+              ),
             const SizedBox(height: 16),
             _SliderRow(
               title: 'Налоги',
@@ -1103,6 +1116,6 @@ String _num(double value, [int digits = 1]) {
   return parts.length > 1 ? '$integer,${parts[1]}' : integer;
 }
 
-String _money(double value) => '${_num(value)} млрд';
+String _money(double value) => formatMoney(value);
 
 String _pct(double value) => '${(value * 100).toStringAsFixed(1)}%';

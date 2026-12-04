@@ -35,7 +35,7 @@ class WorldFactory {
         intelShare: 0.005,
         infraShare: 0.03,
         debt: gdpBn * 0.4,
-        treasury: gdpBn * 0.02,
+        treasury: gdpBn * 0.03,
         stability: stability,
         infrastructure: infrastructure,
         tech: tech,

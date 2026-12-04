@@ -354,7 +354,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.13.0'),
+        title: const Text('Версия 0.13.1'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -381,6 +381,7 @@ class _HomePageState extends State<HomePage> {
             '• подсветка участников войны на карте;\n'
             '• флаги стран в выборе, карточках и HUD;\n'
             '• стартовые отношения по реальным союзам и соперничествам;\n'
+            '• точные суммы казны и сбалансированные случайные события;\n'
             '• сохранения: автосейв и 3 ручных слота.\n\n'
             'Остались полировка, производительность и релизный прогон.',
           ),

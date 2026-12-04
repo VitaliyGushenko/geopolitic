@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/format.dart';
 
 /// Блок разведывательных операций в карточке страны.
 class IntelSection extends StatelessWidget {
@@ -232,4 +233,4 @@ const List<String> _months = [
 String _formatDate(DateTime date) =>
     '${date.day} ${_months[date.month - 1]} ${date.year}';
 
-String _money(double value) => '${value.toStringAsFixed(2)} млрд';
+String _money(double value) => formatMoney(value);
