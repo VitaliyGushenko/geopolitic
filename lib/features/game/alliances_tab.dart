@@ -864,12 +864,22 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
             return rb.compareTo(ra);
           });
 
+    final availableHeight = (MediaQuery.sizeOf(context).height * 0.62).clamp(
+      260.0,
+      460.0,
+    );
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 48).clamp(
+      280.0,
+      560.0,
+    );
+
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
       title: const Text('Создать союз'),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
+      content: SizedBox(
+        width: dialogWidth,
+        height: availableHeight,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SegmentedButton<sim.AllianceType>(
@@ -914,8 +924,7 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
               ),
             ),
             const SizedBox(height: 8),
-            SizedBox(
-              height: 220,
+            Expanded(
               child: countries.isEmpty
                   ? Center(
                       child: Text(
@@ -938,6 +947,10 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                         );
                         return ListTile(
                           selected: selected,
+                          selectedTileColor: const Color(0x2239D98A),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                           dense: true,
                           leading: CountryFlag(
                             countryId: country.id,
@@ -1044,11 +1057,21 @@ class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
             return rb.compareTo(ra);
           });
 
+    final availableHeight = (MediaQuery.sizeOf(context).height * 0.58).clamp(
+      240.0,
+      400.0,
+    );
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 48).clamp(
+      280.0,
+      460.0,
+    );
+
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
       title: Text(widget.title),
       content: SizedBox(
-        width: 460,
-        height: 380,
+        width: dialogWidth,
+        height: availableHeight,
         child: Column(
           children: [
             TextField(

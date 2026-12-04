@@ -26,7 +26,19 @@ sim.CountryState _country(String id, {String? name}) {
   );
 }
 
-sim.WorldState _world() {
+sim.WorldState _world({
+  Map<String, int> relations = const {},
+  List<sim.Alliance> alliances = const [
+    sim.Alliance(
+      id: 'AL-1',
+      name: 'Тестовый союз',
+      type: sim.AllianceType.military,
+      members: ['BBB', 'CCC'],
+      founderId: 'BBB',
+      createdDay: 0,
+    ),
+  ],
+}) {
   return sim.WorldState(
     seed: 42,
     day: 10,
@@ -40,16 +52,8 @@ sim.WorldState _world() {
     news: const [],
     config: sim.EconomyConfig.defaults,
     influence: 10,
-    alliances: const [
-      sim.Alliance(
-        id: 'AL-1',
-        name: 'Тестовый союз',
-        type: sim.AllianceType.military,
-        members: ['BBB', 'CCC'],
-        founderId: 'BBB',
-        createdDay: 0,
-      ),
-    ],
+    relations: relations,
+    alliances: alliances,
   );
 }
 
@@ -93,6 +97,49 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Создать союз'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('в диалоге создания можно выбрать страну', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = GameController(
+      _world(
+        relations: {sim.relationKey('AAA', 'BBB'): 95},
+        alliances: const [],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: WarSheet(controller: controller, mapEnabled: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Союзы'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Создать союз'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Бореалия'), findsOneWidget);
+    await tester.tap(find.text('Бореалия'));
+    await tester.pumpAndSettle();
+
+    final createButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Создать'),
+    );
+    expect(createButton.onPressed, isNotNull);
     expect(tester.takeException(), isNull);
   });
 }
