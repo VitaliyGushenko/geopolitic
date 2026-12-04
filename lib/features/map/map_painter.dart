@@ -67,7 +67,6 @@ class WorldMapPainter extends CustomPainter {
     this.warSourceRegionId,
     this.warTargetRegionId,
     this.redeployTargetRegionId,
-    this.troopLabels = const {},
   });
 
   final WorldMapData data;
@@ -88,9 +87,6 @@ class WorldMapPainter extends CustomPainter {
   final String? warSourceRegionId;
   final String? warTargetRegionId;
   final String? redeployTargetRegionId;
-
-  /// regionId -> приблизительное количество войск для подписи на карте.
-  final Map<String, String> troopLabels;
 
   final ui.Paint _ocean = ui.Paint()..color = const ui.Color(0xFF08111F);
   final ui.Paint _fill = ui.Paint()..style = ui.PaintingStyle.fill;
@@ -188,8 +184,6 @@ class WorldMapPainter extends CustomPainter {
     if (selectedRegionData != null && cameraScale > 0.75) {
       _paintRegionLabel(canvas, size, selectedRegionData);
     }
-
-    _paintTroopLabels(canvas, size, visible);
   }
 
   void _paintWarOverlay(
@@ -419,74 +413,6 @@ class WorldMapPainter extends CustomPainter {
     }
   }
 
-  void _paintTroopLabels(ui.Canvas canvas, ui.Size size, ui.Rect visible) {
-    if (troopLabels.isEmpty) return;
-    final fontSize = (7.0 / cameraScale).clamp(1.3, 22.0);
-    final padding = (2.5 / cameraScale).clamp(0.4, 7.0);
-    final rects = <ui.Rect>[];
-    final ownFill = ui.Paint()..color = const ui.Color(0xDD1F4D3D);
-    final foreignFill = ui.Paint()..color = const ui.Color(0xDD4D1F1F);
-    final ownBorder = ui.Paint()
-      ..style = ui.PaintingStyle.stroke
-      ..strokeWidth = (1.0 / cameraScale).clamp(0.3, 2.5)
-      ..color = const ui.Color(0xFF66D9A8);
-    final foreignBorder = ui.Paint()
-      ..style = ui.PaintingStyle.stroke
-      ..strokeWidth = (1.0 / cameraScale).clamp(0.3, 2.5)
-      ..color = const ui.Color(0xFFFF7B7B);
-
-    for (final entry in troopLabels.entries) {
-      final region = data.regionsById[entry.key];
-      if (region == null || !region.bounds.overlaps(visible)) continue;
-      final controller =
-          occupations[region.id] ?? owners[region.id] ?? region.country;
-      final own = controller == playerCountryId;
-
-      final style = TextStyle(
-        color: const ui.Color(0xFFFFFFFF),
-        fontSize: fontSize,
-        fontWeight: FontWeight.w700,
-        shadows: const [ui.Shadow(color: ui.Color(0xCC000000), blurRadius: 2)],
-      );
-      final measure = TextPainter(
-        text: TextSpan(text: entry.value, style: style),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-      final contentSize = measure.width > measure.height
-          ? measure.width
-          : measure.height;
-      final side = contentSize + padding * 2;
-
-      final center = ui.Offset(
-        region.centroid.dx * size.width,
-        region.centroid.dy * size.height,
-      );
-      final rect = ui.Rect.fromCenter(
-        center: center,
-        width: side,
-        height: side,
-      );
-      if (rects.any((other) => other.overlaps(rect.inflate(padding)))) {
-        continue;
-      }
-      rects.add(rect);
-      final rrect = ui.RRect.fromRectAndRadius(
-        rect,
-        ui.Radius.circular(rect.height / 2),
-      );
-      canvas.drawRRect(rrect, own ? ownFill : foreignFill);
-      canvas.drawRRect(rrect, own ? ownBorder : foreignBorder);
-      measure.paint(
-        canvas,
-        ui.Offset(
-          rect.center.dx - measure.width / 2,
-          rect.center.dy - measure.height / 2,
-        ),
-      );
-    }
-  }
-
   void _paintRegionLabel(ui.Canvas canvas, ui.Size size, MapRegion region) {
     final fontSize = (12.0 / cameraScale).clamp(8.0, 28.0);
     final painter = TextPainter(
@@ -532,7 +458,6 @@ class WorldMapPainter extends CustomPainter {
         !setEquals(oldDelegate.attackableRegionIds, attackableRegionIds) ||
         oldDelegate.warSourceRegionId != warSourceRegionId ||
         oldDelegate.warTargetRegionId != warTargetRegionId ||
-        oldDelegate.redeployTargetRegionId != redeployTargetRegionId ||
-        !mapEquals(oldDelegate.troopLabels, troopLabels);
+        oldDelegate.redeployTargetRegionId != redeployTargetRegionId;
   }
 }

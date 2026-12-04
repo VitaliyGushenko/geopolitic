@@ -1339,6 +1339,122 @@ double occupationLoss(WorldState state, String countryId) {
   return loss;
 }
 
+WorldState maybeAiPeaceOffer(WorldState state) {
+  if (state.pendingPeace != null) return state;
+  final playerId = state.playerCountryId;
+  final playerSide = <String>{playerId};
+
+  for (final war in state.wars) {
+    if (!war.involves(playerId)) continue;
+    final aiLeader = war.opponentLeaderOf(playerId);
+    if (aiLeader.isEmpty || !state.countries.containsKey(aiLeader)) {
+      continue;
+    }
+    if (war.lastPeaceOfferDay >= 0 && state.day - war.lastPeaceOfferDay < 10) {
+      continue;
+    }
+    final score = warScoreFor(state, war, playerId);
+    final aiSide = war.sideOf(aiLeader).toSet();
+    final friendly = war.sideOf(playerId).toSet();
+    final aiRegions = state.regions.values
+        .where((region) => aiSide.contains(region.ownerId))
+        .toList(growable: false);
+    playerSide.addAll(friendly);
+    final fullyOccupied =
+        aiRegions.isNotEmpty &&
+        aiRegions.every((region) => playerSide.contains(region.controllerId));
+    if (score < 40 && !fullyOccupied) continue;
+
+    final offer = score >= 70 || fullyOccupied
+        ? PeaceOffer.capitulate
+        : PeaceOffer.whitePeace;
+    final updatedWar = war.copyWith(lastPeaceOfferDay: state.day);
+    var next = _replaceWar(state, updatedWar);
+    next = next.copyWith(
+      pendingPeace: PendingPeace(
+        warId: war.id,
+        fromCountryId: aiLeader,
+        day: state.day,
+        offer: offer,
+      ),
+    );
+    next = _withNews(
+      next,
+      title: 'Предложение мира',
+      body:
+          '${_countryName(next, aiLeader)} предлагает '
+          '${offer == PeaceOffer.capitulate ? 'капитуляцию' : 'белый мир'}.',
+    );
+    return next;
+  }
+  return state;
+}
+
+PeaceOutcome acceptAiPeaceOffer(WorldState state) {
+  final pending = state.pendingPeace;
+  if (pending == null) {
+    return _peaceFailure(state, 'Нет предложения мира');
+  }
+  final war = warById(state, pending.warId);
+  if (war == null) {
+    return _peaceFailure(
+      state.copyWith(clearPendingPeace: true),
+      'Война уже завершена',
+    );
+  }
+
+  final aiLeader = pending.fromCountryId;
+  var next = state;
+  var reparations = 0.0;
+  if (pending.offer == PeaceOffer.capitulate) {
+    final ai = state.countries[aiLeader];
+    if (ai != null) {
+      final amount = ai.gdp * 0.05;
+      reparations = math.min(amount, ai.treasury);
+      next = _updateCountry(
+        next,
+        aiLeader,
+        (country) => country.copyWith(
+          treasury: math.max(0.0, country.treasury - reparations),
+        ),
+      );
+      next = _updateCountry(
+        next,
+        state.playerCountryId,
+        (country) => country.copyWith(treasury: country.treasury + reparations),
+      );
+    }
+  }
+
+  final suffix = reparations > 0
+      ? ' Репарации: ${reparations.toStringAsFixed(2)} млрд.'
+      : '';
+  next = _endWar(
+    next,
+    war,
+    title: 'Мир',
+    body:
+        '${_countryName(next, aiLeader)} и '
+        '${_countryName(next, state.playerCountryId)} заключили мир.$suffix',
+  );
+  next = next.copyWith(clearPendingPeace: true);
+  return _peaceSuccess(next, 'Мир заключён.$suffix');
+}
+
+WorldState rejectAiPeaceOffer(WorldState state) {
+  final pending = state.pendingPeace;
+  if (pending == null) return state;
+  var next = state.copyWith(clearPendingPeace: true);
+  next = _withNews(
+    next,
+    title: 'Мир отклонён',
+    body:
+        '${_countryName(next, pending.fromCountryId)} получила отказ. '
+        'Война продолжается.',
+  );
+  return next;
+}
+
 WorldState advanceWarDay(WorldState state, int day) {
   var next = state;
   final playerId = state.playerCountryId;

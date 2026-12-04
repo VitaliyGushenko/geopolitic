@@ -56,6 +56,8 @@ class GameController extends ChangeNotifier {
 
   sim.PendingEvent? get pendingEvent => _state.pendingEvent;
 
+  sim.PendingPeace? get pendingPeace => _state.pendingPeace;
+
   sim.GameEvent? get pendingEventDefinition {
     final pending = _state.pendingEvent;
     if (pending == null) return null;
@@ -64,6 +66,14 @@ class GameController extends ChangeNotifier {
 
   void resolveEvent(int choiceIndex) {
     _state = sim.resolveEvent(_state, choiceIndex);
+    notifyListeners();
+  }
+
+  sim.PeaceOutcome acceptPeaceOffer() =>
+      _applyPeace(sim.acceptAiPeaceOffer(_state));
+
+  void rejectPeaceOffer() {
+    _state = sim.rejectAiPeaceOffer(_state);
     notifyListeners();
   }
 

@@ -6,6 +6,7 @@ import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
 import '../events/event_dialog.dart';
 import '../map/map_data.dart';
+import '../war/peace_dialog.dart';
 import 'diplomacy_overview_sheet.dart';
 import 'intel_overview_sheet.dart';
 import 'war_sheet.dart';
@@ -88,6 +89,7 @@ class _GameScreenState extends State<GameScreen> {
         _controller = GameController(state!);
         _loading = false;
       });
+      _maybeShowPendingPeace();
       _maybeShowPendingEvent();
     } catch (error) {
       if (!mounted) return;
@@ -103,16 +105,34 @@ class _GameScreenState extends State<GameScreen> {
     if (controller == null) return;
     controller.advanceDay();
     _saves.autosave(controller.state);
+    _maybeShowPendingPeace();
     _maybeShowPendingEvent();
   }
 
   void _maybeShowPendingEvent() {
     final controller = _controller;
-    if (controller == null || controller.state.pendingEvent == null) return;
+    if (controller == null ||
+        controller.state.pendingEvent == null ||
+        controller.state.pendingPeace != null) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await showPendingEventDialog(context, controller);
       if (mounted) _saves.autosave(controller.state);
+    });
+  }
+
+  void _maybeShowPendingPeace() {
+    final controller = _controller;
+    if (controller == null || controller.state.pendingPeace == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showPendingPeaceDialog(context, controller);
+      if (mounted) {
+        _saves.autosave(controller.state);
+        _maybeShowPendingEvent();
+      }
     });
   }
 
@@ -173,6 +193,7 @@ class _GameScreenState extends State<GameScreen> {
     );
     if (state != null && _controller != null) {
       _controller!.replace(state);
+      _maybeShowPendingPeace();
       _maybeShowPendingEvent();
     }
   }

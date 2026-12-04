@@ -139,6 +139,7 @@ WorldState advanceAi(WorldState state) {
 
   next = _aiBattles(next);
   next = _aiPeace(next);
+  next = maybeAiPeaceOffer(next);
   next = _maybeAiEvent(next);
   return next;
 }

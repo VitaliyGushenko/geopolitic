@@ -12,6 +12,7 @@ import '../game/game_screen.dart';
 import '../game/intel_overview_sheet.dart';
 import '../game/war_sheet.dart';
 import '../tutorial/tutorial_dialog.dart';
+import '../war/peace_dialog.dart';
 import 'diplomacy_sheet.dart';
 import 'map_data.dart';
 import 'map_painter.dart';
@@ -151,22 +152,41 @@ class _MapScreenState extends State<MapScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusCountry(loaded.playerCountryId);
     });
+    _maybeShowPendingPeace();
     _maybeShowPendingEvent();
   }
 
   void _onGameChanged() {
     if (!mounted) return;
     setState(_sanitizeWarSelection);
+    _maybeShowPendingPeace();
     _maybeShowPendingEvent();
   }
 
   void _maybeShowPendingEvent() {
     final game = _game;
-    if (game == null || game.state.pendingEvent == null) return;
+    if (game == null ||
+        game.state.pendingEvent == null ||
+        game.state.pendingPeace != null) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await showPendingEventDialog(context, game);
       if (mounted) _saves.autosave(game.state);
+    });
+  }
+
+  void _maybeShowPendingPeace() {
+    final game = _game;
+    if (game == null || game.state.pendingPeace == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showPendingPeaceDialog(context, game);
+      if (mounted) {
+        _saves.autosave(game.state);
+        _maybeShowPendingEvent();
+      }
     });
   }
 
@@ -627,6 +647,7 @@ class _MapScreenState extends State<MapScreen> {
     _focusCountry(countryId);
     _saves.autosave(state);
     _maybeShowTutorial(game);
+    _maybeShowPendingPeace();
     _maybeShowPendingEvent();
   }
 
@@ -672,41 +693,147 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Widget _buildMap(WorldMapData data) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapUp: _handleTap,
-      child: InteractiveViewer(
-        transformationController: _controller,
-        constrained: false,
-        minScale: 0.05,
-        maxScale: 12,
-        boundaryMargin: const EdgeInsets.all(900),
-        clipBehavior: Clip.hardEdge,
-        child: SizedBox(
-          width: _mapSize,
-          height: _mapSize,
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: WorldMapPainter(
-                data: data,
-                cameraScale: _cameraScale,
-                colors: _colors!,
-                selectedCountry: _selectedCountry,
-                selectedRegion: _selectedRegion?.index,
-                playerCountryId: _game?.state.playerCountryId,
-                occupations: _occupations(),
-                owners: _owners(),
-                attackableRegionIds: _attackableRegionIds(),
-                warSourceRegionId: _warSourceId,
-                warTargetRegionId: _warTargetId,
-                redeployTargetRegionId: _redeployTargetId,
-                troopLabels: _troopLabels(),
+    final troopLabels = _troopLabels();
+    final attackableIds = _attackableRegionIds();
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: _handleTap,
+          child: InteractiveViewer(
+            transformationController: _controller,
+            constrained: false,
+            minScale: 0.05,
+            maxScale: 12,
+            boundaryMargin: const EdgeInsets.all(900),
+            clipBehavior: Clip.hardEdge,
+            child: SizedBox(
+              width: _mapSize,
+              height: _mapSize,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: WorldMapPainter(
+                    data: data,
+                    cameraScale: _cameraScale,
+                    colors: _colors!,
+                    selectedCountry: _selectedCountry,
+                    selectedRegion: _selectedRegion?.index,
+                    playerCountryId: _game?.state.playerCountryId,
+                    occupations: _occupations(),
+                    owners: _owners(),
+                    attackableRegionIds: attackableIds,
+                    warSourceRegionId: _warSourceId,
+                    warTargetRegionId: _warTargetId,
+                    redeployTargetRegionId: _redeployTargetId,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) =>
+                  _buildTroopLabelsOverlay(data, troopLabels, attackableIds),
+            ),
+          ),
+        ),
+      ],
     );
+  }
+
+  Widget _buildTroopLabelsOverlay(
+    WorldMapData data,
+    Map<String, String> labels,
+    Set<String> attackable,
+  ) {
+    final game = _game;
+    if (game == null || !_warMode) return const SizedBox.shrink();
+    if (labels.isEmpty) return const SizedBox.shrink();
+
+    final matrix = _controller.value;
+    final playerId = game.state.playerCountryId;
+    final entries = labels.entries.toList(growable: false)
+      ..sort((a, b) {
+        int priority(String id) {
+          if (id == _warTargetId) return 0;
+          if (id == _warSourceId) return 1;
+          if (attackable.contains(id)) return 2;
+          return 3;
+        }
+
+        return priority(a.key).compareTo(priority(b.key));
+      });
+    final rects = <Rect>[];
+    final children = <Widget>[];
+
+    for (final entry in entries) {
+      final mapRegion = data.regionsById[entry.key];
+      final region = game.state.regions[entry.key];
+      if (mapRegion == null || region == null) continue;
+
+      final point = MatrixUtils.transformPoint(
+        matrix,
+        Offset(
+          mapRegion.centroid.dx * _mapSize,
+          mapRegion.centroid.dy * _mapSize,
+        ),
+      );
+      if (point.dx < -40 ||
+          point.dy < -40 ||
+          point.dx > _viewport.width + 40 ||
+          point.dy > _viewport.height + 40) {
+        continue;
+      }
+
+      final own = region.controllerId == playerId;
+      final estimatedWidth = 16 + entry.value.length * 7.0;
+      final rect = Rect.fromCenter(
+        center: point,
+        width: estimatedWidth,
+        height: 20,
+      );
+      if (rects.any((other) => other.overlaps(rect.inflate(2)))) {
+        continue;
+      }
+      rects.add(rect);
+
+      children.add(
+        Positioned(
+          left: point.dx,
+          top: point.dy,
+          child: FractionalTranslation(
+            translation: const Offset(-0.5, -0.5),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: own ? const Color(0xDD1F4D3D) : const Color(0xDD4D1F1F),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: own
+                      ? const Color(0xFF66D9A8)
+                      : const Color(0xFFFF7B7B),
+                ),
+              ),
+              child: Text(
+                entry.value,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  height: 1.0,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Stack(clipBehavior: Clip.hardEdge, children: children);
   }
 
   Widget _buildLoading() {
@@ -1081,9 +1208,7 @@ class _MapScreenState extends State<MapScreen> {
       final displayChance = known
           ? '$chance%'
           : '≈${((chance / 10).round() * 10).clamp(0, 100)}%';
-      final enemyTroops = known
-          ? '${_num(target.troops, 1)} тыс.'
-          : '≈${_num((target.troops / 10).round() * 10, 0)} тыс.';
+      final enemyTroops = _troopText(target.troops, approximate: !known);
       final attackerLoss = estimate?.attackerLossEstimate ?? 0;
       final defenderLoss = estimate?.defenderLossEstimate ?? 0;
 

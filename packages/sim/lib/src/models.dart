@@ -1,4 +1,4 @@
-const int currentSaveSchemaVersion = 7;
+const int currentSaveSchemaVersion = 8;
 
 enum AiProfile {
   aggressor('aggressor', 'Агрессор'),
@@ -767,6 +767,7 @@ class War {
     this.attackerVictories = 0,
     this.defenderVictories = 0,
     this.lastBattleDay = -1,
+    this.lastPeaceOfferDay = -1,
     this.fullOccupationSince,
   });
 
@@ -794,6 +795,9 @@ class War {
 
   /// День последнего боя; не больше одного боя за день на войну.
   final int lastBattleDay;
+
+  /// День последнего предложения мира от ИИ.
+  final int lastPeaceOfferDay;
 
   /// День, с которого защитник полностью оккупирован; null — не оккупирован.
   final int? fullOccupationSince;
@@ -840,6 +844,7 @@ class War {
     int? attackerVictories,
     int? defenderVictories,
     int? lastBattleDay,
+    int? lastPeaceOfferDay,
     int? fullOccupationSince,
     bool clearFullOccupation = false,
   }) {
@@ -853,6 +858,7 @@ class War {
       attackerVictories: attackerVictories ?? this.attackerVictories,
       defenderVictories: defenderVictories ?? this.defenderVictories,
       lastBattleDay: lastBattleDay ?? this.lastBattleDay,
+      lastPeaceOfferDay: lastPeaceOfferDay ?? this.lastPeaceOfferDay,
       fullOccupationSince: clearFullOccupation
           ? null
           : fullOccupationSince ?? this.fullOccupationSince,
@@ -869,6 +875,7 @@ class War {
     'attackerVictories': attackerVictories,
     'defenderVictories': defenderVictories,
     'lastBattleDay': lastBattleDay,
+    'lastPeaceOfferDay': lastPeaceOfferDay,
     'fullOccupationSince': fullOccupationSince,
   };
 
@@ -895,6 +902,7 @@ class War {
       attackerVictories: _asInt(json['attackerVictories']),
       defenderVictories: _asInt(json['defenderVictories']),
       lastBattleDay: _asInt(json['lastBattleDay'], -1),
+      lastPeaceOfferDay: _asInt(json['lastPeaceOfferDay'], -1),
       fullOccupationSince: json['fullOccupationSince'] is num
           ? (json['fullOccupationSince'] as num).toInt()
           : null,
@@ -932,6 +940,42 @@ class PendingEvent {
   }
 }
 
+class PendingPeace {
+  const PendingPeace({
+    required this.warId,
+    required this.fromCountryId,
+    required this.day,
+    required this.offer,
+  });
+
+  final String warId;
+  final String fromCountryId;
+  final int day;
+  final PeaceOffer offer;
+
+  Map<String, dynamic> toJson() => {
+    'warId': warId,
+    'fromCountryId': fromCountryId,
+    'day': day,
+    'offer': offer.code,
+  };
+
+  factory PendingPeace.fromJson(Map<String, dynamic> json) {
+    final warId = json['warId']?.toString() ?? '';
+    final fromCountryId = json['fromCountryId']?.toString() ?? '';
+    final offer = PeaceOffer.fromCode(json['offer']?.toString() ?? '');
+    if (warId.isEmpty || fromCountryId.isEmpty || offer == null) {
+      throw const FormatException('Некорректное предложение мира');
+    }
+    return PendingPeace(
+      warId: warId,
+      fromCountryId: fromCountryId,
+      day: _asInt(json['day']),
+      offer: offer,
+    );
+  }
+}
+
 class WorldState {
   const WorldState({
     required this.seed,
@@ -951,6 +995,7 @@ class WorldState {
     this.wars = const [],
     this.aiDifficulty = AiDifficulty.normal,
     this.pendingEvent,
+    this.pendingPeace,
     this.recentEvents = const [],
     this.tutorialDone = true,
     this.schemaVersion = currentSaveSchemaVersion,
@@ -997,6 +1042,9 @@ class WorldState {
   /// Событие, ожидающее решения игрока.
   final PendingEvent? pendingEvent;
 
+  /// Предложение мира от ИИ, ожидающее ответа игрока.
+  final PendingPeace? pendingPeace;
+
   /// Последние идентификаторы событий, чтобы не повторяться.
   final List<String> recentEvents;
 
@@ -1035,6 +1083,8 @@ class WorldState {
     AiDifficulty? aiDifficulty,
     PendingEvent? pendingEvent,
     bool clearPendingEvent = false,
+    PendingPeace? pendingPeace,
+    bool clearPendingPeace = false,
     List<String>? recentEvents,
     bool? tutorialDone,
     int? schemaVersion,
@@ -1059,6 +1109,9 @@ class WorldState {
       pendingEvent: clearPendingEvent
           ? null
           : pendingEvent ?? this.pendingEvent,
+      pendingPeace: clearPendingPeace
+          ? null
+          : pendingPeace ?? this.pendingPeace,
       recentEvents: recentEvents ?? this.recentEvents,
       tutorialDone: tutorialDone ?? this.tutorialDone,
       schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -1088,6 +1141,7 @@ class WorldState {
     'wars': [for (final war in wars) war.toJson()],
     'aiDifficulty': aiDifficulty.code,
     'pendingEvent': pendingEvent?.toJson(),
+    'pendingPeace': pendingPeace?.toJson(),
     'recentEvents': recentEvents,
     'tutorialDone': tutorialDone,
   };
@@ -1234,6 +1288,16 @@ class WorldState {
       }
     }
 
+    PendingPeace? pendingPeace;
+    final rawPeace = json['pendingPeace'];
+    if (rawPeace is Map<String, dynamic>) {
+      try {
+        pendingPeace = PendingPeace.fromJson(rawPeace);
+      } on FormatException {
+        // Пропускаем повреждённое предложение мира.
+      }
+    }
+
     final recentEvents = <String>[];
     final rawRecent = json['recentEvents'];
     if (rawRecent is List) {
@@ -1269,6 +1333,7 @@ class WorldState {
           AiDifficulty.fromCode(json['aiDifficulty']?.toString()) ??
           AiDifficulty.normal,
       pendingEvent: pendingEvent,
+      pendingPeace: pendingPeace,
       recentEvents: recentEvents,
       tutorialDone: json['tutorialDone'] != false,
     );

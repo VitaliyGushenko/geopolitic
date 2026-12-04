@@ -512,6 +512,80 @@ void main() {
       },
     );
 
+    test('ИИ предлагает мир, когда проигрывает', () {
+      final state = occupiedWorld(both: true).copyWith(day: 10);
+      final result = maybeAiPeaceOffer(state);
+
+      expect(result.pendingPeace, isNotNull);
+      expect(result.pendingPeace!.fromCountryId, 'BBB');
+      expect(result.pendingPeace!.offer, PeaceOffer.capitulate);
+      expect(result.wars.first.lastPeaceOfferDay, 10);
+    });
+
+    test('принятие предложения мира завершает войну', () {
+      final state = maybeAiPeaceOffer(
+        occupiedWorld(both: true).copyWith(day: 10),
+      );
+      final result = acceptAiPeaceOffer(state);
+
+      expect(result.ok, isTrue);
+      expect(result.state.pendingPeace, isNull);
+      expect(result.state.wars, isEmpty);
+      expect(result.state.regions['BBB-1']!.ownerId, 'BBB');
+      expect(result.state.regions['BBB-1']!.isOccupied, isFalse);
+      expect(result.state.player.treasury, greaterThan(state.player.treasury));
+    });
+
+    test('отказ от мира оставляет войну', () {
+      final state = maybeAiPeaceOffer(
+        occupiedWorld(both: true).copyWith(day: 10),
+      );
+      final result = rejectAiPeaceOffer(state);
+
+      expect(result.pendingPeace, isNull);
+      expect(result.wars, hasLength(1));
+    });
+
+    test('повторное предложение мира не приходит сразу', () {
+      final state = maybeAiPeaceOffer(
+        occupiedWorld(both: true).copyWith(day: 10),
+      );
+      final rejected = rejectAiPeaceOffer(state);
+      final tooEarly = maybeAiPeaceOffer(rejected.copyWith(day: 15));
+      final later = maybeAiPeaceOffer(rejected.copyWith(day: 20));
+
+      expect(tooEarly.pendingPeace, isNull);
+      expect(later.pendingPeace, isNotNull);
+    });
+
+    test('предложение мира сохраняется', () {
+      final state = maybeAiPeaceOffer(
+        occupiedWorld(both: true).copyWith(day: 10),
+      );
+      final decoded = SaveCodec.decode(SaveCodec.encode(state));
+
+      expect(decoded.pendingPeace, isNotNull);
+      expect(decoded.pendingPeace!.offer, PeaceOffer.capitulate);
+      expect(decoded.wars.first.lastPeaceOfferDay, 10);
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+    });
+
+    test('сохранение v7 мигрирует до текущей схемы', () {
+      final json = SaveCodec.encode(occupiedWorld());
+      json['schemaVersion'] = 7;
+      json.remove('pendingPeace');
+      final rawWars = json['wars'] as List<dynamic>;
+      for (final value in rawWars) {
+        (value as Map<String, dynamic>).remove('lastPeaceOfferDay');
+      }
+
+      final decoded = SaveCodec.decode(json);
+
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+      expect(decoded.pendingPeace, isNull);
+      expect(decoded.wars.first.lastPeaceOfferDay, -1);
+    });
+
     test('победа позволяет получить репарации', () {
       final base = occupiedWorld(both: true, victories: 3);
       final war = base.wars.first;
