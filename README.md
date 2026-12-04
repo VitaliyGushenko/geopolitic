@@ -96,7 +96,7 @@ NODE_PATH=./node_modules node tool/map/build_map.js adm1.topojson adm0.json asse
 
 - доходы, расходы, дефицит, долг и проценты;
 - профицит делится между казной и погашением долга;
-- стоимость случайных событий ограничена тремя днями доходов;
+- стоимость событий масштабируется, крупные эффекты ограничены пятью днями доходов;
 - рост ВВП, стабильность, инфраструктура и людские ресурсы;
 - дипломатия: договоры, санкции, ответы ИИ и ежедневные эффекты;
 - разведка: 4 операции, шансы, провал, утечка и последствия;
@@ -148,7 +148,7 @@ $env:ANDROID_SDK_ROOT = 'D:\dev\android-sdk'
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --build-name=0.13.1 --build-number=1301
+flutter build apk --release --build-name=0.13.2 --build-number=1302
 ```
 
 Для подписи локальной release-сборки нужен `android/key.properties` (в репозиторий не попадает):
@@ -167,8 +167,8 @@ storeFile=D:/dev/keystore/geopolitica.jks
 Версия хранится в `pubspec.yaml`, но CI переопределяет её из тега:
 
 ```bash
-git tag game-v0.13.1
-git push origin game-v0.13.1
+git tag game-v0.13.2
+git push origin game-v0.13.2
 ```
 
 Workflow `Android release` соберёт APK, посчитает SHA-256, создаст `update.json`, опубликует GitHub Release и приложит APK, манифест и checksums. Предыдущая установленная версия увидит обновление при следующем запуске.

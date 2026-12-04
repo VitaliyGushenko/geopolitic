@@ -136,21 +136,35 @@ void main() {
     expect(result.news.first.title, 'Протесты');
   });
 
-  test('стоимость события ограничена тремя днями доходов', () {
+  test('варианты события дают разные суммы казны', () {
+    final state = eventWorld(treasury: 100);
+    final country = state.player;
+    final flood = eventById('flood')!;
+    final emergency = eventTreasuryDelta(country, flood.choices[0].effects);
+    final gradual = eventTreasuryDelta(country, flood.choices[1].effects);
+
+    expect(emergency, lessThan(gradual));
+    expect(emergency, isNot(equals(gradual)));
+  });
+
+  test('крупный эффект события ограничен пятью днями доходов', () {
     final state = eventWorld(treasury: 100);
     final country = state.player;
     final delta = eventTreasuryDelta(
       country,
-      const EventEffects(treasuryShare: -0.05),
+      const EventEffects(treasuryShare: -0.5),
     );
     final dailyRevenue =
         country.gdp *
         country.taxRate /
         365 *
         (0.7 + 0.3 * country.stability / 100);
+    final cap = dailyRevenue * 5 > country.gdp * 0.0025
+        ? dailyRevenue * 5
+        : country.gdp * 0.0025;
 
     expect(delta, lessThan(0));
-    expect(delta, closeTo(-dailyRevenue * 3, 0.0001));
+    expect(delta, closeTo(-cap, 0.0001));
   });
 
   test('эффекты не уводят экономику в минус и NaN', () {

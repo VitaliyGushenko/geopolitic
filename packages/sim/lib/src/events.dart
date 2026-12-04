@@ -1340,20 +1340,27 @@ WorldState resolveEvent(WorldState state, int choiceIndex) {
   );
 }
 
+/// Доля исходного эффекта события, которая реально доходит до казны.
+///
+/// Полные 1–2% ВВП за одно событие были слишком большими: казна обнулялась
+/// за несколько случайных происшествий. Уменьшаем эффект, но сохраняем
+/// разницу между вариантами выбора.
+const double _eventTreasuryScale = 0.18;
+
 /// Фактическое изменение казны от события.
 ///
-/// Стоимость события ограничена тремя днями доходов: иначе одно случайное
-/// событие могло обнулить всю казну и мгновенно загнать страну в долг.
+/// Значение масштабируется, а жёсткий предел в пять дней доходов остаётся
+/// только страховкой от особенно крупных эффектов.
 double eventTreasuryDelta(CountryState country, EventEffects effects) {
   if (effects.treasuryShare == 0) return 0;
-  final raw = country.gdp * effects.treasuryShare;
+  final raw = country.gdp * effects.treasuryShare * _eventTreasuryScale;
   if (raw == 0) return 0;
   final dailyRevenue =
       country.gdp *
       country.taxRate /
       365 *
       (0.7 + 0.3 * country.stability / 100);
-  final cap = math.max(dailyRevenue * 3, country.gdp * 0.0015);
+  final cap = math.max(dailyRevenue * 5, country.gdp * 0.0025);
   return raw.clamp(-cap, cap);
 }
 
