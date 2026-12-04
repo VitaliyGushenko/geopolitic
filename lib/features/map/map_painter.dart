@@ -442,21 +442,25 @@ class WorldMapPainter extends CustomPainter {
           occupations[region.id] ?? owners[region.id] ?? region.country;
       final own = controller == playerCountryId;
 
-      final painter = TextPainter(
-        text: TextSpan(
-          text: entry.value,
-          style: TextStyle(
-            color: const ui.Color(0xFFFFFFFF),
-            fontSize: fontSize,
-            fontWeight: FontWeight.w700,
-            shadows: const [
-              ui.Shadow(color: ui.Color(0xCC000000), blurRadius: 2),
-            ],
-          ),
-        ),
+      final style = TextStyle(
+        color: const ui.Color(0xFFFFFFFF),
+        fontSize: fontSize,
+        fontWeight: FontWeight.w700,
+        shadows: const [ui.Shadow(color: ui.Color(0xCC000000), blurRadius: 2)],
+      );
+      final measure = TextPainter(
+        text: TextSpan(text: entry.value, style: style),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();
+      final pillWidth = measure.width + padding * 2;
+      final pillHeight = measure.height + padding;
+      final painter = TextPainter(
+        text: TextSpan(text: entry.value, style: style),
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+      )..layout(maxWidth: pillWidth);
 
       final center = ui.Offset(
         region.centroid.dx * size.width,
@@ -464,8 +468,8 @@ class WorldMapPainter extends CustomPainter {
       );
       final rect = ui.Rect.fromCenter(
         center: center,
-        width: painter.width + padding * 2,
-        height: painter.height + padding,
+        width: pillWidth,
+        height: pillHeight,
       );
       if (rects.any((other) => other.overlaps(rect.inflate(padding)))) {
         continue;
@@ -479,10 +483,7 @@ class WorldMapPainter extends CustomPainter {
       canvas.drawRRect(rrect, own ? ownBorder : foreignBorder);
       painter.paint(
         canvas,
-        ui.Offset(
-          rect.center.dx - painter.width / 2,
-          rect.center.dy - painter.height / 2,
-        ),
+        ui.Offset(rect.left, rect.center.dy - painter.height / 2),
       );
     }
   }
