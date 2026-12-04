@@ -494,6 +494,37 @@ class _MapScreenState extends State<MapScreen> {
     };
   }
 
+  Map<String, String> _troopLabels() {
+    if (!_warMode) return const {};
+    final game = _game;
+    if (game == null) return const {};
+    final playerId = game.state.playerCountryId;
+    final labels = <String, String>{};
+
+    for (final region in game.state.regions.values) {
+      if (region.controllerId == playerId) {
+        labels[region.id] = _troopText(region.troops);
+      }
+    }
+    for (final region in game.state.regions.values) {
+      if (region.controllerId == playerId) continue;
+      final adjacent = region.neighbors.any(
+        (id) => game.state.regions[id]?.controllerId == playerId,
+      );
+      if (adjacent) {
+        labels[region.id] = _troopText(region.troops);
+      }
+    }
+    return labels;
+  }
+
+  String _troopText(double troops) {
+    if (troops <= 0) return '0';
+    if (troops >= 1000) return '≈${(troops / 1000).round()}k';
+    if (troops >= 100) return '≈${(troops / 100).round() * 100}';
+    return '≈${troops.round()}';
+  }
+
   void _advanceDay() {
     final game = _game;
     if (game == null) return;
@@ -622,6 +653,7 @@ class _MapScreenState extends State<MapScreen> {
                 warSourceRegionId: _warSourceId,
                 warTargetRegionId: _warTargetId,
                 redeployTargetRegionId: _redeployTargetId,
+                troopLabels: _troopLabels(),
               ),
             ),
           ),
@@ -969,6 +1001,12 @@ class _MapScreenState extends State<MapScreen> {
                         setState(() {
                           _redeployTargetId = null;
                           _redeployAmount = 0;
+                          if (outcome.ok) {
+                            _warSourceId = null;
+                            _warTargetId = null;
+                            _warAction = _WarAction.attack;
+                            _selectedRegion = null;
+                          }
                         });
                       },
                 child: const Text('Перебросить'),
@@ -1059,9 +1097,15 @@ class _MapScreenState extends State<MapScreen> {
                           sourceRegionId: source.id,
                         );
                         _showSnack(outcome.message);
+                        final remaining =
+                            outcome.state.regions[source.id]?.troops ?? 0;
                         setState(() {
                           _warTargetId = null;
-                          _warSourceId = source.id;
+                          if (remaining <= 0) {
+                            _warSourceId = null;
+                            _warAction = _WarAction.attack;
+                            _selectedRegion = null;
+                          }
                         });
                       }
                     : null,
