@@ -480,8 +480,8 @@ class WorldMapPainter extends CustomPainter {
       painter.paint(
         canvas,
         ui.Offset(
-          rect.left + padding,
-          rect.top + (rect.height - painter.height) / 2,
+          rect.center.dx - painter.width / 2,
+          rect.center.dy - painter.height / 2,
         ),
       );
     }
