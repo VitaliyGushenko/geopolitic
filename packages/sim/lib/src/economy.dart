@@ -17,6 +17,7 @@ class DaySummary {
     required this.treasury,
     required this.debtRatio,
     required this.gdpPerCapita,
+    this.armyRecruited = 0,
   });
 
   final int day;
@@ -32,6 +33,7 @@ class DaySummary {
   final double treasury;
   final double debtRatio;
   final double gdpPerCapita;
+  final double armyRecruited;
 }
 
 class CountryDayResult {
@@ -102,10 +104,25 @@ CountryDayResult applyCountryDay(
         100.0,
       );
 
-  final manpower = (country.manpower + country.population * 0.000002).clamp(
+  var manpower = (country.manpower + country.population * 0.000002).clamp(
     0.0,
     country.population * 0.02,
   );
+
+  // Часть военного бюджета идёт на восстановление потерь и набор армии.
+  final militaryDaily = country.gdp * country.militaryShare / 365;
+  final recruitBudget = militaryDaily * 0.20;
+  final costPerThousand = math.max(0.0005, country.gdp * 0.00002);
+  final maxByManpower = manpower * 1000;
+  final maxByArmy = math.max(0.0, country.population * 20 - country.army);
+  final armyRecruited = math.max(
+    0.0,
+    math.min(
+      math.min(recruitBudget / costPerThousand, maxByManpower),
+      maxByArmy,
+    ),
+  );
+  manpower = math.max(0.0, manpower - armyRecruited / 1000);
 
   final tech = (country.tech + techBonus).clamp(1.0, 10.0);
 
@@ -117,6 +134,7 @@ CountryDayResult applyCountryDay(
     infrastructure: infrastructure,
     tech: tech,
     manpower: manpower,
+    army: country.army + armyRecruited,
     armyMovementUsed: 0,
   );
 
@@ -134,6 +152,7 @@ CountryDayResult applyCountryDay(
     treasury: treasury,
     debtRatio: updated.debtRatio,
     gdpPerCapita: updated.gdpPerCapita,
+    armyRecruited: armyRecruited,
   );
 
   return CountryDayResult(country: updated, summary: summary);
@@ -159,4 +178,99 @@ DaySummary previewCountryDay(
     extraRevenue: extraRevenue,
     extraSpending: extraSpending,
   ).summary;
+}
+
+class ArmyRecruitPlan {
+  const ArmyRecruitPlan({
+    required this.maxThousands,
+    required this.costPerThousand,
+    required this.manpowerThousands,
+    required this.treasuryLimit,
+  });
+
+  final double maxThousands;
+  final double costPerThousand;
+  final double manpowerThousands;
+  final double treasuryLimit;
+
+  double get totalCost => maxThousands * costPerThousand;
+}
+
+ArmyRecruitPlan armyRecruitPlan(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) {
+    return const ArmyRecruitPlan(
+      maxThousands: 0,
+      costPerThousand: 0,
+      manpowerThousands: 0,
+      treasuryLimit: 0,
+    );
+  }
+  final costPerThousand = math.max(0.0005, country.gdp * 0.00002);
+  final manpowerThousands = country.manpower * 1000;
+  final armyLimit = math.max(0.0, country.population * 20 - country.army);
+  final treasuryLimit = country.treasury / costPerThousand;
+  final maxThousands = math.max(
+    0.0,
+    math.min(math.min(manpowerThousands, armyLimit), treasuryLimit),
+  );
+  return ArmyRecruitPlan(
+    maxThousands: maxThousands,
+    costPerThousand: costPerThousand,
+    manpowerThousands: manpowerThousands,
+    treasuryLimit: treasuryLimit,
+  );
+}
+
+class ArmyRecruitOutcome {
+  const ArmyRecruitOutcome({
+    required this.state,
+    required this.recruited,
+    required this.cost,
+    required this.message,
+  });
+
+  final WorldState state;
+  final double recruited;
+  final double cost;
+  final String message;
+}
+
+WorldState recruitArmy(WorldState state, String countryId, double thousands) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  final plan = armyRecruitPlan(state, countryId);
+  final actual = thousands.clamp(0.0, plan.maxThousands);
+  if (actual <= 0) return state;
+  final cost = actual * plan.costPerThousand;
+  final updated = country.copyWith(
+    army: country.army + actual,
+    manpower: math.max(0.0, country.manpower - actual / 1000),
+    treasury: math.max(0.0, country.treasury - cost),
+  );
+  return state.copyWith(countries: {...state.countries, countryId: updated});
+}
+
+WorldState recruitArmyWithNews(
+  WorldState state,
+  String countryId,
+  double thousands,
+) {
+  final before = state.countries[countryId]?.army ?? 0;
+  final next = recruitArmy(state, countryId, thousands);
+  final after = next.countries[countryId]?.army ?? 0;
+  if (after <= before) return next;
+  final recruited = after - before;
+  return next.copyWith(
+    news: [
+      NewsItem(
+        day: state.day,
+        title: 'Пополнение армии',
+        body: 'В армию призвано ${recruited.toStringAsFixed(1)} тыс. солдат.',
+        type: 'military',
+        importance: NewsImportance.normal,
+      ),
+      ...next.news,
+    ].take(80).toList(growable: false),
+  );
 }

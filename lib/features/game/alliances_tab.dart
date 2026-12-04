@@ -32,13 +32,19 @@ class WorldAlliancesTab extends StatelessWidget {
     final pending = <(sim.Alliance, sim.AllianceRequest)>[];
     for (final alliance in controller.state.alliances) {
       for (final request in alliance.requests) {
+        final playerId = controller.state.playerCountryId;
         final playerIsTarget =
-            request.countryId == controller.state.playerCountryId;
+            request.kind == sim.AllianceRequestKind.invite &&
+            request.countryId == playerId;
         final playerMustVote =
-            alliance.involves(controller.state.playerCountryId) &&
-            request.kind == sim.AllianceRequestKind.application &&
-            !request.hasVote(controller.state.playerCountryId);
-        if (playerIsTarget || playerMustVote) {
+            alliance.involves(playerId) &&
+            (request.kind == sim.AllianceRequestKind.application ||
+                request.kind == sim.AllianceRequestKind.warJoin) &&
+            !request.hasVote(playerId);
+        final playerInitiatedWar =
+            request.kind == sim.AllianceRequestKind.warJoin &&
+            request.initiatorId == playerId;
+        if (playerIsTarget || playerMustVote || playerInitiatedWar) {
           pending.add((alliance, request));
         }
       }
@@ -271,12 +277,27 @@ class _PendingRequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final playerId = controller.state.playerCountryId;
-    final isInvite = request.kind == sim.AllianceRequestKind.invite;
-    final isTarget = request.countryId == playerId;
+    final kind = request.kind;
+    final isInvite = kind == sim.AllianceRequestKind.invite;
+    final isWarJoin = kind == sim.AllianceRequestKind.warJoin;
+    final isTarget = isInvite && request.countryId == playerId;
     final applicant = controller.state.countries[request.countryId];
+    final war = isWarJoin ? sim.warById(controller.state, request.warId) : null;
+    final allyLeader = war == null || request.warSide == null
+        ? null
+        : (request.warSide == sim.WarSide.attacker
+              ? war.attackerId
+              : war.defenderId);
+    final enemyLeader = war == null || request.warSide == null
+        ? null
+        : (request.warSide == sim.WarSide.attacker
+              ? war.defenderId
+              : war.attackerId);
     final votes = request.votes;
     final yes = votes.values.where((v) => v).length;
     final no = votes.values.where((v) => !v).length;
+    final canVoteWar =
+        isWarJoin && !request.hasVote(playerId) && alliance.involves(playerId);
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -291,6 +312,8 @@ class _PendingRequestCard extends StatelessWidget {
           Text(
             isInvite
                 ? '${alliance.name} приглашает вас'
+                : isWarJoin
+                ? 'Голосование: вступление в войну'
                 : 'Заявка в «${alliance.name}»',
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
@@ -298,6 +321,13 @@ class _PendingRequestCard extends StatelessWidget {
           Text(
             isInvite
                 ? 'Вступить в ${alliance.type.label.toLowerCase()}?'
+                : isWarJoin
+                ? (war == null
+                      ? 'Война уже завершилась.'
+                      : '${alliance.name}: за '
+                            '${controller.state.countries[allyLeader]?.name ?? allyLeader} '
+                            'против ${controller.state.countries[enemyLeader]?.name ?? enemyLeader}. '
+                            'Голоса: $yes за, $no против.')
                 : '${applicant?.name ?? request.countryId} просит приёма. '
                       'Голоса: $yes за, $no против.',
             style: TextStyle(
@@ -325,7 +355,32 @@ class _PendingRequestCard extends StatelessWidget {
                   ),
                   child: const Text('Отклонить'),
                 ),
-              ] else if (!isInvite && !request.hasVote(playerId)) ...[
+              ] else if (isWarJoin && canVoteWar) ...[
+                FilledButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.voteAllianceWarJoin(
+                      alliance.id,
+                      request.id,
+                      true,
+                    ),
+                  ),
+                  child: const Text('За войну'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _run(
+                    context,
+                    controller.voteAllianceWarJoin(
+                      alliance.id,
+                      request.id,
+                      false,
+                    ),
+                  ),
+                  child: const Text('Против'),
+                ),
+              ] else if (!isInvite &&
+                  !isWarJoin &&
+                  !request.hasVote(playerId)) ...[
                 FilledButton(
                   onPressed: () => _run(
                     context,
@@ -625,12 +680,25 @@ class _RequestRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = controller.state;
     final country = state.countries[request.countryId];
+    final isInvite = request.kind == sim.AllianceRequestKind.invite;
+    final isWarJoin = request.kind == sim.AllianceRequestKind.warJoin;
     final isPlayer = request.countryId == state.playerCountryId;
+    final war = isWarJoin ? sim.warById(state, request.warId) : null;
+    final allyLeader = war == null || request.warSide == null
+        ? null
+        : (request.warSide == sim.WarSide.attacker
+              ? war.attackerId
+              : war.defenderId);
+    final enemyLeader = war == null || request.warSide == null
+        ? null
+        : (request.warSide == sim.WarSide.attacker
+              ? war.defenderId
+              : war.attackerId);
     final playerCanVote =
         alliance.involves(state.playerCountryId) &&
-        request.kind == sim.AllianceRequestKind.application &&
+        (request.kind == sim.AllianceRequestKind.application || isWarJoin) &&
         !request.hasVote(state.playerCountryId) &&
-        !isPlayer;
+        !(isInvite && isPlayer);
     final yes = request.votes.values.where((v) => v).length;
     final no = request.votes.values.where((v) => !v).length;
 
@@ -645,8 +713,13 @@ class _RequestRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${country?.name ?? request.countryId} · '
-            '${request.kind == sim.AllianceRequestKind.invite ? 'приглашение' : 'заявка'}',
+            isWarJoin
+                ? 'Война: '
+                      '${state.countries[allyLeader]?.name ?? allyLeader} '
+                      'против '
+                      '${state.countries[enemyLeader]?.name ?? enemyLeader}'
+                : '${country?.name ?? request.countryId} · '
+                      '${isInvite ? 'приглашение' : 'заявка'}',
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
           ),
           Text(
@@ -657,9 +730,7 @@ class _RequestRow extends StatelessWidget {
               fontSize: 10,
             ),
           ),
-          if (request.kind == sim.AllianceRequestKind.invite &&
-              isPlayer &&
-              request.countryId == state.playerCountryId) ...[
+          if (isInvite && isPlayer) ...[
             const SizedBox(height: 4),
             Wrap(
               spacing: 6,
@@ -688,22 +759,34 @@ class _RequestRow extends StatelessWidget {
                 FilledButton(
                   onPressed: () => _run(
                     context,
-                    controller.voteAllianceRequest(
-                      alliance.id,
-                      request.id,
-                      true,
-                    ),
+                    isWarJoin
+                        ? controller.voteAllianceWarJoin(
+                            alliance.id,
+                            request.id,
+                            true,
+                          )
+                        : controller.voteAllianceRequest(
+                            alliance.id,
+                            request.id,
+                            true,
+                          ),
                   ),
-                  child: const Text('За'),
+                  child: Text(isWarJoin ? 'За войну' : 'За'),
                 ),
                 OutlinedButton(
                   onPressed: () => _run(
                     context,
-                    controller.voteAllianceRequest(
-                      alliance.id,
-                      request.id,
-                      false,
-                    ),
+                    isWarJoin
+                        ? controller.voteAllianceWarJoin(
+                            alliance.id,
+                            request.id,
+                            false,
+                          )
+                        : controller.voteAllianceRequest(
+                            alliance.id,
+                            request.id,
+                            false,
+                          ),
                   ),
                   child: const Text('Против'),
                 ),

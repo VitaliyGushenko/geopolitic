@@ -90,6 +90,39 @@ void main() {
       expect(result.country.debt, lessThan(before.debt));
     });
 
+    test('армия автоматически пополняется из людских ресурсов', () {
+      final before = country(
+        'AAA',
+        gdp: 1200,
+        population: 60,
+        treasury: 20,
+      ).copyWith(army: 50, manpower: 0.3);
+      final result = applyCountryDay(before, EconomyConfig.defaults, day: 1);
+
+      expect(result.summary.armyRecruited, greaterThan(0));
+      expect(result.country.army, greaterThan(50));
+      expect(result.country.manpower, lessThan(0.3));
+    });
+
+    test('можно пополнить армию за казну и людские ресурсы', () {
+      final base = country(
+        'AAA',
+        gdp: 1000,
+        treasury: 10,
+      ).copyWith(army: 40, manpower: 0.5);
+      final state = world().copyWith(
+        countries: {...world().countries, 'AAA': base},
+      );
+      final plan = armyRecruitPlan(state, 'AAA');
+
+      expect(plan.maxThousands, greaterThan(0));
+
+      final next = recruitArmy(state, 'AAA', 10);
+      expect(next.player.army, greaterThan(base.army));
+      expect(next.player.treasury, lessThan(base.treasury));
+      expect(next.player.manpower, lessThan(base.manpower));
+    });
+
     test('дефицит увеличивает долг', () {
       final before = country(
         'AAA',

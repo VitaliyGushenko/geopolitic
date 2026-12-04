@@ -321,6 +321,33 @@ class GameController extends ChangeNotifier {
   sim.WarOutcome declareWar(String other) =>
       _applyWar(sim.declareWar(_state, other));
 
+  String? warJoinBlock(String warId, sim.WarSide side) =>
+      sim.warJoinBlock(_state, warId, _state.playerCountryId, side);
+
+  sim.WarJoinOutcome joinWar(String warId, sim.WarSide side) {
+    final outcome = sim.joinWar(_state, warId, side, playerInitiated: true);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.AllianceOutcome requestAllianceWarJoin(String warId, sim.WarSide side) =>
+      _applyAlliance(sim.requestAllianceWarJoin(_state, warId, side));
+
+  sim.AllianceOutcome voteAllianceWarJoin(
+    String allianceId,
+    String requestId,
+    bool approve,
+  ) => _applyAlliance(
+    sim.voteAllianceWarJoin(
+      _state,
+      allianceId,
+      requestId,
+      _state.playerCountryId,
+      approve,
+    ),
+  );
+
   sim.WarOutcome callAllyToWar(String warId, String allyId) =>
       _applyWar(sim.callAllyToWar(_state, warId, allyId));
 
@@ -386,6 +413,15 @@ class GameController extends ChangeNotifier {
       sim.attackOptionsFromRegion(_state, sourceRegionId);
 
   double get armyReserve => sim.armyReserve(_state, _state.playerCountryId);
+
+  sim.ArmyRecruitPlan get armyRecruitPlan =>
+      sim.armyRecruitPlan(_state, _state.playerCountryId);
+
+  void recruitArmy(double thousands) {
+    if (thousands <= 0) return;
+    _state = sim.recruitArmyWithNews(_state, _state.playerCountryId, thousands);
+    notifyListeners();
+  }
 
   double get armyMovementRemaining => _state.player.armyMovementRemaining;
 

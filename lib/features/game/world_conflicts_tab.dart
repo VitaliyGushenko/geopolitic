@@ -412,6 +412,12 @@ class _ConflictDetailsDialog extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Закрыть'),
         ),
+        if (!playerInvolved)
+          FilledButton.tonalIcon(
+            onPressed: () => _joinWar(context),
+            icon: const Icon(Icons.login, size: 18),
+            label: const Text('Вступить в войну'),
+          ),
         if (mapEnabled)
           FilledButton.icon(
             onPressed: () => Navigator.of(context).pop(true),
@@ -419,6 +425,204 @@ class _ConflictDetailsDialog extends StatelessWidget {
             label: const Text('Показать на карте'),
           ),
       ],
+    );
+  }
+
+  Future<void> _joinWar(BuildContext context) async {
+    final action = await showDialog<_JoinWarAction>(
+      context: context,
+      builder: (context) => _JoinWarDialog(controller: controller, war: war),
+    );
+    if (action == null || !context.mounted) return;
+    final message = action.withAlliance
+        ? controller.requestAllianceWarJoin(war.id, action.side).message
+        : controller.joinWar(war.id, action.side).message;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _JoinWarAction {
+  const _JoinWarAction(this.side, this.withAlliance);
+
+  final sim.WarSide side;
+  final bool withAlliance;
+}
+
+class _JoinWarDialog extends StatefulWidget {
+  const _JoinWarDialog({required this.controller, required this.war});
+
+  final GameController controller;
+  final sim.War war;
+
+  @override
+  State<_JoinWarDialog> createState() => _JoinWarDialogState();
+}
+
+class _JoinWarDialogState extends State<_JoinWarDialog> {
+  sim.WarSide _side = sim.WarSide.attacker;
+  bool _withAlliance = false;
+
+  GameController get controller => widget.controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = controller.state;
+    final alliance = controller.militaryAlliance;
+    final attackerName =
+        state.countries[widget.war.attackerId]?.name ?? widget.war.attackerId;
+    final defenderName =
+        state.countries[widget.war.defenderId]?.name ?? widget.war.defenderId;
+    final personalBlock = controller.warJoinBlock(widget.war.id, _side);
+    String? allianceBlock;
+    if (alliance != null) {
+      for (final member in alliance.members) {
+        final block = sim.warJoinBlock(state, widget.war.id, member, _side);
+        if (block != null) {
+          final name = state.countries[member]?.name ?? member;
+          allianceBlock = '$name: ${block.toLowerCase()}';
+          break;
+        }
+      }
+    }
+    final canJoin = _withAlliance
+        ? alliance != null && allianceBlock == null
+        : personalBlock == null;
+    final hasInfluence = state.influence >= 1;
+
+    return AlertDialog(
+      title: const Text('Вступить в войну'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$attackerName против $defenderName',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _WarSideSelector(
+                side: _side,
+                attackerName: attackerName,
+                defenderName: defenderName,
+                onChanged: (side) => setState(() {
+                  _side = side;
+                  _withAlliance = false;
+                }),
+              ),
+              const SizedBox(height: 10),
+              if (alliance != null)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _withAlliance,
+                  onChanged: (value) =>
+                      setState(() => _withAlliance = value ?? false),
+                  title: Text('Вместе с союзом «${alliance.name}»'),
+                  subtitle: Text(
+                    'Все участники должны проголосовать «за».',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+              if (!hasInfluence)
+                Text(
+                  'Нужно 1 очко влияния.',
+                  style: const TextStyle(
+                    color: Color(0xFFFFB4A9),
+                    fontSize: 11,
+                  ),
+                )
+              else if (personalBlock != null && !_withAlliance)
+                Text(
+                  personalBlock,
+                  style: const TextStyle(
+                    color: Color(0xFFFFB4A9),
+                    fontSize: 11,
+                  ),
+                )
+              else if (allianceBlock != null && _withAlliance)
+                Text(
+                  'Союз не может вступить: $allianceBlock',
+                  style: const TextStyle(
+                    color: Color(0xFFFFB4A9),
+                    fontSize: 11,
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                _withAlliance
+                    ? 'Будет создано голосование союза. При согласии всех '
+                          'участников союз вступит в войну на выбранной стороне.'
+                    : 'Вы вступите лично. Это ухудшит отношения с '
+                          'противоположной стороной.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  fontSize: 11,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: canJoin && hasInfluence
+              ? () =>
+                    Navigator.of(context)
+                        .pop(_JoinWarAction(_side, _withAlliance))
+              : null,
+          child: Text(_withAlliance ? 'На голосование' : 'Вступить'),
+        ),
+      ],
+    );
+  }
+}
+
+class _WarSideSelector extends StatelessWidget {
+  const _WarSideSelector({
+    required this.side,
+    required this.attackerName,
+    required this.defenderName,
+    required this.onChanged,
+  });
+
+  final sim.WarSide side;
+  final String attackerName;
+  final String defenderName;
+  final ValueChanged<sim.WarSide> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<sim.WarSide>(
+      showSelectedIcon: false,
+      segments: [
+        ButtonSegment(
+          value: sim.WarSide.attacker,
+          label: Text('За $attackerName'),
+          icon: const Icon(Icons.gps_fixed, size: 16),
+        ),
+        ButtonSegment(
+          value: sim.WarSide.defender,
+          label: Text('За $defenderName'),
+          icon: const Icon(Icons.shield_outlined, size: 16),
+        ),
+      ],
+      selected: {side},
+      onSelectionChanged: (value) => onChanged(value.first),
     );
   }
 }

@@ -390,7 +390,10 @@ void main() {
 
       final next = advanceDay(moved).state;
       expect(next.player.armyMovementUsed, 0);
-      expect(next.player.armyMovementRemaining, 15);
+      expect(
+        next.player.armyMovementRemaining,
+        closeTo(next.player.armyMovementCapacity, 0.001),
+      );
     });
 
     test('карта находит цели для атаки из выбранной области', () {

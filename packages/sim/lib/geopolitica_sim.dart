@@ -13,5 +13,6 @@ export 'src/newspaper.dart';
 export 'src/rng.dart';
 export 'src/save_codec.dart';
 export 'src/war.dart';
+export 'src/war_join.dart';
 export 'src/world.dart';
 export 'src/world_blocs.dart';

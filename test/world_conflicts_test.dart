@@ -148,8 +148,16 @@ void main() {
     expect(find.text('Захваченные территории'), findsOneWidget);
     expect(find.text('Последние бои'), findsOneWidget);
     expect(find.textContaining('заняла Штат Б'), findsOneWidget);
+    expect(find.text('Вступить в войну'), findsOneWidget);
     expect(find.text('Показать на карте'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Вступить в войну'));
+    await tester.pumpAndSettle();
+    expect(find.text('За Атлантия'), findsOneWidget);
+    expect(find.text('За Бореалия'), findsOneWidget);
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Закрыть'));
     await tester.pumpAndSettle();

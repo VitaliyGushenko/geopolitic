@@ -143,6 +143,96 @@ class _GameScreenState extends State<GameScreen> {
     _scheduleOverlays();
   }
 
+  Future<void> _openRecruitDialog(GameController controller) async {
+    final plan = controller.armyRecruitPlan;
+    if (plan.maxThousands <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Нет доступных людских ресурсов или средств.'),
+        ),
+      );
+      return;
+    }
+    var amount = controller.country.army * 0.1;
+    if (amount < 1 || amount > plan.maxThousands) {
+      amount = plan.maxThousands;
+    }
+    final selected = await showDialog<double>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocalState) {
+          final cost = amount * plan.costPerThousand;
+          return AlertDialog(
+            title: const Text('Пополнить армию'),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Доступно людей: ${_num(plan.manpowerThousands, 0)} тыс. · '
+                    'казна: ${_money(controller.country.treasury)}',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Призвать: ${_num(amount, 1)} тыс. · '
+                    '${formatMoney(cost)}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Slider(
+                    value: amount.clamp(0, plan.maxThousands),
+                    min: 0,
+                    max: plan.maxThousands,
+                    divisions: plan.maxThousands <= 1
+                        ? null
+                        : plan.maxThousands.clamp(1, 50).round(),
+                    label: '${_num(amount, 1)} тыс.',
+                    onChanged: (value) => setLocalState(() => amount = value),
+                  ),
+                  Text(
+                    'Набор пополняет армию сразу. Ежедневно часть военного '
+                    'бюджета также автоматически восстанавливает потери.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.4),
+                      fontSize: 10,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: amount <= 0
+                    ? null
+                    : () => Navigator.of(context).pop(amount),
+                child: const Text('Призвать'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (selected == null || selected <= 0 || !mounted) return;
+    controller.recruitArmy(selected);
+    _saves.autosave(controller.state);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('В армию призвано ${_num(selected, 1)} тыс. солдат.'),
+      ),
+    );
+  }
+
   void _scheduleOverlays() {
     if (_overlayScheduled || _overlayBusy) return;
     _overlayScheduled = true;
@@ -456,6 +546,14 @@ class _GameScreenState extends State<GameScreen> {
                   value: '${_num(controller.armyReserve, 0)} тыс.',
                 ),
                 _Metric(
+                  label: 'Пополнение',
+                  value: '+${_num(preview.armyRecruited, 1)} тыс./день',
+                ),
+                _Metric(
+                  label: 'Людские ресурсы',
+                  value: '${_num(country.manpower * 1000, 0)} тыс.',
+                ),
+                _Metric(
                   label: 'Место в мире',
                   value: score == null
                       ? '—'
@@ -468,6 +566,15 @@ class _GameScreenState extends State<GameScreen> {
                 ),
               ],
             ),
+            if (controller.armyRecruitPlan.maxThousands > 0)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _openRecruitDialog(controller),
+                  icon: const Icon(Icons.groups_outlined, size: 16),
+                  label: const Text('Пополнить армию'),
+                ),
+              ),
             const SizedBox(height: 6),
             Text(
               'Цель: ${controller.state.ambition.label} · '

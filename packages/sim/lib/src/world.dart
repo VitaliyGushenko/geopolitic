@@ -7,6 +7,7 @@ import 'events.dart';
 import 'intel.dart';
 import 'models.dart';
 import 'war.dart';
+import 'war_join.dart';
 
 class WorldTickResult {
   const WorldTickResult({required this.state, required this.summary});
@@ -75,6 +76,7 @@ WorldTickResult advanceDay(WorldState state) {
   next = _expireIntel(next, nextDay);
   next = advanceWarDay(next, nextDay);
   next = advanceAlliances(next);
+  next = advanceAllianceWarJoins(next);
   next = advanceAi(next);
   next = maybeTriggerEvent(next);
   next = updateGameEnd(next);

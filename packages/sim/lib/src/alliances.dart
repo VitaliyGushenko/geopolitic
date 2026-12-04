@@ -147,6 +147,7 @@ bool _hasActiveRequest(
     for (final request in alliance.requests) {
       if (request.countryId != countryId) continue;
       if (request.id == ignoreRequestId) continue;
+      if (request.kind == AllianceRequestKind.warJoin) continue;
       if (alliance.id == allianceId ||
           request.kind == AllianceRequestKind.application) {
         return true;
@@ -839,6 +840,21 @@ WorldState _expireAllianceRequests(WorldState state) {
       if (request.kind == AllianceRequestKind.invite &&
           request.expiresDay <= state.day) {
         changed = true;
+        continue;
+      }
+      if (request.kind == AllianceRequestKind.warJoin &&
+          request.expiresDay <= state.day) {
+        changed = true;
+        if (alliance.involves(state.playerCountryId)) {
+          next = _withNews(
+            next,
+            title: 'Голосование по войне истекло',
+            body:
+                'Союз «${alliance.name}» не успел проголосовать за вступление '
+                'в войну.',
+            importance: NewsImportance.normal,
+          );
+        }
         continue;
       }
       active.add(request);

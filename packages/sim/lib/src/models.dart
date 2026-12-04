@@ -657,9 +657,27 @@ enum AllianceType {
   }
 }
 
+enum WarSide {
+  attacker('attacker', 'Нападавшие'),
+  defender('defender', 'Оборона');
+
+  const WarSide(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static WarSide? fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return null;
+  }
+}
+
 enum AllianceRequestKind {
   invite('invite'),
-  application('application');
+  application('application'),
+  warJoin('war_join');
 
   const AllianceRequestKind(this.code);
 
@@ -682,6 +700,8 @@ class AllianceRequest {
     required this.createdDay,
     required this.expiresDay,
     this.votes = const {},
+    this.warId = '',
+    this.warSide,
   });
 
   final String id;
@@ -694,6 +714,10 @@ class AllianceRequest {
   /// Голоса участников союза. Отсутствие ключа — голос ещё не отдан.
   final Map<String, bool> votes;
 
+  /// Для заявки на вступление в войну.
+  final String warId;
+  final WarSide? warSide;
+
   bool hasVote(String countryId) => votes.containsKey(countryId);
 
   AllianceRequest copyWith({Map<String, bool>? votes, int? expiresDay}) {
@@ -705,6 +729,8 @@ class AllianceRequest {
       createdDay: createdDay,
       expiresDay: expiresDay ?? this.expiresDay,
       votes: votes ?? this.votes,
+      warId: warId,
+      warSide: warSide,
     );
   }
 
@@ -716,6 +742,8 @@ class AllianceRequest {
     'createdDay': createdDay,
     'expiresDay': expiresDay,
     'votes': votes,
+    'warId': warId,
+    'warSide': warSide?.code,
   };
 
   factory AllianceRequest.fromJson(Map<String, dynamic> json) {
@@ -741,6 +769,8 @@ class AllianceRequest {
       createdDay: _asInt(json['createdDay']),
       expiresDay: _asInt(json['expiresDay'], _asInt(json['createdDay']) + 14),
       votes: votes,
+      warId: json['warId']?.toString() ?? '',
+      warSide: WarSide.fromCode(json['warSide']?.toString()),
     );
   }
 }
