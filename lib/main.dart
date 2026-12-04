@@ -135,9 +135,9 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _InfoCard(
-                          icon: Icons.event_note_outlined,
-                          title: 'M8 · События',
-                          text: '40 ситуаций с выборами и последствиями, плюс туториал из 6 шагов.',
+                          icon: Icons.flag_outlined,
+                          title: 'M11 · Страны',
+                          text: 'Флаги в интерфейсе и стартовые отношения по реальным союзам и соперничествам.',
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -354,7 +354,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.12.0'),
+        title: const Text('Версия 0.13.0'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'
@@ -379,6 +379,8 @@ class _HomePageState extends State<HomePage> {
             '• поражения, досрочные итоги и sandbox;\n'
             '• вкладка мировых конфликтов: стороны, захваты и потери;\n'
             '• подсветка участников войны на карте;\n'
+            '• флаги стран в выборе, карточках и HUD;\n'
+            '• стартовые отношения по реальным союзам и соперничествам;\n'
             '• сохранения: автосейв и 3 ручных слота.\n\n'
             'Остались полировка, производительность и релизный прогон.',
           ),

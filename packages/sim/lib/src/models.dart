@@ -1,3 +1,5 @@
+import 'initial_relations.dart';
+
 const int currentSaveSchemaVersion = 11;
 
 enum NationalAmbition {
@@ -1653,5 +1655,12 @@ String relationKey(String a, String b) {
 }
 
 int relationBetween(WorldState state, String a, String b) {
-  return state.relations[relationKey(a, b)] ?? 0;
+  final stored = state.relations[relationKey(a, b)];
+  if (stored != null) return stored;
+  return initialRelationFor(
+    a,
+    b,
+    state.countries[a]?.continent ?? '',
+    state.countries[b]?.continent ?? '',
+  );
 }

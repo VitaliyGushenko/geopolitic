@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
+import '../common/country_flag.dart';
 import '../events/event_dialog.dart';
 import '../endgame/ambition_dialog.dart';
 import '../endgame/game_end_dialog.dart';
@@ -1030,6 +1031,8 @@ class _MapScreenState extends State<MapScreen> {
                 tooltip: 'В меню',
               ),
               const SizedBox(width: 4),
+              CountryFlag(countryId: player.id, width: 30, height: 19),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1690,6 +1693,10 @@ class _MapScreenState extends State<MapScreen> {
                 tooltip: 'Назад',
               ),
               const SizedBox(width: 4),
+              if (country != null) ...[
+                CountryFlag(countryId: country.id, width: 32, height: 20),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2114,19 +2121,15 @@ class _CountryPickerState extends State<_CountryPicker> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            leading: CircleAvatar(
-                              backgroundColor: const Color(0xFF223052),
-                              child: Text(
-                                country.id,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                            leading: CountryFlag(
+                              countryId: country.id,
+                              width: 36,
+                              height: 23,
                             ),
                             title: Text(country.nameRu),
                             subtitle: Text(
-                              '${country.nameEn} · регионов: ${country.regionCount}',
+                              '${country.id} · ${country.nameEn} · '
+                              'регионов: ${country.regionCount}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),

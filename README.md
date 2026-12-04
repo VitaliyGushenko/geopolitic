@@ -37,6 +37,8 @@
 - досрочное подведение итогов и sandbox после финала;
 - вкладка мировых конфликтов: все войны, стороны, захваты и потери;
 - подсветка участников выбранной войны на карте, остальные страны серые;
+- флаги стран в выборе, карточках, конфликтах и HUD;
+- стартовые отношения по реальным союзам, блокам и соперничествам;
 - сохранения: автосейв + 3 ручных слота, миграция схемы v1 → v11;
 - горизонтальная ориентация;
 - обновление APK из самого приложения через GitHub Releases.
@@ -51,6 +53,17 @@
 
 Данные: **Natural Earth 1:10m Admin-1** (public domain), 4 596 исходных объектов.
 После упрощения и агрегации — 2 089 регионов, 249 стран, файл `assets/map/world.json` размером **3,78 МБ**.
+
+### Флаги
+
+В `assets/flags/` лежат 249 PNG-флагов 80×48 (всего ≈113 КБ), по одному на каждую страну карты.
+Источник — [flagcdn.com](https://flagcdn.com). Пересборка набора:
+
+```bash
+node tool/flags/fetch_flags.js
+```
+
+Скрипт берёт ISO-коды из карты, скачивает low-res флаги и сохраняет их под кодами стран.
 
 Что делает пайплайн `tool/map/build_map.js`:
 
@@ -131,7 +144,7 @@ $env:ANDROID_SDK_ROOT = 'D:\dev\android-sdk'
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --build-name=0.12.0 --build-number=1200
+flutter build apk --release --build-name=0.13.0 --build-number=1300
 ```
 
 Для подписи локальной release-сборки нужен `android/key.properties` (в репозиторий не попадает):
@@ -150,8 +163,8 @@ storeFile=D:/dev/keystore/geopolitica.jks
 Версия хранится в `pubspec.yaml`, но CI переопределяет её из тега:
 
 ```bash
-git tag game-v0.12.0
-git push origin game-v0.12.0
+git tag game-v0.13.0
+git push origin game-v0.13.0
 ```
 
 Workflow `Android release` соберёт APK, посчитает SHA-256, создаст `update.json`, опубликует GitHub Release и приложит APK, манифест и checksums. Предыдущая установленная версия увидит обновление при следующем запуске.

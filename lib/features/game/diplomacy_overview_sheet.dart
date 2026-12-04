@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/country_flag.dart';
 
 /// Сводка действующих договоров и санкций игрока.
 class DiplomacyOverviewSheet extends StatelessWidget {
@@ -78,6 +79,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                     for (final treaty in treaties) ...[
                       _DiplomacyRow(
                         icon: _treatyIcon(treaty.type),
+                        flagCountryId: treaty.other(playerId),
                         title: treaty.type.label,
                         subtitle:
                             '${state.countries[treaty.other(playerId)]?.name ?? treaty.other(playerId)} · '
@@ -95,6 +97,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                     for (final sanction in mySanctions) ...[
                       _DiplomacyRow(
                         icon: Icons.gavel,
+                        flagCountryId: sanction.targetId,
                         title:
                             'Против ${state.countries[sanction.targetId]?.name ?? sanction.targetId}',
                         subtitle:
@@ -112,6 +115,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                     for (final sanction in against) ...[
                       _DiplomacyRow(
                         icon: Icons.report_gmailerrorred,
+                        flagCountryId: sanction.senderId,
                         title:
                             'От ${state.countries[sanction.senderId]?.name ?? sanction.senderId}',
                         subtitle:
@@ -136,12 +140,14 @@ class _DiplomacyRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.color,
+    this.flagCountryId,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final Color color;
+  final String? flagCountryId;
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +160,15 @@ class _DiplomacyRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: color),
+          if (flagCountryId != null)
+            CountryFlag(
+              countryId: flagCountryId!,
+              width: 28,
+              height: 18,
+              borderRadius: 4,
+            )
+          else
+            Icon(icon, size: 20, color: color),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

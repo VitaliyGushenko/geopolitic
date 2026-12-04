@@ -1385,9 +1385,11 @@ WorldState applyEventChoice(
       targetCountryId != countryId &&
       next.countries.containsKey(targetCountryId)) {
     final key = relationKey(countryId, targetCountryId);
-    final value = ((next.relations[key] ?? 0) + effects.relationDelta)
-        .clamp(-100, 100)
-        .toInt();
+    final value =
+        (relationBetween(next, countryId, targetCountryId) +
+                effects.relationDelta)
+            .clamp(-100, 100)
+            .toInt();
     next = next.copyWith(relations: {...next.relations, key: value});
   }
 

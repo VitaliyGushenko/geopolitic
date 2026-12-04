@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
+import '../common/country_flag.dart';
 import '../endgame/game_end_dialog.dart';
 import '../events/event_dialog.dart';
 import '../map/map_data.dart';
@@ -352,6 +353,8 @@ class _GameScreenState extends State<GameScreen> {
             tooltip: 'Назад',
           ),
           const SizedBox(width: 4),
+          CountryFlag(countryId: country.id, width: 32, height: 20),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -5,6 +5,7 @@ export 'src/diplomacy.dart';
 export 'src/economy.dart';
 export 'src/endgame.dart';
 export 'src/events.dart';
+export 'src/initial_relations.dart';
 export 'src/intel.dart';
 export 'src/models.dart';
 export 'src/rng.dart';

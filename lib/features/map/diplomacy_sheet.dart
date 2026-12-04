@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/country_flag.dart';
 import 'intel_section.dart';
 import 'map_data.dart';
 
@@ -83,6 +84,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
+                      CountryFlag(countryId: countryId, width: 40, height: 26),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

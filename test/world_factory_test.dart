@@ -23,6 +23,8 @@ void main() {
     expect(state.player.continent, isNotEmpty);
     expect(state.ambition, sim.NationalAmbition.survival);
     expect(state.aiDifficulty, sim.AiDifficulty.normal);
+    expect(sim.relationBetween(state, 'DEU', 'FRA'), greaterThan(0));
+    expect(sim.relationBetween(state, 'DEU', 'RUS'), lessThan(0));
     expect(
       WorldFactory.create(
         map,

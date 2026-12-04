@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/country_flag.dart';
 
 const Color _attackerColor = Color(0xFFFF7B7B);
 const Color _defenderColor = Color(0xFF6BA8FF);
@@ -103,7 +104,14 @@ class _ConflictCard extends StatelessWidget {
               Row(
                 children: [
                   _SideDot(color: _attackerColor),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  CountryFlag(
+                    countryId: war.attackerId,
+                    width: 24,
+                    height: 15,
+                    borderRadius: 3,
+                  ),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       _name(state, war.attackerId),
@@ -129,7 +137,14 @@ class _ConflictCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  CountryFlag(
+                    countryId: war.defenderId,
+                    width: 24,
+                    height: 15,
+                    borderRadius: 3,
+                  ),
+                  const SizedBox(width: 6),
                   _SideDot(color: _defenderColor),
                 ],
               ),
@@ -281,6 +296,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
               _SidePanel(
                 color: _attackerColor,
                 label: 'Нападавшая сторона',
+                countryId: war.attackerId,
                 leader: attackerName,
                 allies: war.attackerAllies
                     .map((id) => _name(state, id))
@@ -290,6 +306,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
               _SidePanel(
                 color: _defenderColor,
                 label: 'Обороняющаяся сторона',
+                countryId: war.defenderId,
                 leader: defenderName,
                 allies: war.defenderAllies
                     .map((id) => _name(state, id))
@@ -410,12 +427,14 @@ class _SidePanel extends StatelessWidget {
   const _SidePanel({
     required this.color,
     required this.label,
+    required this.countryId,
     required this.leader,
     required this.allies,
   });
 
   final Color color;
   final String label;
+  final String countryId;
   final String leader;
   final List<String> allies;
 
@@ -446,9 +465,25 @@ class _SidePanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            leader,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          Row(
+            children: [
+              CountryFlag(
+                countryId: countryId,
+                width: 24,
+                height: 15,
+                borderRadius: 3,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  leader,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
           if (allies.isNotEmpty)
             Text(

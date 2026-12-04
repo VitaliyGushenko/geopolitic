@@ -117,7 +117,7 @@ WorldState _changeRelationBetween(
   int delta,
 ) {
   final key = relationKey(a, b);
-  final value = ((state.relations[key] ?? 0) + delta).clamp(-100, 100).toInt();
+  final value = (relationBetween(state, a, b) + delta).clamp(-100, 100).toInt();
   return state.copyWith(relations: {...state.relations, key: value});
 }
 

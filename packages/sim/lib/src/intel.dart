@@ -98,7 +98,9 @@ WorldState _updateCountry(
 
 WorldState _changeRelation(WorldState state, String other, int delta) {
   final key = relationKey(state.playerCountryId, other);
-  final value = ((state.relations[key] ?? 0) + delta).clamp(-100, 100).toInt();
+  final value = (relationBetween(state, state.playerCountryId, other) + delta)
+      .clamp(-100, 100)
+      .toInt();
   return state.copyWith(relations: {...state.relations, key: value});
 }
 
