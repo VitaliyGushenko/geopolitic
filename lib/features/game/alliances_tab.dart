@@ -875,152 +875,197 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
             return rb.compareTo(ra);
           });
 
-    final availableHeight = (MediaQuery.sizeOf(context).height * 0.62).clamp(
-      260.0,
-      460.0,
+    final dialogHeight = (MediaQuery.sizeOf(context).height * 0.72).clamp(
+      340.0,
+      560.0,
     );
     final dialogWidth = (MediaQuery.sizeOf(context).width - 48).clamp(
-      280.0,
+      300.0,
       560.0,
     );
 
-    return AlertDialog(
+    return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      title: const Text('Создать союз'),
-      content: SizedBox(
+      backgroundColor: const Color(0xFF1B2232),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: SizedBox(
         width: dialogWidth,
-        height: availableHeight,
+        height: dialogHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SegmentedButton<sim.AllianceType>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: sim.AllianceType.military,
-                  label: Text('Военный'),
-                  icon: Icon(Icons.shield_outlined, size: 16),
-                ),
-                ButtonSegment(
-                  value: sim.AllianceType.trade,
-                  label: Text('Торговый'),
-                  icon: Icon(Icons.local_shipping_outlined, size: 16),
-                ),
-              ],
-              selected: {_type},
-              onSelectionChanged: (value) {
-                setState(() {
-                  _type = value.first;
-                  _targetId = null;
-                });
-              },
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _name,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'Название союза',
-                hintText: 'Например, Северный оборонительный союз',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              onChanged: (value) => setState(() => _query = value),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Найти страну',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: countries.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Ничего не найдено.',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.5),
-                          fontSize: 12,
-                        ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 8, 0),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Создать союз',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
                       ),
-                    )
-                  : ListView.builder(
-                      itemCount: countries.length,
-                      itemBuilder: (context, index) {
-                        final country = countries[index];
-                        final block = _createBlock(state, country);
-                        final enabled = block == null;
-                        final selected = enabled && country.id == _targetId;
-                        final relation = sim.relationBetween(
-                          state,
-                          state.playerCountryId,
-                          country.id,
-                        );
-                        return ListTile(
-                          enabled: enabled,
-                          selected: selected,
-                          selectedTileColor: const Color(0x2239D98A),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          dense: true,
-                          leading: CountryFlag(
-                            countryId: country.id,
-                            width: 28,
-                            height: 18,
-                          ),
-                          title: Text(country.name),
-                          subtitle: Text(
-                            '${country.id} · отношения +$relation'
-                            '${block == null ? '' : ' · $block'}',
-                            style: const TextStyle(fontSize: 10),
-                          ),
-                          trailing: selected
-                              ? const Icon(
-                                  Icons.check_circle,
-                                  color: Color(0xFF9FE3B0),
-                                )
-                              : !enabled
-                              ? const Icon(
-                                  Icons.lock_outline,
-                                  size: 16,
-                                  color: Colors.white38,
-                                )
-                              : null,
-                          onTap: enabled
-                              ? () {
-                                  setState(() {
-                                    _targetId = country.id;
-                                    if (_name.text.trim().isEmpty) {
-                                      _name.text =
-                                          'Союз ${state.player.name} и ${country.name}';
-                                    }
-                                  });
-                                }
-                              : null,
-                        );
-                      },
                     ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SegmentedButton<sim.AllianceType>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: sim.AllianceType.military,
+                        label: Text('Военный'),
+                        icon: Icon(Icons.shield_outlined, size: 16),
+                      ),
+                      ButtonSegment(
+                        value: sim.AllianceType.trade,
+                        label: Text('Торговый'),
+                        icon: Icon(Icons.local_shipping_outlined, size: 16),
+                      ),
+                    ],
+                    selected: {_type},
+                    onSelectionChanged: (value) {
+                      setState(() {
+                        _type = value.first;
+                        _targetId = null;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _name,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Название союза',
+                      hintText: 'Например, Северный оборонительный союз',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Найти страну',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: countries.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Ничего не найдено.',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.5),
+                            fontSize: 12,
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: countries.length,
+                        itemBuilder: (context, index) {
+                          final country = countries[index];
+                          final block = _createBlock(state, country);
+                          final enabled = block == null;
+                          final selected = enabled && country.id == _targetId;
+                          final relation = sim.relationBetween(
+                            state,
+                            state.playerCountryId,
+                            country.id,
+                          );
+                          return ListTile(
+                            enabled: enabled,
+                            selected: selected,
+                            selectedTileColor: const Color(0x2239D98A),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            dense: true,
+                            leading: CountryFlag(
+                              countryId: country.id,
+                              width: 28,
+                              height: 18,
+                            ),
+                            title: Text(country.name),
+                            subtitle: Text(
+                              '${country.id} · отношения +$relation'
+                              '${block == null ? '' : ' · $block'}',
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                            trailing: selected
+                                ? const Icon(
+                                    Icons.check_circle,
+                                    color: Color(0xFF9FE3B0),
+                                  )
+                                : !enabled
+                                ? const Icon(
+                                    Icons.lock_outline,
+                                    size: 16,
+                                    color: Colors.white38,
+                                  )
+                                : null,
+                            onTap: enabled
+                                ? () {
+                                    setState(() {
+                                      _targetId = country.id;
+                                      if (_name.text.trim().isEmpty) {
+                                        _name.text =
+                                            'Союз ${state.player.name} и ${country.name}';
+                                      }
+                                    });
+                                  }
+                                : null,
+                          );
+                        },
+                      ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Отмена'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _targetId == null || _name.text.trim().isEmpty
+                        ? null
+                        : () => Navigator.of(context).pop(
+                            _CreateAllianceData(
+                              _type,
+                              _targetId!,
+                              _name.text.trim(),
+                            ),
+                          ),
+                    child: const Text('Создать'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Отмена'),
-        ),
-        FilledButton(
-          onPressed: _targetId == null || _name.text.trim().isEmpty
-              ? null
-              : () => Navigator.of(context).pop(
-                  _CreateAllianceData(_type, _targetId!, _name.text.trim()),
-                ),
-          child: const Text('Создать'),
-        ),
-      ],
     );
   }
 }

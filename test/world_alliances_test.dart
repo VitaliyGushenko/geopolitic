@@ -100,6 +100,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('недоступная страна видна с причиной блокировки', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = GameController(
+      _world(relations: {sim.relationKey('AAA', 'BBB'): 95}),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: WarSheet(controller: controller, mapEnabled: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Союзы'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Создать союз'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Бореалия');
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ListTile, 'Бореалия'), findsOneWidget);
+    expect(find.textContaining('уже в военном союзе'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('в диалоге создания можно выбрать страну', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
