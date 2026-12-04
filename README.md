@@ -128,7 +128,7 @@ $env:ANDROID_SDK_ROOT = 'D:\dev\android-sdk'
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --build-name=0.11.0 --build-number=1100
+flutter build apk --release --build-name=0.11.1 --build-number=1101
 ```
 
 Для подписи локальной release-сборки нужен `android/key.properties` (в репозиторий не попадает):
@@ -147,8 +147,8 @@ storeFile=D:/dev/keystore/geopolitica.jks
 Версия хранится в `pubspec.yaml`, но CI переопределяет её из тега:
 
 ```bash
-git tag game-v0.11.0
-git push origin game-v0.11.0
+git tag game-v0.11.1
+git push origin game-v0.11.1
 ```
 
 Workflow `Android release` соберёт APK, посчитает SHA-256, создаст `update.json`, опубликует GitHub Release и приложит APK, манифест и checksums. Предыдущая установленная версия увидит обновление при следующем запуске.

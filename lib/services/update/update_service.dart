@@ -136,6 +136,9 @@ class UpdateService {
         .timeout(const Duration(seconds: 15));
 
     if (response.statusCode != 200) {
+      if (response.statusCode == 403) {
+        throw const UpdateException('GitHub API временно ограничил запросы');
+      }
       throw UpdateException('GitHub API ответил HTTP ${response.statusCode}');
     }
 
@@ -239,16 +242,37 @@ class UpdateService {
   }
 
   Future<String> _getText(String url) async {
-    final response = await _client
+    var response = await _get(url);
+    // Ассет релиза может появиться на CDN не сразу после публикации.
+    if (response.statusCode == 404 || response.statusCode >= 500) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      response = await _get(_withCacheBuster(url));
+    }
+    if (response.statusCode != 200) {
+      throw UpdateException('HTTP ${response.statusCode} для $url');
+    }
+    return utf8.decode(response.bodyBytes);
+  }
+
+  Future<http.Response> _get(String url) {
+    return _client
         .get(
           Uri.parse(url),
           headers: const {'User-Agent': 'geopolitica-android'},
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200) {
-      throw UpdateException('HTTP ${response.statusCode} для $url');
-    }
-    return utf8.decode(response.bodyBytes);
+  }
+
+  String _withCacheBuster(String url) {
+    final uri = Uri.parse(url);
+    return uri
+        .replace(
+          queryParameters: {
+            ...uri.queryParameters,
+            't': DateTime.now().millisecondsSinceEpoch.toString(),
+          },
+        )
+        .toString();
   }
 
   /// Скачивает APK в cacheDir/updates и проверяет размер и SHA-256.
