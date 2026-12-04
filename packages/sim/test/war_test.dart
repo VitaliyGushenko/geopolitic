@@ -484,6 +484,34 @@ void main() {
       expect(result.state.regions['BBB-1']!.ownerId, 'BBB');
     });
 
+    test(
+      'после мира войска из оккупированных регионов возвращаются в резерв',
+      () {
+        final attack = attackRegion(
+          declaredWorld(),
+          declaredWorld().wars.first.id,
+          'BBB-1',
+          sourceRegionId: 'AAA-1',
+        );
+        expect(attack.accepted, isTrue);
+
+        final reserveAfterAttack = armyReserve(attack.state, 'AAA');
+        final peace = proposePeace(
+          attack.state,
+          attack.state.wars.first.id,
+          PeaceOffer.whitePeace,
+        );
+
+        expect(peace.ok, isTrue);
+        expect(peace.state.player.army, attack.state.player.army);
+        expect(
+          armyReserve(peace.state, 'AAA'),
+          greaterThan(reserveAfterAttack),
+        );
+        expect(peace.state.regions['BBB-1']!.troops, 0);
+      },
+    );
+
     test('победа позволяет получить репарации', () {
       final base = occupiedWorld(both: true, victories: 3);
       final war = base.wars.first;

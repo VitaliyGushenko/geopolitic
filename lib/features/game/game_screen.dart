@@ -300,6 +300,11 @@ class _GameScreenState extends State<GameScreen> {
                     label: 'Армия',
                     value: '${_num(country.army, 0)} тыс.',
                   ),
+                  const SizedBox(width: 6),
+                  _StatChip(
+                    label: 'Резерв',
+                    value: '${_num(controller.armyReserve, 0)} тыс.',
+                  ),
                 ],
               ),
             ),
@@ -347,6 +352,10 @@ class _GameScreenState extends State<GameScreen> {
                   value: country.tech.toStringAsFixed(1),
                 ),
                 _Metric(label: 'Армия', value: '${_num(country.army, 0)} тыс.'),
+                _Metric(
+                  label: 'Резерв',
+                  value: '${_num(controller.armyReserve, 0)} тыс.',
+                ),
                 _Metric(
                   label: 'Влияние',
                   value:

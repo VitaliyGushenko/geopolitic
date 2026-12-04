@@ -421,8 +421,8 @@ class WorldMapPainter extends CustomPainter {
 
   void _paintTroopLabels(ui.Canvas canvas, ui.Size size, ui.Rect visible) {
     if (troopLabels.isEmpty) return;
-    final fontSize = (10.0 / cameraScale).clamp(2.0, 36.0);
-    final padding = (3.0 / cameraScale).clamp(0.5, 10.0);
+    final fontSize = (7.0 / cameraScale).clamp(1.3, 22.0);
+    final padding = (2.5 / cameraScale).clamp(0.4, 7.0);
     final rects = <ui.Rect>[];
     final ownFill = ui.Paint()..color = const ui.Color(0xDD1F4D3D);
     final foreignFill = ui.Paint()..color = const ui.Color(0xDD4D1F1F);

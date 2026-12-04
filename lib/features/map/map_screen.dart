@@ -503,7 +503,7 @@ class _MapScreenState extends State<MapScreen> {
 
     for (final region in game.state.regions.values) {
       if (region.controllerId == playerId) {
-        labels[region.id] = _troopText(region.troops);
+        labels[region.id] = _troopText(region.troops, approximate: false);
       }
     }
     for (final region in game.state.regions.values) {
@@ -512,17 +512,25 @@ class _MapScreenState extends State<MapScreen> {
         (id) => game.state.regions[id]?.controllerId == playerId,
       );
       if (adjacent) {
-        labels[region.id] = _troopText(region.troops);
+        labels[region.id] = _troopText(region.troops, approximate: true);
       }
     }
     return labels;
   }
 
-  String _troopText(double troops) {
-    if (troops <= 0) return '0';
-    if (troops >= 1000) return '≈${(troops / 1000).round()}k';
-    if (troops >= 100) return '≈${(troops / 100).round() * 100}';
-    return '≈${troops.round()}';
+  String _troopText(double troops, {required bool approximate}) {
+    if (approximate) {
+      if (troops <= 0) return '≈0';
+      if (troops >= 1000) return '≈${(troops / 1000).round()}k';
+      if (troops >= 100) return '≈${(troops / 100).round() * 100}';
+      return '≈${troops.round()}';
+    }
+    if (troops >= 1000) {
+      final text = (troops / 1000).toStringAsFixed(1);
+      return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}k';
+    }
+    final text = troops.toStringAsFixed(1);
+    return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
   }
 
   void _advanceDay() {
@@ -760,6 +768,11 @@ class _MapScreenState extends State<MapScreen> {
                       _GameChip(
                         label: 'Армия',
                         value: '${_num(player.army, 0)} тыс.',
+                      ),
+                      const SizedBox(width: 6),
+                      _GameChip(
+                        label: 'Резерв',
+                        value: '${_num(game.armyReserve, 0)} тыс.',
                       ),
                       const SizedBox(width: 6),
                       _GameChip(

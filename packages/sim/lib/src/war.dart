@@ -538,6 +538,9 @@ RedeployOutcome redeployTroops(
 
 String _troops(double value) => '${value.toStringAsFixed(1)} тыс.';
 
+String _reserveReturnText(double troops) =>
+    troops > 0 ? ' В резерв вернулось ${_troops(troops)}.' : '';
+
 List<RegionState> attackableRegions(WorldState state, War war) {
   if (!war.involves(state.playerCountryId)) return const [];
   final friendly = war.sideOf(state.playerCountryId).toSet();
@@ -957,6 +960,17 @@ int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
   }
 }
 
+double _troopsReturnedToReserve(WorldState state, War war, String countryId) {
+  final enemy = war.sideOf(war.opponentLeaderOf(countryId)).toSet();
+  var total = 0.0;
+  for (final region in state.regions.values) {
+    if (region.controllerId == countryId && enemy.contains(region.ownerId)) {
+      total += region.troops;
+    }
+  }
+  return total;
+}
+
 WorldState _restoreOccupations(WorldState state, War war) {
   final attackerSide = war.attackerSide.toSet();
   final defenderSide = war.defenderSide.toSet();
@@ -1074,15 +1088,21 @@ PeaceOutcome proposePeace(WorldState state, String warId, PeaceOffer offer) {
   final enemyLeader = war.opponentLeaderOf(state.playerCountryId);
 
   if (offer == PeaceOffer.whitePeace) {
+    final returned = _troopsReturnedToReserve(
+      state,
+      war,
+      state.playerCountryId,
+    );
+    final suffix = _reserveReturnText(returned);
     final next = _endWar(
       state,
       war,
       title: 'Белый мир',
       body:
           '${_countryName(state, state.playerCountryId)} и '
-          '${_countryName(state, enemyLeader)} заключили белый мир.',
+          '${_countryName(state, enemyLeader)} заключили белый мир.$suffix',
     );
-    return _peaceSuccess(next, 'Заключён белый мир.');
+    return _peaceSuccess(next, 'Заключён белый мир.$suffix');
   }
 
   if (offer == PeaceOffer.capitulate) {
@@ -1112,12 +1132,14 @@ PeaceOutcome proposePeace(WorldState state, String warId, PeaceOffer offer) {
       title: 'Капитуляция',
       body:
           '${_countryName(next, state.playerCountryId)} капитулировала. '
-          'Репарации: ${available.toStringAsFixed(2)} млрд.',
+          'Репарации: ${available.toStringAsFixed(2)} млрд.'
+          '${_reserveReturnText(_troopsReturnedToReserve(state, war, state.playerCountryId))}',
     );
     return _peaceSuccess(
       next,
       'Мир подписан. Выплачены репарации '
-      '${available.toStringAsFixed(2)} млрд.',
+      '${available.toStringAsFixed(2)} млрд.'
+      '${_reserveReturnText(_troopsReturnedToReserve(state, war, state.playerCountryId))}',
     );
   }
 
@@ -1164,18 +1186,24 @@ PeaceOutcome proposePeace(WorldState state, String warId, PeaceOffer offer) {
       state.playerCountryId,
       (country) => country.copyWith(treasury: country.treasury + available),
     );
+    final returned = _troopsReturnedToReserve(
+      state,
+      war,
+      state.playerCountryId,
+    );
+    final suffix = _reserveReturnText(returned);
     next = _endWar(
       next,
       war,
       title: 'Мир с репарациями',
       body:
           '${_countryName(next, enemyLeader)} выплатила '
-          '${available.toStringAsFixed(2)} млрд репараций.',
+          '${available.toStringAsFixed(2)} млрд репараций.$suffix',
     );
     return _peaceSuccess(
       next,
       'Мир подписан. Получены репарации '
-      '${available.toStringAsFixed(2)} млрд.',
+      '${available.toStringAsFixed(2)} млрд.$suffix',
     );
   }
 
