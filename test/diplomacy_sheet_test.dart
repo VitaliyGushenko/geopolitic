@@ -113,7 +113,7 @@ void main() {
     expect(game.state.treaties, hasLength(1));
     expect(find.textContaining('Официальный ответ'), findsOneWidget);
     expect(find.textContaining('Решение: предложение принято'), findsOneWidget);
-    await tester.tap(find.text('Закрыть'));
+    await tester.tap(find.byTooltip('Закрыть'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Подписан договор'), findsOneWidget);
     expect(tester.takeException(), isNull);

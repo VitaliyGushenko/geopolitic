@@ -639,7 +639,7 @@ WorldState _resolveAiBattle(
   if (war.involves(state.playerCountryId)) {
     next = _withNews(
       next,
-      title: success ? 'ИИ выиграл бой' : 'ИИ отбил атаку',
+      title: success ? 'Противник выиграл бой' : 'Противник отбил атаку',
       body:
           '${_countryName(next, attacker.id)} '
           '${success ? 'заняла' : 'не смогла занять'} регион '

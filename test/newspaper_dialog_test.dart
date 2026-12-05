@@ -88,7 +88,7 @@ void main() {
     expect(find.text('Новый союз'), findsOneWidget);
     expect(find.text('СПЕЦИАЛЬНЫЙ ВЫПУСК'), findsOneWidget);
 
-    await tester.tap(find.text('Закрыть'));
+    await tester.tap(find.byTooltip('Закрыть'));
     await tester.pumpAndSettle();
 
     expect(controller.state.newspaperReadDay, 12);

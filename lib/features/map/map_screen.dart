@@ -1425,7 +1425,7 @@ class _MapScreenState extends State<MapScreen> {
     final known = target != null && game.isIntelRevealed(target.controllerId);
 
     final width = math.min(380.0, _viewport.width * 0.48);
-    final maxHeight = math.max(190.0, _viewport.height - 190);
+    final maxHeight = math.max(240.0, _viewport.height - 160);
 
     return Positioned(
       left: 16,
@@ -1711,18 +1711,11 @@ class _MapScreenState extends State<MapScreen> {
         const SizedBox(height: 3),
         Text(
           'Гарнизон: ${_num(source.troops, 1)} тыс. · '
-          'резерв: ${_num(reserve, 1)} тыс.',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.55),
-            fontSize: 11,
-          ),
-        ),
-        Text(
-          'Перемещение за день: ${_num(remaining, 1)} / '
-          '${_num(capacity, 1)} тыс.',
+          'резерв: ${_num(reserve, 1)} тыс. · '
+          'ход: ${_num(remaining, 1)} / ${_num(capacity, 1)} тыс.',
           style: TextStyle(
             color: remaining > 0
-                ? Colors.white.withValues(alpha: 0.45)
+                ? Colors.white.withValues(alpha: 0.55)
                 : const Color(0xFFFFB4A9),
             fontSize: 10,
           ),

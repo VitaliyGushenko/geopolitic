@@ -137,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
 
     if (find.text('МИРОВЫЕ ВЕСТИ').evaluate().isNotEmpty) {
-      await tester.tap(find.text('Закрыть'));
+      await tester.tap(find.byTooltip('Закрыть'));
       await tester.pumpAndSettle();
     }
 

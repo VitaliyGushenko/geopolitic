@@ -260,7 +260,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   Text(
                     influence > 0
                         ? 'Действия стоят очки влияния: +3 в день, максимум '
-                              '${game.maxInfluence}. ИИ оценивает договор по '
+                              '${game.maxInfluence}. Страна оценивает договор по '
                               'отношениям, силе сторон и обязательствам.'
                         : 'Очки влияния закончились. Заверши день, чтобы '
                               'восстановить их.',
