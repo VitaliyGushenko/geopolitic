@@ -148,6 +148,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Режим войны'), findsOneWidget);
     expect(find.text('Карта'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Скрыть подсказку'));
+    await tester.pumpAndSettle();
+    expect(find.text('Режим войны'), findsNothing);
+    expect(find.byTooltip('Показать подсказку режима войны'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Показать подсказку режима войны'));
+    await tester.pumpAndSettle();
+    expect(find.text('Режим войны'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

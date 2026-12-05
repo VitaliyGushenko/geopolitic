@@ -65,6 +65,7 @@ class _MapScreenState extends State<MapScreen> {
   bool _tutorialPending = false;
 
   bool _warMode = false;
+  bool _warHelpCollapsed = false;
   String? _warSourceId;
   String? _warTargetId;
   String? _redeployTargetId;
@@ -916,7 +917,10 @@ class _MapScreenState extends State<MapScreen> {
                 if (game != null) ...[
                   _buildGameTopBar(data, game),
                   if (_conflictCountryIds.isNotEmpty) _buildConflictBanner(),
-                  if (_warMode) _buildWarPanel(data, game),
+                  if (_warMode && (!_warHelpCollapsed || _warSourceId != null))
+                    _buildWarPanel(data, game),
+                  if (_warMode && _warHelpCollapsed && _warSourceId == null)
+                    _buildWarHelpButton(),
                   _buildGameBottomBar(),
                 ] else ...[
                   _buildTopBar(data),
@@ -1387,6 +1391,26 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  Widget _buildWarHelpButton() {
+    return Positioned(
+      left: 16,
+      bottom: 88,
+      child: SafeArea(
+        top: false,
+        child: Tooltip(
+          message: 'Показать подсказку режима войны',
+          child: FloatingActionButton.small(
+            heroTag: 'war-help',
+            onPressed: () => setState(() => _warHelpCollapsed = false),
+            backgroundColor: const Color(0xFF1B2A46),
+            foregroundColor: Colors.white,
+            child: const Icon(Icons.info_outline, size: 20),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildWarPanel(WorldMapData data, GameController game) {
     final source = _warSourceId == null
         ? null
@@ -1458,21 +1482,25 @@ class _MapScreenState extends State<MapScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            'Режим войны',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Режим войны',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              IconButton(
+                onPressed: () => setState(() => _warHelpCollapsed = true),
+                icon: const Icon(Icons.close, size: 18),
+                tooltip: 'Скрыть подсказку',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Нажми на свою область с гарнизоном. Затем на подсвеченную '
-            'область противника — появится стрелка и подтверждение атаки.',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.6),
-              fontSize: 12,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Text(
             'Армия: ${_num(game.armyOf(playerId), 0)} тыс. · '
             'резерв: ${_num(reserve, 0)} тыс.',
@@ -1713,78 +1741,72 @@ class _MapScreenState extends State<MapScreen> {
         ),
         if (_warAction == _WarAction.redeploy)
           Text(
-            'Нажми на другую свою область на карте — появится зелёная '
-            'стрелка и подтверждение переброски.',
+            'Выбери свою область для переброски.',
             style: TextStyle(
               color: const Color(0xFF66D9A8).withValues(alpha: 0.9),
               fontSize: 11,
-              height: 1.35,
+              height: 1.25,
             ),
           )
         else
           Text(
             attackable > 0
-                ? 'Подсвечено целей: $attackable. Нажми на область врага, '
-                      'чтобы увидеть шансы и потери.'
-                : 'Рядом нет областей противника. Нужна общая граница и война.',
+                ? 'Целей рядом: $attackable. Выбери область врага.'
+                : 'Рядом нет целей: нужна общая граница и война.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.5),
               fontSize: 11,
-              height: 1.35,
+              height: 1.25,
             ),
           ),
         const SizedBox(height: 8),
         Row(
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            Expanded(
-              child: _warAction == _WarAction.attack
-                  ? FilledButton.tonalIcon(
-                      onPressed: () {
-                        setState(() {
-                          _warAction = _WarAction.attack;
-                          _warTargetId = null;
-                          _redeployTargetId = null;
-                        });
-                      },
-                      icon: const Icon(Icons.gps_fixed, size: 18),
-                      label: const Text('Атака'),
-                    )
-                  : OutlinedButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          _warAction = _WarAction.attack;
-                          _redeployTargetId = null;
-                        });
-                      },
-                      icon: const Icon(Icons.gps_fixed, size: 18),
-                      label: const Text('Атака'),
-                    ),
+            Tooltip(
+              message: 'Атака',
+              child: FilledButton.tonal(
+                onPressed: () {
+                  setState(() {
+                    _warAction = _WarAction.attack;
+                    _warTargetId = null;
+                    _redeployTargetId = null;
+                  });
+                },
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  padding: EdgeInsets.zero,
+                  side: BorderSide(
+                    color: _warAction == _WarAction.attack
+                        ? const Color(0x9966D9A8)
+                        : Colors.transparent,
+                  ),
+                ),
+                child: const Icon(Icons.gps_fixed, size: 20),
+              ),
             ),
             const SizedBox(width: 8),
-            Expanded(
-              child: _warAction == _WarAction.redeploy
-                  ? FilledButton.tonalIcon(
-                      onPressed: () {
-                        setState(() {
-                          _warAction = _WarAction.redeploy;
-                          _warTargetId = null;
-                          _redeployTargetId = null;
-                        });
-                      },
-                      icon: const Icon(Icons.swap_horiz, size: 18),
-                      label: const Text('Передислокация'),
-                    )
-                  : OutlinedButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          _warAction = _WarAction.redeploy;
-                          _warTargetId = null;
-                          _redeployTargetId = null;
-                        });
-                      },
-                      icon: const Icon(Icons.swap_horiz, size: 18),
-                      label: const Text('Передислокация'),
-                    ),
+            Tooltip(
+              message: 'Передислокация',
+              child: FilledButton.tonal(
+                onPressed: () {
+                  setState(() {
+                    _warAction = _WarAction.redeploy;
+                    _warTargetId = null;
+                    _redeployTargetId = null;
+                  });
+                },
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  padding: EdgeInsets.zero,
+                  side: BorderSide(
+                    color: _warAction == _WarAction.redeploy
+                        ? const Color(0x9966D9A8)
+                        : Colors.transparent,
+                  ),
+                ),
+                child: const Icon(Icons.swap_horiz, size: 20),
+              ),
             ),
           ],
         ),
