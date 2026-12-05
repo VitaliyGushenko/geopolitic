@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geopolitica/features/game/war_sheet.dart';
+import 'package:geopolitica/features/game/world_conflicts_tab.dart';
 import 'package:geopolitica/services/game/game_controller.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
@@ -162,9 +163,49 @@ void main() {
     await tester.tap(find.text('Отмена'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Закрыть'));
+    await tester.tap(find.byTooltip('Закрыть'));
     await tester.pumpAndSettle();
     expect(find.text('Детали конфликта'), findsNothing);
+  });
+
+  testWidgets('кнопка «Показать на карте» возвращает войну на карту', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = GameController(_world());
+    sim.War? shown;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: WorldConflictsTab(
+            controller: controller,
+            mapEnabled: true,
+            onShowOnMap: (war) => shown = war,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Подробнее'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Показать на карте'));
+    await tester.pumpAndSettle();
+
+    expect(shown?.id, 'AAA|BBB|2');
+    expect(find.text('Детали конфликта'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('игрок осуждает нападение и требует мира в чужой войне', (
