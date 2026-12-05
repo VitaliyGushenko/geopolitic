@@ -200,6 +200,12 @@ void main() {
 
     await tester.tap(find.text('Подробнее'));
     await tester.pumpAndSettle();
+    expect(find.text('Нападавшая сторона'), findsOneWidget);
+    expect(find.text('Захваченные территории'), findsOneWidget);
+    await tester.ensureVisible(find.text('Последние бои'));
+    await tester.pumpAndSettle();
+    expect(find.text('Последние бои'), findsOneWidget);
+
     await tester.tap(find.text('Показать на карте'));
     await tester.pumpAndSettle();
 

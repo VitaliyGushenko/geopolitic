@@ -245,7 +245,6 @@ class _ConflictDialogFrame extends StatelessWidget {
             ],
           ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 8, 10),
@@ -262,7 +261,7 @@ class _ConflictDialogFrame extends StatelessWidget {
                 ),
               ),
               Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-              Flexible(
+              Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
                   child: content,
