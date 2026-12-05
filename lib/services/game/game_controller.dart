@@ -58,6 +58,28 @@ class GameController extends ChangeNotifier {
 
   sim.PendingPeace? get pendingPeace => _state.pendingPeace;
 
+  sim.PendingNote? get pendingNote => _state.pendingNote;
+
+  sim.NoteOutcome respondToNote({required bool withdraw}) {
+    final outcome = sim.respondToNote(_state, withdraw: withdraw);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  /// Ваши войска у границы страны [other].
+  sim.BorderTension borderTensionTo(String other) =>
+      sim.borderTension(_state, _state.playerCountryId, other);
+
+  /// Войска страны [other] у вашей границы.
+  sim.BorderTension borderTensionFrom(String other) =>
+      sim.borderTension(_state, other, _state.playerCountryId);
+
+  void withdrawTroopsFromBorder(String other) {
+    _state = sim.playerWithdrawsFromBorder(_state, other);
+    notifyListeners();
+  }
+
   sim.GameEnd? get gameEnd => _state.gameEnd;
 
   sim.NewspaperIssue? get newspaperIssue => sim.newspaperIssueFor(_state);
@@ -321,8 +343,91 @@ class GameController extends ChangeNotifier {
   sim.CasusBelli casusBelliFor(String other) =>
       sim.casusBelliFor(_state, _state.playerCountryId, other);
 
-  sim.WarOutcome declareWar(String other) =>
-      _applyWar(sim.declareWar(_state, other));
+  sim.WarOutcome declareWar(String other) {
+    final outcome = sim.declareWar(_state, other);
+    _state = outcome.state;
+    if (outcome.ok && outcome.warId != null) {
+      // Мир сразу реагирует на новое нападение: осуждение и санкции.
+      _state = sim.reactToNewWar(_state, outcome.warId!);
+    }
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.WarPoliticsOutcome condemnWar(String warId, sim.WarSide side) {
+    final outcome = sim.condemnWar(_state, warId, side);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.WarPoliticsOutcome demandCeasefire(String warId) {
+    final outcome = sim.demandCeasefire(_state, warId);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  /// Оценка, с которой противник согласится прекратить огонь.
+  sim.DiplomaticDecision ceasefireDecision(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) {
+      return const sim.DiplomaticDecision(
+        accepted: false,
+        score: 0,
+        threshold: sim.ceasefireThreshold,
+        factors: [sim.DecisionFactor('Война не найдена', -100)],
+      );
+    }
+    final playerId = _state.playerCountryId;
+    if (!war.involves(playerId)) {
+      // Посредничество: обе стороны должны согласиться.
+      final attacker = sim.ceasefireDecision(
+        _state,
+        war,
+        playerId,
+        war.attackerId,
+      );
+      final defender = sim.ceasefireDecision(
+        _state,
+        war,
+        playerId,
+        war.defenderId,
+      );
+      return attacker.score <= defender.score ? attacker : defender;
+    }
+    return sim.ceasefireDecision(
+      _state,
+      war,
+      playerId,
+      war.opponentLeaderOf(playerId),
+    );
+  }
+
+  int ceasefireChance(String warId) => ceasefireDecision(warId).confidence;
+
+  sim.MobilizationPlan get mobilizationPlan =>
+      sim.mobilizationPlan(_state, _state.playerCountryId);
+
+  sim.MobilizationPlan get partialMobilizationPlan => sim.mobilizationPlan(
+    _state,
+    _state.playerCountryId,
+    target: sim.MobilizationLevel.partial,
+  );
+
+  sim.MobilizationLevel get mobilizationLevel => _state.player.mobilization;
+
+  bool get canDemobilize => _state.player.mobilization.isActive;
+
+  void mobilize({sim.MobilizationLevel target = sim.MobilizationLevel.full}) {
+    _state = sim.mobilizePlayer(_state, target: target);
+    notifyListeners();
+  }
+
+  void demobilize() {
+    _state = sim.demobilizePlayer(_state);
+    notifyListeners();
+  }
 
   String? warJoinBlock(String warId, sim.WarSide side) =>
       sim.warJoinBlock(_state, warId, _state.playerCountryId, side);

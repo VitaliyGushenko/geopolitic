@@ -1,6 +1,49 @@
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 13;
+const int currentSaveSchemaVersion = 15;
+
+/// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
+const int neverMobilizedDay = -1000;
+
+/// Значение по умолчанию для дня последней угрозы у границы.
+const int neverThreatenedDay = -1000;
+
+/// Степень мобилизации страны.
+enum MobilizationLevel {
+  none('none', 'Мобилизация не объявлена', 0, 0, 0),
+  partial('partial', 'Частичная мобилизация', 0.25, 0.01, 0.004),
+  full('full', 'Всеобщая мобилизация', 0.5, 0.02, 0.008);
+
+  const MobilizationLevel(
+    this.code,
+    this.label,
+    this.manpowerShare,
+    this.growthPenalty,
+    this.spendingShare,
+  );
+
+  final String code;
+  final String label;
+
+  /// Доля людских ресурсов, которая призывается при этом уровне.
+  /// Для перехода partial → full считается как дополнительная доля.
+  final double manpowerShare;
+
+  /// Ежегодная потеря роста ВВП, доля.
+  final double growthPenalty;
+
+  /// Дополнительные расходы, доля ВВП в год.
+  final double spendingShare;
+
+  bool get isActive => this != MobilizationLevel.none;
+
+  static MobilizationLevel? fromCode(String? code) {
+    for (final level in values) {
+      if (level.code == code) return level;
+    }
+    return null;
+  }
+}
 
 enum NationalAmbition {
   survival(
@@ -233,6 +276,10 @@ class CountryState {
     this.army = 0,
     this.aiProfile = AiProfile.opportunist,
     this.armyMovementUsed = 0,
+    this.mobilizedDay = neverMobilizedDay,
+    this.mobilization = MobilizationLevel.none,
+    this.mobilizationRaised = 0,
+    this.lastThreatDay = neverThreatenedDay,
   });
 
   final String id;
@@ -269,6 +316,18 @@ class CountryState {
 
   /// Сколько войск уже перемещено за текущий день, тыс.
   final double armyMovementUsed;
+
+  /// День последней мобилизации; neverMobilizedDay — мобилизации не было.
+  final int mobilizedDay;
+
+  /// Текущая степень мобилизации.
+  final MobilizationLevel mobilization;
+
+  /// Сколько солдат призвано мобилизацией всего, тыс. Нужно для демобилизации.
+  final double mobilizationRaised;
+
+  /// День последнего обнаружения чужого сосредоточения у границы.
+  final int lastThreatDay;
 
   /// Дневной лимит перемещения войск, тыс.
   double get armyMovementCapacity {
@@ -310,6 +369,10 @@ class CountryState {
     double? army,
     AiProfile? aiProfile,
     double? armyMovementUsed,
+    int? mobilizedDay,
+    MobilizationLevel? mobilization,
+    double? mobilizationRaised,
+    int? lastThreatDay,
   }) {
     return CountryState(
       id: id,
@@ -331,6 +394,10 @@ class CountryState {
       army: army ?? this.army,
       aiProfile: aiProfile ?? this.aiProfile,
       armyMovementUsed: armyMovementUsed ?? this.armyMovementUsed,
+      mobilizedDay: mobilizedDay ?? this.mobilizedDay,
+      mobilization: mobilization ?? this.mobilization,
+      mobilizationRaised: mobilizationRaised ?? this.mobilizationRaised,
+      lastThreatDay: lastThreatDay ?? this.lastThreatDay,
     );
   }
 
@@ -354,6 +421,10 @@ class CountryState {
     'army': army,
     'aiProfile': aiProfile.code,
     'armyMovementUsed': armyMovementUsed,
+    'mobilizedDay': mobilizedDay,
+    'mobilization': mobilization.code,
+    'mobilizationRaised': mobilizationRaised,
+    'lastThreatDay': lastThreatDay,
   };
 
   factory CountryState.fromJson(Map<String, dynamic> json) {
@@ -380,6 +451,12 @@ class CountryState {
           AiProfile.fromCode(json['aiProfile']?.toString()) ??
           AiProfile.opportunist,
       armyMovementUsed: _asDouble(json['armyMovementUsed']),
+      mobilizedDay: _asInt(json['mobilizedDay'], neverMobilizedDay),
+      mobilization:
+          MobilizationLevel.fromCode(json['mobilization']?.toString()) ??
+          MobilizationLevel.none,
+      mobilizationRaised: _asDouble(json['mobilizationRaised']),
+      lastThreatDay: _asInt(json['lastThreatDay'], neverThreatenedDay),
     );
   }
 }
@@ -1280,6 +1357,10 @@ class War {
     this.defenderAllianceId = '',
     this.casusBelliCode = '',
     this.casusBelliText = '',
+    this.condemnedBy = const [],
+    this.defenderCondemnedBy = const [],
+    this.lastCeasefireDemandDay = -1,
+    this.lastMediationDay = -1,
   });
 
   factory War.start({
@@ -1341,6 +1422,18 @@ class War {
   final String casusBelliCode;
   final String casusBelliText;
 
+  /// Страны, публично осудившие нападавшую сторону.
+  final List<String> condemnedBy;
+
+  /// Страны, публично осудившие обороняющуюся сторону.
+  final List<String> defenderCondemnedBy;
+
+  /// День последнего требования прекратить огонь; −1 — требований не было.
+  final int lastCeasefireDemandDay;
+
+  /// День последнего мирного плана от посредника; −1 — планов не было.
+  final int lastMediationDay;
+
   CasusBelliType? get casusBelliType => CasusBelliType.fromCode(casusBelliCode);
 
   int get totalBattles => attackerVictories + defenderVictories;
@@ -1400,6 +1493,10 @@ class War {
     String? defenderAllianceId,
     String? casusBelliCode,
     String? casusBelliText,
+    List<String>? condemnedBy,
+    List<String>? defenderCondemnedBy,
+    int? lastCeasefireDemandDay,
+    int? lastMediationDay,
   }) {
     return War(
       id: id,
@@ -1423,6 +1520,11 @@ class War {
       defenderAllianceId: defenderAllianceId ?? this.defenderAllianceId,
       casusBelliCode: casusBelliCode ?? this.casusBelliCode,
       casusBelliText: casusBelliText ?? this.casusBelliText,
+      condemnedBy: condemnedBy ?? this.condemnedBy,
+      defenderCondemnedBy: defenderCondemnedBy ?? this.defenderCondemnedBy,
+      lastCeasefireDemandDay:
+          lastCeasefireDemandDay ?? this.lastCeasefireDemandDay,
+      lastMediationDay: lastMediationDay ?? this.lastMediationDay,
     );
   }
 
@@ -1446,6 +1548,10 @@ class War {
     'defenderAllianceId': defenderAllianceId,
     'casusBelliCode': casusBelliCode,
     'casusBelliText': casusBelliText,
+    'condemnedBy': condemnedBy,
+    'defenderCondemnedBy': defenderCondemnedBy,
+    'lastCeasefireDemandDay': lastCeasefireDemandDay,
+    'lastMediationDay': lastMediationDay,
   };
 
   factory War.fromJson(Map<String, dynamic> json) {
@@ -1493,6 +1599,10 @@ class War {
       defenderAllianceId: json['defenderAllianceId']?.toString() ?? '',
       casusBelliCode: json['casusBelliCode']?.toString() ?? '',
       casusBelliText: json['casusBelliText']?.toString() ?? '',
+      condemnedBy: allies('condemnedBy'),
+      defenderCondemnedBy: allies('defenderCondemnedBy'),
+      lastCeasefireDemandDay: _asInt(json['lastCeasefireDemandDay'], -1),
+      lastMediationDay: _asInt(json['lastMediationDay'], -1),
     );
   }
 }
@@ -1527,24 +1637,75 @@ class PendingEvent {
   }
 }
 
+/// Кто предложил мир и на каких условиях.
+enum PeaceProposalKind {
+  aiOffer('ai_offer', 'Предложение противника'),
+  ceasefireCounter('ceasefire_counter', 'Условие прекращения огня'),
+  mediatorPlan('mediator_plan', 'Мирный план посредника');
+
+  const PeaceProposalKind(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static PeaceProposalKind fromCode(String? code) {
+    for (final kind in values) {
+      if (kind.code == code) return kind;
+    }
+    return PeaceProposalKind.aiOffer;
+  }
+}
+
 class PendingPeace {
   const PendingPeace({
     required this.warId,
     required this.fromCountryId,
     required this.day,
     required this.offer,
+    this.kind = PeaceProposalKind.aiOffer,
+    this.cededRegionIds = const [],
+    this.cededToId = '',
+    this.mediatorId = '',
+    this.sweetener = '',
+    this.text = '',
   });
 
   final String warId;
+
+  /// Страна, с которой заключается мир: лидер противоположной стороны.
   final String fromCountryId;
   final int day;
   final PeaceOffer offer;
+  final PeaceProposalKind kind;
+
+  /// Регионы, которые меняют владельца при принятии предложения.
+  final List<String> cededRegionIds;
+
+  /// Кому отходят указанные регионы; пусто — передачи нет.
+  final String cededToId;
+
+  /// Посредник, предложивший план; пусто — без посредника.
+  final String mediatorId;
+
+  /// Бонус от посредника: `trade`, `aid`, `sanctions` или пусто.
+  final String sweetener;
+
+  /// Текст условий для диалога.
+  final String text;
+
+  bool get hasTerritories => cededRegionIds.isNotEmpty && cededToId.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'warId': warId,
     'fromCountryId': fromCountryId,
     'day': day,
     'offer': offer.code,
+    'kind': kind.code,
+    'cededRegionIds': cededRegionIds,
+    'cededToId': cededToId,
+    'mediatorId': mediatorId,
+    'sweetener': sweetener,
+    'text': text,
   };
 
   factory PendingPeace.fromJson(Map<String, dynamic> json) {
@@ -1554,11 +1715,102 @@ class PendingPeace {
     if (warId.isEmpty || fromCountryId.isEmpty || offer == null) {
       throw const FormatException('Некорректное предложение мира');
     }
+    final rawRegions = json['cededRegionIds'];
     return PendingPeace(
       warId: warId,
       fromCountryId: fromCountryId,
       day: _asInt(json['day']),
       offer: offer,
+      kind: PeaceProposalKind.fromCode(json['kind']?.toString()),
+      cededRegionIds: rawRegions is List
+          ? rawRegions.map((value) => value.toString()).toList(growable: false)
+          : const [],
+      cededToId: json['cededToId']?.toString() ?? '',
+      mediatorId: json['mediatorId']?.toString() ?? '',
+      sweetener: json['sweetener']?.toString() ?? '',
+      text: json['text']?.toString() ?? '',
+    );
+  }
+}
+
+/// Вид входящего официального письма, требующего ответа игрока.
+enum NoteKind {
+  troopWarning('troop_warning', 'Предупреждение о войсках у границы');
+
+  const NoteKind(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static NoteKind? fromCode(String? code) {
+    for (final kind in values) {
+      if (kind.code == code) return kind;
+    }
+    return null;
+  }
+}
+
+/// Официальное письмо от ИИ, которое ждёт ответа игрока.
+class PendingNote {
+  const PendingNote({
+    required this.id,
+    required this.kind,
+    required this.fromCountryId,
+    required this.day,
+    this.troopsAtBorder = 0,
+    this.opposingTroops = 0,
+    this.level = 0,
+    this.warId = '',
+    this.text = '',
+  });
+
+  final String id;
+  final NoteKind kind;
+  final String fromCountryId;
+  final int day;
+
+  /// Войска игрока у границы отправителя, тыс.
+  final double troopsAtBorder;
+
+  /// Войска отправителя на том же участке, тыс.
+  final double opposingTroops;
+
+  /// Уровень напряжённости 0–100.
+  final int level;
+
+  /// Война, к которой относится письмо; пусто — письмо не о войне.
+  final String warId;
+  final String text;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind.code,
+    'fromCountryId': fromCountryId,
+    'day': day,
+    'troopsAtBorder': troopsAtBorder,
+    'opposingTroops': opposingTroops,
+    'level': level,
+    'warId': warId,
+    'text': text,
+  };
+
+  factory PendingNote.fromJson(Map<String, dynamic> json) {
+    final kind = NoteKind.fromCode(json['kind']?.toString());
+    final fromCountryId = json['fromCountryId']?.toString() ?? '';
+    if (kind == null || fromCountryId.isEmpty) {
+      throw const FormatException('Некорректное письмо');
+    }
+    final day = _asInt(json['day']);
+    return PendingNote(
+      id: json['id']?.toString() ?? '$fromCountryId|$day',
+      kind: kind,
+      fromCountryId: fromCountryId,
+      day: day,
+      troopsAtBorder: _asDouble(json['troopsAtBorder']),
+      opposingTroops: _asDouble(json['opposingTroops']),
+      level: _asInt(json['level']),
+      warId: json['warId']?.toString() ?? '',
+      text: json['text']?.toString() ?? '',
     );
   }
 }
@@ -1585,6 +1837,8 @@ class WorldState {
     this.aiDifficulty = AiDifficulty.normal,
     this.pendingEvent,
     this.pendingPeace,
+    this.pendingNote,
+    this.warningDays = const {},
     this.recentEvents = const [],
     this.tutorialDone = true,
     this.ambition = NationalAmbition.survival,
@@ -1644,6 +1898,12 @@ class WorldState {
   /// Предложение мира от ИИ, ожидающее ответа игрока.
   final PendingPeace? pendingPeace;
 
+  /// Официальное письмо от ИИ, ожидающее ответа игрока.
+  final PendingNote? pendingNote;
+
+  /// Дни последних предупреждений о войсках: ключ `AAA|BBB` → день.
+  final Map<String, int> warningDays;
+
   /// Последние идентификаторы событий, чтобы не повторяться.
   final List<String> recentEvents;
 
@@ -1698,6 +1958,9 @@ class WorldState {
     bool clearPendingEvent = false,
     PendingPeace? pendingPeace,
     bool clearPendingPeace = false,
+    PendingNote? pendingNote,
+    bool clearPendingNote = false,
+    Map<String, int>? warningDays,
     List<String>? recentEvents,
     bool? tutorialDone,
     NationalAmbition? ambition,
@@ -1732,6 +1995,8 @@ class WorldState {
       pendingPeace: clearPendingPeace
           ? null
           : pendingPeace ?? this.pendingPeace,
+      pendingNote: clearPendingNote ? null : pendingNote ?? this.pendingNote,
+      warningDays: warningDays ?? this.warningDays,
       recentEvents: recentEvents ?? this.recentEvents,
       tutorialDone: tutorialDone ?? this.tutorialDone,
       ambition: ambition ?? this.ambition,
@@ -1768,6 +2033,8 @@ class WorldState {
     'aiDifficulty': aiDifficulty.code,
     'pendingEvent': pendingEvent?.toJson(),
     'pendingPeace': pendingPeace?.toJson(),
+    'pendingNote': pendingNote?.toJson(),
+    'warningDays': warningDays,
     'recentEvents': recentEvents,
     'tutorialDone': tutorialDone,
     'ambition': ambition.code,
@@ -1942,6 +2209,25 @@ class WorldState {
       }
     }
 
+    PendingNote? pendingNote;
+    final rawNote = json['pendingNote'];
+    if (rawNote is Map<String, dynamic>) {
+      try {
+        pendingNote = PendingNote.fromJson(rawNote);
+      } on FormatException {
+        // Пропускаем повреждённое письмо.
+      }
+    }
+
+    final warningDays = <String, int>{};
+    final rawWarnings = json['warningDays'];
+    if (rawWarnings is Map) {
+      for (final entry in rawWarnings.entries) {
+        final value = entry.value;
+        if (value is num) warningDays[entry.key.toString()] = value.toInt();
+      }
+    }
+
     GameEnd? gameEnd;
     final rawGameEnd = json['gameEnd'];
     if (rawGameEnd is Map<String, dynamic>) {
@@ -1990,6 +2276,8 @@ class WorldState {
           AiDifficulty.normal,
       pendingEvent: pendingEvent,
       pendingPeace: pendingPeace,
+      pendingNote: pendingNote,
+      warningDays: warningDays,
       recentEvents: recentEvents,
       tutorialDone: json['tutorialDone'] != false,
       ambition:

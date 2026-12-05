@@ -148,6 +148,9 @@ void main() {
     expect(find.text('Захваченные территории'), findsOneWidget);
     expect(find.text('Последние бои'), findsOneWidget);
     expect(find.textContaining('заняла Штат Б'), findsOneWidget);
+    expect(find.text('Международная реакция'), findsOneWidget);
+    expect(find.text('Осудить нападение · 1'), findsOneWidget);
+    expect(find.textContaining('Потребовать мира'), findsOneWidget);
     expect(find.text('Вступить в войну'), findsOneWidget);
     expect(find.text('Показать на карте'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -162,5 +165,57 @@ void main() {
     await tester.tap(find.text('Закрыть'));
     await tester.pumpAndSettle();
     expect(find.text('Детали конфликта'), findsNothing);
+  });
+
+  testWidgets('игрок осуждает нападение и требует мира в чужой войне', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = GameController(_world());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: WarSheet(controller: controller, mapEnabled: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Мировые конфликты'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Подробнее'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Осудить нападение · 1'));
+    await tester.pumpAndSettle();
+
+    final war = controller.state.wars.first;
+    expect(war.condemnedBy, contains('CCC'));
+    expect(sim.relationBetween(controller.state, 'CCC', 'AAA'), -15);
+    expect(sim.relationBetween(controller.state, 'CCC', 'BBB'), 8);
+    expect(find.text('Осудить нападение · 1'), findsNothing);
+    expect(find.textContaining('Нападение осудили'), findsOneWidget);
+
+    await tester.tap(find.textContaining('Потребовать мира'));
+    await tester.pumpAndSettle();
+
+    // Побеждающая сторона отказывается прекращать войну и объясняет почему.
+    expect(controller.state.wars, hasLength(1));
+    expect(controller.state.influence, 7);
+    expect(find.text('Решение: требование отклонено.'), findsOneWidget);
+    expect(find.text('Почему принято такое решение'), findsOneWidget);
+    expect(find.textContaining('вынуждены отказать'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

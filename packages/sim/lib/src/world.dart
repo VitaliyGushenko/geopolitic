@@ -6,6 +6,7 @@ import 'endgame.dart';
 import 'events.dart';
 import 'intel.dart';
 import 'models.dart';
+import 'tension.dart';
 import 'war.dart';
 import 'war_join.dart';
 
@@ -75,13 +76,24 @@ WorldTickResult advanceDay(WorldState state) {
   next = _expireDiplomacy(next, nextDay);
   next = _expireIntel(next, nextDay);
   next = advanceWarDay(next, nextDay);
-  next = advanceAlliances(next);
+  next = advanceAlliances(next, threatenedIds: _threatenedIds(next));
   next = advanceAllianceWarJoins(next);
   next = advanceAi(next);
   next = maybeTriggerEvent(next);
   next = updateGameEnd(next);
 
   return WorldTickResult(state: next, summary: summary);
+}
+
+/// Страны ИИ, у границ которых стоят чужие войска: они активнее ищут союзы.
+Set<String> _threatenedIds(WorldState state) {
+  final picture = borderPicture(state);
+  final result = <String>{};
+  for (final id in state.countries.keys) {
+    if (id == state.playerCountryId) continue;
+    if (threatsTo(state, id, picture: picture).isNotEmpty) result.add(id);
+  }
+  return result;
 }
 
 WorldState _expireIntel(WorldState state, int day) {

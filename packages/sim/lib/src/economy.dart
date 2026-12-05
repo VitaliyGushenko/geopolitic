@@ -54,10 +54,14 @@ CountryDayResult applyCountryDay(
   double extraSpending = 0,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
+  final mobilizationSpending =
+      country.gdp * country.mobilization.spendingShare / 365;
   final revenue =
       country.gdp * country.taxRate / 365 * stabilityFactor + extraRevenue;
   final spending =
-      country.gdp * country.totalSpendingShare / 365 + extraSpending;
+      country.gdp * country.totalSpendingShare / 365 +
+      mobilizationSpending +
+      extraSpending;
   final interest = country.debt * config.interestRate / 365;
   final rawBalance = revenue - spending - interest;
 
@@ -84,7 +88,8 @@ CountryDayResult applyCountryDay(
       config.infraGrowthFactor * (country.infraShare - 0.02) +
       0.2 * ((country.stability - 50) / 100) -
       (debtRatio > config.maxDebtRatioForPenalty ? 0.01 : 0.0) +
-      growthBonus;
+      growthBonus -
+      country.mobilization.growthPenalty;
   final growthAnnual = rawGrowth.clamp(config.minGrowth, config.maxGrowth);
   final gdp = math.max(0.1, country.gdp * (1 + growthAnnual / 365));
 
@@ -93,6 +98,8 @@ CountryDayResult applyCountryDay(
   if (country.taxRate > 0.35) stability -= 0.02;
   if (debtRatio > config.maxDebtRatioForPenalty) stability -= 0.03;
   if (rawBalance < 0 && treasury <= 0) stability -= 0.02;
+  if (country.mobilization == MobilizationLevel.partial) stability -= 0.005;
+  if (country.mobilization == MobilizationLevel.full) stability -= 0.01;
   if (growthAnnual > 0.02) stability += 0.01;
   if (stability > 80) stability -= 0.01;
   stability += stabilityBonus;

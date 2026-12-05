@@ -2,9 +2,12 @@ import 'dart:math' as math;
 
 import 'alliances.dart';
 import 'events.dart';
+import 'mobilization.dart';
 import 'models.dart';
 import 'rng.dart';
+import 'tension.dart';
 import 'war.dart';
+import 'war_politics.dart';
 
 AiProfile aiProfileFor(int seed, String countryId) {
   var hash = seed & 0x7fffffff;
@@ -121,6 +124,7 @@ WorldState advanceAi(WorldState state) {
     if ((state.day + index) % 7 == 3) {
       next = _aiDiplomacy(next, current.id);
     }
+    next = aiMobilizeIfLosing(next, current.id);
 
     final candidate = _aiWarCandidate(next, current.id);
     if (candidate != null) candidates.add(candidate);
@@ -142,12 +146,19 @@ WorldState advanceAi(WorldState state) {
     );
     if (result.ok) {
       next = result.state;
+      if (result.warId != null) {
+        next = reactToNewWar(next, result.warId!);
+      }
     }
   }
 
   next = _aiBattles(next);
   next = _aiPeace(next);
+  next = aiMediateWars(next);
   next = maybeAiPeaceOffer(next);
+  next = maybeAiMediation(next);
+  next = advanceWarPolitics(next);
+  next = advanceTension(next);
   next = _maybeAiEvent(next);
   return next;
 }
@@ -246,6 +257,20 @@ WorldState _aiBudget(WorldState state, String countryId) {
     military = math.max(military, 0.045);
     intel = math.max(intel, 0.010);
     social = math.max(0.08, social - 0.01);
+    // Проигрывающая сторона переводит экономику на военные рельсы.
+    for (final war in state.wars) {
+      if (!war.involves(countryId)) continue;
+      if (warScoreFor(state, war, countryId) <= -25) {
+        military = math.max(military, 0.06);
+        tax += 0.02;
+        break;
+      }
+    }
+  }
+  // Войска соседа у границы — повод усилить оборону и разведку.
+  if (threatsTo(state, countryId).isNotEmpty) {
+    military += 0.015;
+    intel += 0.002;
   }
   if (country.stability < 45) {
     social += 0.03;
@@ -277,6 +302,25 @@ WorldState _aiDiplomacy(WorldState state, String countryId) {
   final country = state.countries[countryId];
   if (country == null) return state;
   if (country.aiProfile == AiProfile.isolationist) return state;
+
+  // Сосредоточение войск у границы портит отношения с источником угрозы.
+  final threats = threatsTo(state, countryId);
+  if (threats.isNotEmpty) {
+    final threat = threats.first.fromId;
+    final delta = country.aiProfile == AiProfile.aggressor ? -2 : -4;
+    var next = _changeRelationBetween(state, countryId, threat, delta);
+    if (threat == state.playerCountryId) {
+      next = _withNews(
+        next,
+        title: 'Дипломатия',
+        body:
+            '${_countryName(next, countryId)} обеспокоена вашими войсками '
+            'у границы ($delta).',
+        type: 'diplomacy',
+      );
+    }
+    return next;
+  }
 
   final neighbors = state.countries.keys
       .where(

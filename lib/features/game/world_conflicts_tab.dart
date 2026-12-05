@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
+import '../diplomacy/official_letter_dialog.dart';
 
 const Color _attackerColor = Color(0xFFFF7B7B);
 const Color _defenderColor = Color(0xFF6BA8FF);
@@ -222,6 +223,28 @@ class _ConflictDetailsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final current = sim.warById(controller.state, war.id);
+        if (current == null) {
+          return AlertDialog(
+            title: const Text('Война завершена'),
+            content: const Text('Этот конфликт больше не идёт.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Закрыть'),
+              ),
+            ],
+          );
+        }
+        return _buildDialog(context, current);
+      },
+    );
+  }
+
+  Widget _buildDialog(BuildContext context, sim.War war) {
     final state = controller.state;
     final attackerName = _name(state, war.attackerId);
     final defenderName = _name(state, war.defenderId);
@@ -236,6 +259,12 @@ class _ConflictDetailsDialog extends StatelessWidget {
     );
     final score = sim.warScoreFor(state, war, war.attackerId);
     final playerInvolved = war.involves(state.playerCountryId);
+    final playerId = state.playerCountryId;
+    final canCondemnAttacker =
+        !war.isAttackerSide(playerId) && !war.condemnedBy.contains(playerId);
+    final canCondemnDefender =
+        !war.isDefenderSide(playerId) &&
+        !war.defenderCondemnedBy.contains(playerId);
 
     return AlertDialog(
       title: Row(
@@ -399,6 +428,10 @@ class _ConflictDetailsDialog extends StatelessWidget {
                 ],
               ],
               const SizedBox(height: 16),
+              const _SectionTitle('Международная реакция'),
+              const SizedBox(height: 8),
+              _ReactionBlock(war: war, state: state),
+              const SizedBox(height: 16),
               const _SectionTitle('Последние бои'),
               const SizedBox(height: 8),
               if (war.battles.isEmpty)
@@ -423,6 +456,29 @@ class _ConflictDetailsDialog extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Закрыть'),
         ),
+        if (canCondemnAttacker)
+          OutlinedButton.icon(
+            onPressed: () => _condemn(context, war, sim.WarSide.attacker),
+            icon: const Icon(Icons.gavel, size: 18),
+            label: const Text('Осудить нападение · 1'),
+          ),
+        if (canCondemnDefender)
+          OutlinedButton.icon(
+            onPressed: () => _condemn(context, war, sim.WarSide.defender),
+            icon: const Icon(Icons.gavel, size: 18),
+            label: const Text('Осудить оборону · 1'),
+          ),
+        if (!playerInvolved)
+          FilledButton.tonalIcon(
+            onPressed: state.influence >= sim.ceasefireInfluenceCost
+                ? () => _mediate(context, war)
+                : null,
+            icon: const Icon(Icons.campaign_outlined, size: 18),
+            label: Text(
+              'Потребовать мира · ${sim.ceasefireInfluenceCost} · '
+              '${controller.ceasefireChance(war.id)}%',
+            ),
+          ),
         if (!playerInvolved)
           FilledButton.tonalIcon(
             onPressed: () => _joinWar(context),
@@ -439,6 +495,33 @@ class _ConflictDetailsDialog extends StatelessWidget {
     );
   }
 
+  void _condemn(BuildContext context, sim.War war, sim.WarSide side) {
+    final outcome = controller.condemnWar(war.id, side);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(outcome.message)));
+  }
+
+  Future<void> _mediate(BuildContext context, sim.War war) async {
+    final outcome = controller.demandCeasefire(war.id);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(outcome.message)));
+    final decision = outcome.decision;
+    if (outcome.accepted || decision == null || !context.mounted) return;
+    await showOfficialLetterDialog(
+      context,
+      state: controller.state,
+      fromCountryId: outcome.decisionBy,
+      title: 'Посредничество отвергнуто',
+      body:
+          'Мы получили ваше требование прекратить войну, но вынуждены '
+          'отказать. ${outcome.message}',
+      decision: decision,
+      rejectedLabel: 'Решение: требование отклонено.',
+    );
+  }
+
   Future<void> _joinWar(BuildContext context) async {
     final action = await showDialog<_JoinWarAction>(
       context: context,
@@ -451,6 +534,87 @@ class _ConflictDetailsDialog extends StatelessWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _ReactionBlock extends StatelessWidget {
+  const _ReactionBlock({required this.war, required this.state});
+
+  final sim.War war;
+  final sim.WorldState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final attackerNames = war.condemnedBy
+        .map((id) => _name(state, id))
+        .toList(growable: false);
+    final defenderNames = war.defenderCondemnedBy
+        .map((id) => _name(state, id))
+        .toList(growable: false);
+    if (attackerNames.isEmpty && defenderNames.isEmpty) {
+      return Text(
+        'Пока никто не выступил с осуждением. Страны реагируют на новые '
+        'войны и могут осудить любую из сторон.',
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: 0.45),
+          fontSize: 11,
+          height: 1.35,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (attackerNames.isNotEmpty)
+          _ReactionRow(
+            color: _attackerColor,
+            label: 'Нападение осудили',
+            names: attackerNames,
+          ),
+        if (defenderNames.isNotEmpty)
+          _ReactionRow(
+            color: _defenderColor,
+            label: 'Оборону осудили',
+            names: defenderNames,
+          ),
+      ],
+    );
+  }
+}
+
+class _ReactionRow extends StatelessWidget {
+  const _ReactionRow({
+    required this.color,
+    required this.label,
+    required this.names,
+  });
+
+  final Color color;
+  final String label;
+  final List<String> names;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SideDot(color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '$label: ${names.join(', ')}',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.75),
+                fontSize: 12,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

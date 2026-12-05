@@ -8,6 +8,7 @@ import '../../services/game/save_repository.dart';
 import '../../services/game/world_factory.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
+import '../diplomacy/note_dialog.dart';
 import '../events/event_dialog.dart';
 import '../endgame/ambition_dialog.dart';
 import '../endgame/game_end_dialog.dart';
@@ -232,6 +233,17 @@ class _MapScreenState extends State<MapScreen> {
         await showPendingPeaceDialog(context, game);
         if (!mounted) return;
         _saves.autosave(game.state);
+      }
+
+      if (game.state.pendingNote != null) {
+        final message = await showPendingNoteDialog(context, game);
+        if (!mounted) return;
+        _saves.autosave(game.state);
+        if (message != null) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(message)));
+        }
       }
 
       if (game.state.pendingEvent != null) {

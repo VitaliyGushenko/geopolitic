@@ -2,75 +2,134 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/country_flag.dart';
 
 bool _peaceDialogShowing = false;
 
-Future<void> showPendingPeaceDialog(
+/// Показывает предложение мира и возвращает текст результата.
+Future<String?> showPendingPeaceDialog(
   BuildContext context,
   GameController controller,
 ) async {
-  if (_peaceDialogShowing) return;
+  if (_peaceDialogShowing) return null;
   final pending = controller.pendingPeace;
-  if (pending == null) return;
+  if (pending == null) return null;
   final war = controller.warById(pending.warId);
   if (war == null) {
     controller.rejectPeaceOffer();
-    return;
+    return null;
   }
 
   _peaceDialogShowing = true;
   try {
-    await showDialog<void>(
+    return await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (context) {
-        final from = controller.state.countries[pending.fromCountryId];
+        final state = controller.state;
+        final from = state.countries[pending.fromCountryId];
+        final mediator = pending.mediatorId.isEmpty
+            ? null
+            : state.countries[pending.mediatorId];
         final score = controller.warScore(pending.warId);
-        final capitulation = pending.offer == sim.PeaceOffer.capitulate;
+        final playerId = state.playerCountryId;
+        final toPlayer = pending.cededToId == playerId;
+        final regionNames = pending.cededRegionIds
+            .map((id) => state.regions[id]?.name ?? id)
+            .toList(growable: false);
+
+        final title = switch (pending.kind) {
+          sim.PeaceProposalKind.aiOffer => 'Предложение мира',
+          sim.PeaceProposalKind.ceasefireCounter => 'Условие прекращения огня',
+          sim.PeaceProposalKind.mediatorPlan => 'Мирный план посредника',
+        };
+        final description = pending.text.isNotEmpty
+            ? pending.text
+            : '${from?.name ?? pending.fromCountryId} '
+                  '${pending.offer == sim.PeaceOffer.capitulate ? 'готова капитулировать' : 'предлагает белый мир'}.';
+
         return AlertDialog(
-          title: const Text('Предложение мира'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${from?.name ?? pending.fromCountryId} '
-                '${capitulation ? 'готова капитулировать' : 'предлагает белый мир'}.',
-                style: const TextStyle(height: 1.4),
-              ),
-              const SizedBox(height: 12),
-              _InfoRow(
-                label: 'Военный счёт',
-                value: score > 0 ? '+$score' : '$score',
-              ),
-              _InfoRow(
-                label: 'Предложение',
-                value: capitulation ? 'Капитуляция и репарации' : 'Белый мир',
-              ),
-              if (capitulation)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Противник выплатит репарации, но сохранит свои регионы.',
-                    style: TextStyle(fontSize: 11, height: 1.35),
+          title: Text(title),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CountryFlag(
+                        countryId: pending.fromCountryId,
+                        width: 28,
+                        height: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          from?.name ?? pending.fromCountryId,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      if (mediator != null) ...[
+                        const Icon(Icons.handshake_outlined, size: 16),
+                        const SizedBox(width: 4),
+                        Text('посредник: ${mediator.name}'),
+                      ],
+                    ],
                   ),
-                ),
-            ],
+                  const SizedBox(height: 10),
+                  Text(description, style: const TextStyle(height: 1.4)),
+                  const SizedBox(height: 12),
+                  _InfoRow(
+                    label: 'Военный счёт',
+                    value: score > 0 ? '+$score' : '$score',
+                  ),
+                  _InfoRow(label: 'Предложение', value: pending.offer.label),
+                  if (pending.hasTerritories)
+                    _InfoRow(
+                      label: toPlayer ? 'К вам отходят' : 'От вас отходят',
+                      value: regionNames.join(', '),
+                    ),
+                  if (pending.sweetener.isNotEmpty)
+                    _InfoRow(
+                      label: 'Бонус посредника',
+                      value: _sweetenerLabel(pending.sweetener),
+                    ),
+                  if (pending.offer == sim.PeaceOffer.capitulate)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Противник выплатит репарации.',
+                        style: TextStyle(fontSize: 11, height: 1.35),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () {
                 controller.rejectPeaceOffer();
-                Navigator.of(context).pop();
+                Navigator.of(context).pop('Вы отклонили предложение мира.');
               },
-              child: const Text('Продолжить войну'),
+              child: Text(
+                pending.kind == sim.PeaceProposalKind.aiOffer
+                    ? 'Продолжить войну'
+                    : 'Отклонить',
+              ),
             ),
             FilledButton(
               onPressed: () {
-                controller.acceptPeaceOffer();
-                Navigator.of(context).pop();
+                final outcome = controller.acceptPeaceOffer();
+                Navigator.of(context).pop(outcome.message);
               },
-              child: Text(capitulation ? 'Принять капитуляцию' : 'Принять мир'),
+              child: Text(switch (pending.kind) {
+                sim.PeaceProposalKind.aiOffer => 'Принять мир',
+                sim.PeaceProposalKind.ceasefireCounter => 'Принять условия',
+                sim.PeaceProposalKind.mediatorPlan => 'Принять план',
+              }),
             ),
           ],
         );
@@ -79,6 +138,14 @@ Future<void> showPendingPeaceDialog(
   } finally {
     _peaceDialogShowing = false;
   }
+}
+
+String _sweetenerLabel(String sweetener) {
+  return switch (sweetener) {
+    'trade' => 'Торговое соглашение',
+    'sanctions' => 'Снятие санкций',
+    _ => 'Экономическая помощь',
+  };
 }
 
 class _InfoRow extends StatelessWidget {
@@ -92,6 +159,7 @@ class _InfoRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Text(
@@ -102,7 +170,14 @@ class _InfoRow extends StatelessWidget {
               ),
             ),
           ),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
         ],
       ),
     );

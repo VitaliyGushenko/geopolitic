@@ -120,4 +120,55 @@ void main() {
     expect(controller.state.regions['BBB-1']!.isOccupied, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('штаб войны: требование мира и мобилизация', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = GameController(warState());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(body: WarSheet(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Политический торг'), findsOneWidget);
+    expect(find.textContaining('Потребовать мира'), findsOneWidget);
+
+    await tester.tap(find.textContaining('Потребовать мира'));
+    await tester.pumpAndSettle();
+
+    // Проигрывающий противник соглашается на мир, но с условием по регионам.
+    final pending = controller.state.pendingPeace;
+    expect(pending, isNotNull);
+    expect(pending!.kind, sim.PeaceProposalKind.ceasefireCounter);
+    expect(pending.cededToId, 'AAA');
+    expect(pending.cededRegionIds, ['BBB-1']);
+    expect(controller.state.influence, 8);
+
+    final armyBefore = controller.state.player.army;
+    await tester.tap(find.text('Всеобщая мобилизация'));
+    await tester.pumpAndSettle();
+
+    expect(controller.state.player.army, greaterThan(armyBefore));
+    expect(controller.state.player.mobilization, sim.MobilizationLevel.full);
+    expect(controller.state.player.mobilizedDay, controller.state.day);
+
+    await tester.tap(find.text('Отменить мобилизацию'));
+    await tester.pumpAndSettle();
+
+    expect(controller.state.player.mobilization, sim.MobilizationLevel.none);
+    expect(controller.state.player.army, closeTo(armyBefore, 0.001));
+    expect(tester.takeException(), isNull);
+  });
 }

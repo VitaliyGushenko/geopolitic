@@ -553,7 +553,9 @@ void main() {
       expect(result.ok, isTrue);
       expect(result.state.pendingPeace, isNull);
       expect(result.state.wars, isEmpty);
-      expect(result.state.regions['BBB-1']!.ownerId, 'BBB');
+      // Проигравший ИИ уступает занятые регионы вместе с капитуляцией.
+      expect(result.state.regions['BBB-1']!.ownerId, 'AAA');
+      expect(result.state.regions['BBB-2']!.ownerId, 'AAA');
       expect(result.state.regions['BBB-1']!.isOccupied, isFalse);
       expect(result.state.player.treasury, greaterThan(state.player.treasury));
     });

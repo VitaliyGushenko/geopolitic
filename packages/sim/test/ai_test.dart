@@ -165,7 +165,7 @@ void main() {
       state = advanceAi(state.copyWith(day: state.day + 1));
     }
 
-    expect(state.wars, isEmpty);
+    expect(state.wars.any((war) => war.involves('AAA')), isFalse);
   });
 
   test('ИИ ведёт бои в своей войне', () {

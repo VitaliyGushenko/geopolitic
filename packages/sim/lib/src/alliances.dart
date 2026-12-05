@@ -866,10 +866,13 @@ AllianceOutcome _finalizeRequest(
   );
 }
 
-WorldState advanceAlliances(WorldState state) {
+WorldState advanceAlliances(
+  WorldState state, {
+  Set<String> threatenedIds = const {},
+}) {
   var next = _expireAllianceRequests(state);
   next = _autoVotePending(next);
-  next = _aiAllianceActions(next);
+  next = _aiAllianceActions(next, threatenedIds);
   return next;
 }
 
@@ -945,7 +948,7 @@ WorldState _autoVotePending(WorldState state) {
   return next;
 }
 
-WorldState _aiAllianceActions(WorldState state) {
+WorldState _aiAllianceActions(WorldState state, Set<String> threatenedIds) {
   var next = state;
   if (next.alliances.length >= maxWorldAlliances) return next;
   final countries = next.countries.values.toList()
@@ -958,16 +961,21 @@ WorldState _aiAllianceActions(WorldState state) {
     if (current == null || current.aiProfile == AiProfile.isolationist) {
       continue;
     }
-    final type = current.aiProfile == AiProfile.trader
+    // Страна, у границ которой стоят чужие войска, ищет защиты в союзах.
+    final threatened = threatenedIds.contains(country.id);
+    final type = threatened
+        ? AllianceType.military
+        : current.aiProfile == AiProfile.trader
         ? AllianceType.trade
         : AllianceType.military;
-    final chance = switch (current.aiProfile) {
+    final baseChance = switch (current.aiProfile) {
       AiProfile.defender => type == AllianceType.military ? 0.035 : 0.01,
       AiProfile.opportunist => type == AllianceType.military ? 0.02 : 0.01,
       AiProfile.aggressor => type == AllianceType.military ? 0.01 : 0.003,
       AiProfile.trader => type == AllianceType.trade ? 0.045 : 0.003,
       AiProfile.isolationist => 0.0,
     };
+    final chance = threatened ? baseChance * 3 : baseChance;
     if (random01(next.seed, next.day, 'ai-alliance|${country.id}') >= chance) {
       continue;
     }

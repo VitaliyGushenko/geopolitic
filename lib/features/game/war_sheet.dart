@@ -2,6 +2,8 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/format.dart';
+import '../diplomacy/official_letter_dialog.dart';
 import '../map/map_focus.dart';
 import '../war/strategic_attack_dialog.dart';
 import 'alliances_tab.dart';
@@ -393,8 +395,176 @@ class _WarSheetState extends State<WarSheet> {
               height: 1.35,
             ),
           ),
+          const SizedBox(height: 14),
+          const _SectionTitle('Политический торг'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed:
+                    controller.state.influence >= sim.ceasefireInfluenceCost
+                    ? () =>
+                          _runPolitics(war, controller.demandCeasefire(war.id))
+                    : null,
+                icon: const Icon(Icons.campaign_outlined, size: 18),
+                label: Text(
+                  'Потребовать мира · ${sim.ceasefireInfluenceCost} · '
+                  '${controller.ceasefireChance(war.id)}%',
+                ),
+              ),
+              if (controller.mobilizationLevel == sim.MobilizationLevel.none)
+                FilledButton.tonalIcon(
+                  onPressed: controller.partialMobilizationPlan.available
+                      ? () => _runMobilization(sim.MobilizationLevel.partial)
+                      : null,
+                  icon: const Icon(Icons.groups_2_outlined, size: 18),
+                  label: const Text('Частичная мобилизация'),
+                ),
+              if (controller.mobilizationLevel != sim.MobilizationLevel.full)
+                FilledButton.tonalIcon(
+                  onPressed: controller.mobilizationPlan.available
+                      ? () => _runMobilization(sim.MobilizationLevel.full)
+                      : null,
+                  icon: const Icon(Icons.groups_outlined, size: 18),
+                  label: const Text('Всеобщая мобилизация'),
+                ),
+              if (controller.canDemobilize)
+                OutlinedButton.icon(
+                  onPressed: _runDemobilization,
+                  icon: const Icon(Icons.person_remove_outlined, size: 18),
+                  label: const Text('Отменить мобилизацию'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _politicsHint(war, playerId),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _mobilizationHint(),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+              height: 1.35,
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  String _politicsHint(sim.War war, String playerId) {
+    final own = war.isAttackerSide(playerId)
+        ? war.condemnedBy
+        : war.defenderCondemnedBy;
+    final enemy = war.isAttackerSide(playerId)
+        ? war.defenderCondemnedBy
+        : war.condemnedBy;
+    final parts = <String>[];
+    if (own.isNotEmpty) {
+      parts.add('вашу сторону осудили ${own.length} стр.');
+    }
+    if (enemy.isNotEmpty) {
+      parts.add('противника осудили ${enemy.length} стр.');
+    }
+    final enemyMobilization = controller
+        .state
+        .countries[war.opponentLeaderOf(playerId)]
+        ?.mobilization;
+    if (enemyMobilization != null && enemyMobilization.isActive) {
+      parts.add('у противника ${enemyMobilization.label.toLowerCase()}');
+    }
+    if (parts.isEmpty) {
+      return 'Требование мира опирается на ваше влияние, ход войны и '
+          'отношения. Противник может согласиться, отказать или выставить '
+          'условия по территориям.';
+    }
+    return 'Международная реакция: ${parts.join(', ')}. Осуждение противника '
+        'повышает шанс мира и репараций.';
+  }
+
+  Future<void> _runPolitics(sim.War war, sim.WarPoliticsOutcome outcome) async {
+    _showMessage(outcome.message, outcome.ok && outcome.accepted);
+    final decision = outcome.decision;
+    if (outcome.accepted || decision == null || !mounted) return;
+    final fromId = outcome.decisionBy.isNotEmpty
+        ? outcome.decisionBy
+        : war.opponentLeaderOf(controller.state.playerCountryId);
+    await showOfficialLetterDialog(
+      context,
+      state: controller.state,
+      fromCountryId: fromId,
+      title: 'Требование отвергнуто',
+      body:
+          'Мы получили ваше требование прекратить огонь, но вынуждены '
+          'отказать. ${outcome.message}',
+      decision: decision,
+      rejectedLabel: 'Решение: требование отклонено.',
+    );
+  }
+
+  String _mobilizationHint() {
+    final level = controller.mobilizationLevel;
+    final player = controller.state.player;
+    if (level.isActive) {
+      final growth = (level.growthPenalty * 100).toStringAsFixed(1);
+      final spending = (level.spendingShare * 100).toStringAsFixed(1);
+      return '${level.label}: призвано '
+          '${_num(player.mobilizationRaised, 1)} тыс. '
+          'Экономика: −$growth% роста ВВП в год, +$spending% ВВП расходов. '
+          'Отмена вернёт солдат к мирной жизни и снимет нагрузку.';
+    }
+    final partial = controller.partialMobilizationPlan;
+    final full = controller.mobilizationPlan;
+    final parts = <String>[];
+    if (partial.available) {
+      parts.add(
+        'частичная: ${_num(partial.recruits, 1)} тыс. за '
+        '${_money(partial.cost)}, стабильность −'
+        '${partial.stabilityCost.toStringAsFixed(0)}',
+      );
+    } else if (partial.blockReason != null) {
+      parts.add('частичная: ${partial.blockReason}');
+    }
+    if (full.available) {
+      parts.add(
+        'всеобщая: ${_num(full.recruits, 1)} тыс. за '
+        '${_money(full.cost)}, стабильность −'
+        '${full.stabilityCost.toStringAsFixed(0)}',
+      );
+    } else if (full.blockReason != null) {
+      parts.add('всеобщая: ${full.blockReason}');
+    }
+    return parts.join(' · ');
+  }
+
+  void _runMobilization(sim.MobilizationLevel target) {
+    final plan = target == sim.MobilizationLevel.partial
+        ? controller.partialMobilizationPlan
+        : controller.mobilizationPlan;
+    if (!plan.available) return;
+    controller.mobilize(target: target);
+    _showMessage(
+      '${target.label}: в армию призвано '
+      '${_num(plan.recruits, 1)} тыс. солдат.',
+      true,
+    );
+  }
+
+  void _runDemobilization() {
+    controller.demobilize();
+    _showMessage(
+      'Мобилизация отменена. Экономическая нагрузка снята, '
+      'солдаты возвращаются к мирной жизни.',
+      true,
     );
   }
 
@@ -585,6 +755,18 @@ class _EmptyState extends StatelessWidget {
 
 DateTime _dateForDay(int day) =>
     sim.WorldState.startDate.add(Duration(days: day));
+
+String _num(double value, [int digits = 1]) {
+  final text = value.toStringAsFixed(digits);
+  final parts = text.split('.');
+  final integer = parts[0].replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ' ',
+  );
+  return parts.length > 1 ? '$integer,${parts[1]}' : integer;
+}
+
+String _money(double value) => formatMoney(value);
 
 const List<String> _months = [
   'января',

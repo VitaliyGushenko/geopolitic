@@ -327,6 +327,7 @@ WorldState endGame(WorldState state, GameEndReason reason) {
     gameEndAcknowledged: false,
     clearPendingEvent: true,
     clearPendingPeace: true,
+    clearPendingNote: true,
   );
 }
 

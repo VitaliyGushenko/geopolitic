@@ -10,6 +10,8 @@ Future<void> showOfficialLetterDialog(
   required String title,
   required String body,
   required sim.DiplomaticDecision decision,
+  String acceptedLabel = 'Решение: предложение принято.',
+  String rejectedLabel = 'Решение: предложение отклонено.',
 }) {
   return showDialog<void>(
     context: context,
@@ -19,6 +21,8 @@ Future<void> showOfficialLetterDialog(
       title: title,
       body: body,
       decision: decision,
+      acceptedLabel: acceptedLabel,
+      rejectedLabel: rejectedLabel,
     ),
   );
 }
@@ -30,6 +34,8 @@ class _OfficialLetterDialog extends StatelessWidget {
     required this.title,
     required this.body,
     required this.decision,
+    required this.acceptedLabel,
+    required this.rejectedLabel,
   });
 
   final sim.WorldState state;
@@ -37,6 +43,8 @@ class _OfficialLetterDialog extends StatelessWidget {
   final String title;
   final String body;
   final sim.DiplomaticDecision decision;
+  final String acceptedLabel;
+  final String rejectedLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -140,9 +148,7 @@ class _OfficialLetterDialog extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    decision.accepted
-                        ? 'Решение: предложение принято.'
-                        : 'Решение: предложение отклонено.',
+                    decision.accepted ? acceptedLabel : rejectedLabel,
                     style: TextStyle(
                       color: ink,
                       fontFamily: 'serif',

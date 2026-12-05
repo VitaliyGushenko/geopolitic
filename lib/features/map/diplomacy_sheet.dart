@@ -243,6 +243,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   const SizedBox(height: 8),
                   ..._buildSanctions(context, influence),
                   const SizedBox(height: 18),
+                  _SectionTitle('Граница'),
+                  const SizedBox(height: 8),
+                  _buildBorderSection(context, revealed),
+                  const SizedBox(height: 18),
                   _SectionTitle('Война'),
                   const SizedBox(height: 8),
                   _buildWarSection(context, influence),
@@ -430,6 +434,127 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
       );
     }
     return widgets;
+  }
+
+  Widget _buildBorderSection(BuildContext context, bool revealed) {
+    final to = game.borderTensionTo(countryId);
+    final from = game.borderTensionFrom(countryId);
+    final lines = <String>[];
+    if (to.troops > 0) {
+      lines.add(
+        'Ваши войска у границы: ${_num(to.troops, 1)} тыс. '
+        '(${(to.share * 100).round()}% армии).',
+      );
+      lines.add(
+        to.isThreat
+            ? 'Это сосредоточение сил: сосед стянет войска навстречу и может '
+                  'начать частичную мобилизацию.'
+            : to.isAlert
+            ? 'Сосед уже заметил сосредоточение и может прислать официальное '
+                  'письмо с требованием отвести войска.'
+            : 'Обычный гарнизон, угрозы для соседа нет.',
+      );
+    } else {
+      lines.add('У границы нет ваших войск.');
+    }
+    if (!revealed) {
+      lines.add(
+        'Войска соседа у вашей границы известны только после разведки.',
+      );
+    } else if (from.troops > 0) {
+      lines.add(
+        'Их войска у вашей границы: ${_num(from.troops, 1)} тыс.'
+        '${from.isThreat
+            ? ' — сосредоточение сил против вас.'
+            : from.isAlert
+            ? ' — сосредоточение, за которым следят.'
+            : '.'}',
+      );
+    }
+    if (game.mobilizationLevel.isActive) {
+      lines.add(
+        'Ваша мобилизация: '
+        '${game.mobilizationLevel.label.toLowerCase()}. '
+        'Пока она активна, экономика несёт повышенные расходы.',
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: to.isAlert || (revealed && from.isAlert)
+              ? const Color(0x55FFD166)
+              : Colors.white.withValues(alpha: 0.05),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final line in lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                line,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 11,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          if (to.troops > 0) ...[
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: () {
+                game.withdrawTroopsFromBorder(countryId);
+                _showMessage(
+                  'Войска отведены от границы. Отношения улучшились на 5.',
+                  true,
+                );
+              },
+              icon: const Icon(Icons.undo, size: 18),
+              label: const Text('Отвести войска'),
+            ),
+          ],
+          if (game.mobilizationLevel == sim.MobilizationLevel.none &&
+              (to.isAlert || (revealed && from.isAlert))) ...[
+            const SizedBox(height: 6),
+            FilledButton.tonalIcon(
+              onPressed: game.partialMobilizationPlan.available
+                  ? () {
+                      final plan = game.partialMobilizationPlan;
+                      game.mobilize(target: sim.MobilizationLevel.partial);
+                      _showMessage(
+                        'Частичная мобилизация: призвано '
+                        '${_num(plan.recruits, 1)} тыс. солдат.',
+                        true,
+                      );
+                    }
+                  : null,
+              icon: const Icon(Icons.groups_2_outlined, size: 18),
+              label: const Text('Частичная мобилизация'),
+            ),
+          ],
+          if (game.mobilizationLevel.isActive) ...[
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: () {
+                game.demobilize();
+                _showMessage(
+                  'Мобилизация отменена. Нагрузка на экономику снижена.',
+                  true,
+                );
+              },
+              icon: const Icon(Icons.person_remove_outlined, size: 18),
+              label: const Text('Отменить мобилизацию'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _buildWarSection(BuildContext context, int influence) {
