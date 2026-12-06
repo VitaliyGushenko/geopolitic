@@ -4,12 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'map_data.dart';
+import 'map_layers.dart';
 
 /// Кэш цветов стран: один и тот же ISO-код всегда одного цвета.
 class MapColors {
-  MapColors(this.colorIndex);
+  MapColors(this.colorIndex, {this.colorblind = false});
 
   final Map<String, int> colorIndex;
+  final bool colorblind;
   final Map<String, ui.Color> _cache = {};
 
   static const List<ui.Color> _palette = [
@@ -27,6 +29,21 @@ class MapColors {
     ui.Color(0xFF4F6A7A),
   ];
 
+  static const List<ui.Color> _colorblindPalette = [
+    ui.Color(0xFF4E79A7),
+    ui.Color(0xFFF28E2B),
+    ui.Color(0xFF59A14F),
+    ui.Color(0xFFB07AA1),
+    ui.Color(0xFF76B7B2),
+    ui.Color(0xFFEDC948),
+    ui.Color(0xFFFF9DA7),
+    ui.Color(0xFF9C755F),
+    ui.Color(0xFFBAB0AC),
+    ui.Color(0xFF6B8E23),
+    ui.Color(0xFF8C6BB1),
+    ui.Color(0xFF2F4B7C),
+  ];
+
   ui.Color forCountry(String id, {bool selected = false, bool dimmed = false}) {
     final key = '$id|$selected|$dimmed';
     final cached = _cache[key];
@@ -37,10 +54,11 @@ class MapColors {
       hash = (hash * 31 + code) & 0x7fffffff;
     }
 
+    final palette = colorblind ? _colorblindPalette : _palette;
     final assigned = colorIndex[id];
     var color = assigned == null
-        ? _palette[hash % _palette.length]
-        : _palette[assigned % _palette.length];
+        ? palette[hash % palette.length]
+        : palette[assigned % palette.length];
     if (selected) {
       color = ui.Color.lerp(color, const ui.Color(0xFFD7E3FF), 0.35)!;
     }
@@ -61,14 +79,21 @@ class WorldMapPainter extends CustomPainter {
     this.selectedCountry,
     this.selectedRegion,
     this.playerCountryId,
+    this.selectedRegionIds = const {},
+    this.playerRegionIds = const {},
     this.occupations = const {},
     this.owners = const {},
+    this.ownerBorderPaths = const {},
     this.attackableRegionIds = const {},
     this.warSourceRegionId,
     this.warTargetRegionId,
     this.redeployTargetRegionId,
     this.focusCountryIds = const {},
     this.focusCountryColors = const {},
+    this.layer = MapLayer.political,
+    this.layerCountryColors = const {},
+    this.layerRegionColors = const {},
+    this.drawWarArrows = true,
   });
 
   final WorldMapData data;
@@ -78,11 +103,21 @@ class WorldMapPainter extends CustomPainter {
   final int? selectedRegion;
   final String? playerCountryId;
 
+  /// Регионы, которые сейчас контролирует выбранная страна.
+  final Set<String> selectedRegionIds;
+
+  /// Регионы, которые сейчас контролирует игрок.
+  final Set<String> playerRegionIds;
+
   /// regionId -> страна-оккупант.
   final Map<String, String> occupations;
 
   /// regionId -> фактический владелец (для аннексий).
   final Map<String, String> owners;
+
+  /// Объединённые контуры стран, у которых изменились владения.
+  /// Позволяют не рисовать старую границу поверх аннексированных регионов.
+  final Map<String, ui.Path> ownerBorderPaths;
 
   /// Регионы, доступные для атаки из выбранной своей области.
   final Set<String> attackableRegionIds;
@@ -95,6 +130,12 @@ class WorldMapPainter extends CustomPainter {
 
   /// Цвет стороны конфликта для каждой подсвеченной страны.
   final Map<String, ui.Color> focusCountryColors;
+
+  /// Текущий слой карты и его цвета.
+  final MapLayer layer;
+  final Map<String, ui.Color> layerCountryColors;
+  final Map<String, ui.Color> layerRegionColors;
+  final bool drawWarArrows;
 
   final ui.Paint _ocean = ui.Paint()..color = const ui.Color(0xFF08111F);
   final ui.Paint _fill = ui.Paint()..style = ui.PaintingStyle.fill;
@@ -150,30 +191,53 @@ class WorldMapPainter extends CustomPainter {
       _paintChangedOwners(canvas, visible);
       _paintOccupations(canvas, visible, pixelsPerUnit);
       _paintCountryBorders(canvas, visible, borderWidth);
+      _paintOwnerBorders(canvas, visible, borderWidth);
     } else {
       _paintRegions(canvas, visible, borderWidth, pixelsPerUnit);
     }
 
-    final selectedCountryData = selectedCountry == null
-        ? null
-        : data.countries[selectedCountry];
-    if (selectedCountryData != null &&
-        selectedCountryData.bounds.overlaps(visible)) {
-      _highlight
-        ..color = const ui.Color(0xFFB8CBFF)
-        ..strokeWidth = (2.0 / pixelsPerUnit).clamp(0.00001, 0.05);
-      canvas.drawPath(selectedCountryData.path, _highlight);
+    if (selectedRegionIds.isNotEmpty) {
+      _paintRegionOutlines(
+        canvas,
+        visible,
+        selectedRegionIds,
+        const ui.Color(0xFFB8CBFF),
+        pixelsPerUnit,
+        width: 2.0,
+      );
+    } else {
+      final selectedCountryData = selectedCountry == null
+          ? null
+          : data.countries[selectedCountry];
+      if (selectedCountryData != null &&
+          selectedCountryData.bounds.overlaps(visible)) {
+        _highlight
+          ..color = const ui.Color(0xFFB8CBFF)
+          ..strokeWidth = (2.0 / pixelsPerUnit).clamp(0.00001, 0.05);
+        canvas.drawPath(selectedCountryData.path, _highlight);
+      }
     }
 
-    final playerCountryData = playerCountryId == null
-        ? null
-        : data.countries[playerCountryId];
-    if (playerCountryData != null &&
-        playerCountryData.bounds.overlaps(visible)) {
-      _highlight
-        ..color = const ui.Color(0xFFFFD166)
-        ..strokeWidth = (2.5 / pixelsPerUnit).clamp(0.00001, 0.06);
-      canvas.drawPath(playerCountryData.path, _highlight);
+    if (playerRegionIds.isNotEmpty) {
+      _paintRegionOutlines(
+        canvas,
+        visible,
+        playerRegionIds,
+        const ui.Color(0xFFFFD166),
+        pixelsPerUnit,
+        width: 2.5,
+      );
+    } else {
+      final playerCountryData = playerCountryId == null
+          ? null
+          : data.countries[playerCountryId];
+      if (playerCountryData != null &&
+          playerCountryData.bounds.overlaps(visible)) {
+        _highlight
+          ..color = const ui.Color(0xFFFFD166)
+          ..strokeWidth = (2.5 / pixelsPerUnit).clamp(0.00001, 0.06);
+        canvas.drawPath(playerCountryData.path, _highlight);
+      }
     }
 
     _paintWarOverlay(canvas, visible, pixelsPerUnit);
@@ -192,6 +256,24 @@ class WorldMapPainter extends CustomPainter {
 
     if (selectedRegionData != null && cameraScale > 0.75) {
       _paintRegionLabel(canvas, size, selectedRegionData);
+    }
+  }
+
+  void _paintRegionOutlines(
+    ui.Canvas canvas,
+    ui.Rect visible,
+    Set<String> regionIds,
+    ui.Color color,
+    double pixelsPerUnit, {
+    required double width,
+  }) {
+    _highlight
+      ..color = color
+      ..strokeWidth = (width / pixelsPerUnit).clamp(0.00001, 0.06);
+    for (final id in regionIds) {
+      final region = data.regionsById[id];
+      if (region == null || !region.bounds.overlaps(visible)) continue;
+      canvas.drawPath(region.path, _highlight);
     }
   }
 
@@ -235,13 +317,15 @@ class WorldMapPainter extends CustomPainter {
           pixelsPerUnit,
           fillAlpha: 0.24,
         );
-        _paintArrow(
-          canvas,
-          source,
-          target,
-          const ui.Color(0xFF66D9A8),
-          pixelsPerUnit,
-        );
+        if (drawWarArrows) {
+          _paintArrow(
+            canvas,
+            source,
+            target,
+            const ui.Color(0xFF66D9A8),
+            pixelsPerUnit,
+          );
+        }
       }
     }
 
@@ -255,13 +339,15 @@ class WorldMapPainter extends CustomPainter {
           pixelsPerUnit,
           fillAlpha: 0.26,
         );
-        _paintArrow(
-          canvas,
-          source,
-          target,
-          const ui.Color(0xFFFF5252),
-          pixelsPerUnit,
-        );
+        if (drawWarArrows) {
+          _paintArrow(
+            canvas,
+            source,
+            target,
+            const ui.Color(0xFFFF5252),
+            pixelsPerUnit,
+          );
+        }
       }
     }
   }
@@ -344,16 +430,20 @@ class WorldMapPainter extends CustomPainter {
     canvas.drawPath(path, _arrowHead);
   }
 
+  ui.Color _countryColor(String id) {
+    if (layer == MapLayer.political) return colors.forCountry(id);
+    return layerCountryColors[id] ?? colors.forCountry(id);
+  }
+
+  ui.Color _regionColor(String regionId, String ownerId) {
+    if (layer == MapLayer.political) return colors.forCountry(ownerId);
+    return layerRegionColors[regionId] ?? _countryColor(ownerId);
+  }
+
   void _paintCountries(ui.Canvas canvas, ui.Rect visible) {
     for (final country in data.countries.values) {
       if (!country.bounds.overlaps(visible)) continue;
-      final selected = country.id == selectedCountry;
-      final dimmed = selectedCountry != null && !selected;
-      _fill.color = colors.forCountry(
-        country.id,
-        selected: selected,
-        dimmed: dimmed,
-      );
+      _fill.color = _countryColor(country.id);
       canvas.drawPath(country.path, _fill);
     }
   }
@@ -368,7 +458,23 @@ class WorldMapPainter extends CustomPainter {
       ..strokeWidth = (borderWidth * 1.4).clamp(0.00001, 0.03);
     for (final country in data.countries.values) {
       if (!country.bounds.overlaps(visible)) continue;
+      if (ownerBorderPaths.containsKey(country.id)) continue;
       canvas.drawPath(country.path, _border);
+    }
+  }
+
+  void _paintOwnerBorders(
+    ui.Canvas canvas,
+    ui.Rect visible,
+    double borderWidth,
+  ) {
+    if (ownerBorderPaths.isEmpty) return;
+    _border
+      ..color = const ui.Color(0xAA050B16)
+      ..strokeWidth = (borderWidth * 1.4).clamp(0.00001, 0.03);
+    for (final path in ownerBorderPaths.values) {
+      if (!path.getBounds().overlaps(visible)) continue;
+      canvas.drawPath(path, _border);
     }
   }
 
@@ -377,7 +483,7 @@ class WorldMapPainter extends CustomPainter {
       if (!region.bounds.overlaps(visible)) continue;
       final owner = owners[region.id] ?? region.country;
       if (owner == region.country) continue;
-      _fill.color = colors.forCountry(owner);
+      _fill.color = _countryColor(owner);
       canvas.drawPath(region.path, _fill);
     }
   }
@@ -398,11 +504,11 @@ class WorldMapPainter extends CustomPainter {
 
       canvas.save();
       canvas.clipPath(region.path);
-      _fill.color = colors.forCountry(occupier);
+      _fill.color = _countryColor(occupier);
       canvas.drawRect(bounds, _fill);
 
       _hatch
-        ..color = colors.forCountry(owner).withAlpha(120)
+        ..color = _countryColor(owner).withAlpha(120)
         ..strokeWidth = (1.4 / pixelsPerUnit).clamp(0.00001, 0.02);
       for (
         var x = bounds.left - bounds.height;
@@ -428,13 +534,7 @@ class WorldMapPainter extends CustomPainter {
     for (final region in data.regions) {
       if (!region.bounds.overlaps(visible)) continue;
       final owner = owners[region.id] ?? region.country;
-      final selected = owner == selectedCountry;
-      final dimmed = selectedCountry != null && !selected;
-      _fill.color = colors.forCountry(
-        owner,
-        selected: selected,
-        dimmed: dimmed,
-      );
+      _fill.color = _regionColor(region.id, owner);
       canvas.drawPath(region.path, _fill);
     }
 
@@ -489,13 +589,20 @@ class WorldMapPainter extends CustomPainter {
         oldDelegate.selectedCountry != selectedCountry ||
         oldDelegate.selectedRegion != selectedRegion ||
         oldDelegate.playerCountryId != playerCountryId ||
+        !setEquals(oldDelegate.selectedRegionIds, selectedRegionIds) ||
+        !setEquals(oldDelegate.playerRegionIds, playerRegionIds) ||
         !mapEquals(oldDelegate.occupations, occupations) ||
         !mapEquals(oldDelegate.owners, owners) ||
+        !mapEquals(oldDelegate.ownerBorderPaths, ownerBorderPaths) ||
         !setEquals(oldDelegate.attackableRegionIds, attackableRegionIds) ||
         oldDelegate.warSourceRegionId != warSourceRegionId ||
         oldDelegate.warTargetRegionId != warTargetRegionId ||
         oldDelegate.redeployTargetRegionId != redeployTargetRegionId ||
         !setEquals(oldDelegate.focusCountryIds, focusCountryIds) ||
-        !mapEquals(oldDelegate.focusCountryColors, focusCountryColors);
+        !mapEquals(oldDelegate.focusCountryColors, focusCountryColors) ||
+        oldDelegate.layer != layer ||
+        !mapEquals(oldDelegate.layerCountryColors, layerCountryColors) ||
+        !mapEquals(oldDelegate.layerRegionColors, layerRegionColors) ||
+        oldDelegate.drawWarArrows != drawWarArrows;
   }
 }

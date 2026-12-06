@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'ai.dart';
 import 'alliances.dart';
 import 'diplomacy.dart';
@@ -6,6 +8,8 @@ import 'endgame.dart';
 import 'events.dart';
 import 'intel.dart';
 import 'models.dart';
+import 'politics.dart';
+import 'resources.dart';
 import 'tension.dart';
 import 'war.dart';
 import 'war_join.dart';
@@ -19,27 +23,65 @@ class WorldTickResult {
 
 WorldTickResult advanceDay(WorldState state) {
   state = autoResolvePendingEvent(state);
+  state = advanceRegionalUnrest(state);
   final countries = <String, CountryState>{};
+  final regions = <String, RegionState>{...state.regions};
+  final regionsByOwner = <String, List<RegionState>>{};
+  for (final region in state.regions.values) {
+    regionsByOwner.putIfAbsent(region.ownerId, () => []).add(region);
+  }
   DaySummary? playerSummary;
 
   for (final country in state.countries.values) {
+    final atWar = state.wars.any((war) => war.involves(country.id));
     final result = applyCountryDay(
       country,
       state.config,
       day: state.day + 1,
       growthBonus:
           diplomacyGrowthBonus(state, country.id) -
-          intelGrowthPenalty(state, country.id),
+          intelGrowthPenalty(state, country.id) +
+          resourceGrowthBonus(state, country.id),
       techBonus: diplomacyTechBonus(state, country.id),
       stabilityBonus:
           -intelStabilityPenalty(state, country.id) -
-          warWeariness(state, country.id),
-      extraRevenue: occupationIncome(state, country.id),
+          warWeariness(state, country.id) -
+          regionalUnrestPenalty(state, country.id),
+      extraRevenue:
+          occupationIncome(state, country.id) + tradeIncome(state, country.id),
       extraSpending: occupationLoss(state, country.id),
+      armyShareCap: atWar ? wartimeArmyShare : peacetimeArmyShare,
     );
     countries[country.id] = result.country;
     if (country.id == state.playerCountryId) {
       playerSummary = result.summary;
+    }
+
+    // ВВП страны распределяется между регионами по их развитию и
+    // недовольству. Сумма регионов всегда равна ВВП страны.
+    final owned = regionsByOwner[country.id] ?? const <RegionState>[];
+    if (owned.isEmpty) continue;
+    final weights = <String, double>{
+      for (final region in owned) region.id: regionalEconomicWeight(region),
+    };
+    final totalWeight = weights.values.fold<double>(0, (sum, w) => sum + w);
+    final populationFactor = country.population > 0
+        ? result.country.population / country.population
+        : 1.0;
+    final developmentStep = ((result.country.infraShare - 0.03) * 1.5).clamp(
+      -0.03,
+      0.08,
+    );
+    for (final region in owned) {
+      final weight = weights[region.id] ?? 0;
+      final gdp = totalWeight > 0
+          ? result.country.gdp * weight / totalWeight
+          : result.country.gdp / owned.length;
+      regions[region.id] = region.copyWith(
+        gdp: math.max(0.0, gdp),
+        population: math.max(0.0, region.population * populationFactor),
+        development: (region.development + developmentStep).clamp(0.0, 100.0),
+      );
     }
   }
 
@@ -67,10 +109,24 @@ WorldTickResult advanceDay(WorldState state) {
       .toInt();
 
   final nextDay = state.day + 1;
+  final history = _lastPoints([
+    ...state.history,
+    HistoryPoint(
+      day: nextDay,
+      gdp: summary.gdp,
+      treasury: summary.treasury,
+      debt: summary.debt,
+      stability: summary.stability,
+      army: countries[state.playerCountryId]?.army ?? 0,
+      influence: influence,
+    ),
+  ], 1825);
   var next = state.copyWith(
     day: nextDay,
     countries: countries,
+    regions: regions,
     news: news,
+    history: history,
     influence: influence,
   );
   next = _expireDiplomacy(next, nextDay);
@@ -79,18 +135,68 @@ WorldTickResult advanceDay(WorldState state) {
   next = advanceAlliances(next, threatenedIds: _threatenedIds(next));
   next = advanceAllianceWarJoins(next);
   next = advanceAi(next);
+  next = advanceInternalPolitics(next);
   next = maybeTriggerEvent(next);
+  next = maybeStartEventChain(next);
+  next = advanceEventChains(next);
   next = updateGameEnd(next);
+  next = markCollapsedCountries(next);
+  next = _recordWorldHistory(next);
 
   return WorldTickResult(state: next, summary: summary);
+}
+
+WorldState _recordWorldHistory(WorldState state) {
+  var worldGdp = 0.0;
+  var stability = 0.0;
+  var count = 0;
+  for (final country in state.countries.values) {
+    if (country.collapsed) continue;
+    worldGdp += country.gdp;
+    stability += country.stability;
+    count += 1;
+  }
+  final playerGdp = state.countries[state.playerCountryId]?.gdp ?? 0;
+  final point = WorldHistoryPoint(
+    day: state.day,
+    worldGdp: worldGdp,
+    averageStability: count == 0 ? 0 : stability / count,
+    wars: state.wars.length,
+    alliances: state.alliances.length,
+    sanctions: state.sanctions.length,
+    crises: state.crises.length,
+    embargoes: state.embargoes.length,
+    playerGdp: playerGdp,
+    playerShare: worldGdp > 0
+        ? (playerGdp / worldGdp).clamp(0.0, 1.0).toDouble()
+        : 0,
+  );
+  // Последний год храним по дням, более старые точки — по неделям:
+  // так пятилетний график остаётся читаемым, а сохранение — компактным.
+  final recentCutoff = state.day - 365;
+  final kept = <WorldHistoryPoint>[];
+  for (final item in [...state.worldHistory, point]) {
+    if (item.day >= recentCutoff || item.day % 7 == 0) {
+      kept.add(item);
+    }
+  }
+  return state.copyWith(worldHistory: _lastPoints(kept, 1825));
+}
+
+List<T> _lastPoints<T>(List<T> points, int max) {
+  if (points.length <= max) return points;
+  return points.sublist(points.length - max);
 }
 
 /// Страны ИИ, у границ которых стоят чужие войска: они активнее ищут союзы.
 Set<String> _threatenedIds(WorldState state) {
   final picture = borderPicture(state);
+  final active = activeCountryIds(state);
   final result = <String>{};
   for (final id in state.countries.keys) {
     if (id == state.playerCountryId) continue;
+    if (state.countries[id]?.sovereign != true) continue;
+    if (!active.contains(id)) continue;
     if (threatsTo(state, id, picture: picture).isNotEmpty) result.add(id);
   }
   return result;
@@ -176,6 +282,12 @@ WorldState _expireDiplomacy(WorldState state, int day) {
   final activeSanctions = state.sanctions
       .where((sanction) => sanction.isActiveOn(day))
       .toList(growable: false);
+  final expiredEmbargoes = state.embargoes
+      .where((embargo) => !embargo.isActiveOn(day))
+      .toList(growable: false);
+  final activeEmbargoes = state.embargoes
+      .where((embargo) => embargo.isActiveOn(day))
+      .toList(growable: false);
 
   var news = state.news;
   final playerId = state.playerCountryId;
@@ -218,13 +330,39 @@ WorldState _expireDiplomacy(WorldState state, int day) {
     ].take(80).toList(growable: false);
   }
 
-  if (expiredTreaties.isEmpty && expiredSanctions.isEmpty) {
+  for (final embargo in expiredEmbargoes) {
+    String? body;
+    if (embargo.senderId == playerId) {
+      final target =
+          state.countries[embargo.targetId]?.name ?? embargo.targetId;
+      body = 'Эмбарго против $target истекло.';
+    } else if (embargo.targetId == playerId) {
+      final sender =
+          state.countries[embargo.senderId]?.name ?? embargo.senderId;
+      body = 'Эмбарго $sender против вас истекло.';
+    }
+    if (body == null) continue;
+    news = [
+      NewsItem(
+        day: day,
+        title: 'Эмбарго истекло',
+        body: body,
+        type: 'diplomacy',
+      ),
+      ...news,
+    ].take(80).toList(growable: false);
+  }
+
+  if (expiredTreaties.isEmpty &&
+      expiredSanctions.isEmpty &&
+      expiredEmbargoes.isEmpty) {
     return state;
   }
 
   return state.copyWith(
     treaties: activeTreaties,
     sanctions: activeSanctions,
+    embargoes: activeEmbargoes,
     news: news,
   );
 }

@@ -124,6 +124,43 @@ void main() {
     expect(aiProfileFor(43, 'BBB'), isA<AiProfile>());
   });
 
+  test('оценка армии ИИ не всезнающая, но разведка даёт точность', () {
+    final state = aiWorld(day: 10);
+    final estimate = aiArmyEstimate(state, 'BBB', 'AAA', 100);
+    final again = aiArmyEstimate(state, 'BBB', 'AAA', 100);
+
+    expect(estimate, greaterThan(0));
+    expect(estimate, equals(again));
+
+    final revealed = state.copyWith(
+      intelReveals: [
+        IntelReveal(
+          actorId: 'BBB',
+          targetId: 'AAA',
+          startDay: 0,
+          expiresDay: 40,
+        ),
+      ],
+    );
+    expect(aiArmyEstimate(revealed, 'BBB', 'AAA', 100), 100);
+  });
+
+  test('страна ИИ может провести разведывательную операцию', () {
+    final state = aiWorld(day: 20, profile: AiProfile.aggressor);
+    final next = runAiIntelOperation(
+      state,
+      'BBB',
+      'AAA',
+      IntelOperationType.sabotage,
+    );
+
+    expect(next.intelMissions.length, greaterThan(state.intelMissions.length));
+    expect(
+      aiIntelChance(state, 'BBB', 'AAA', IntelOperationType.sabotage),
+      inInclusiveRange(0.1, 0.9),
+    );
+  });
+
   test('ИИ корректирует бюджет под профиль', () {
     final state = aiWorld(day: 13, profile: AiProfile.aggressor);
     final next = advanceAi(state);

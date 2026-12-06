@@ -1,0 +1,425 @@
+import 'dart:math' as math;
+
+import 'geography.dart';
+import 'models.dart';
+
+/// Кто в мире является экспортёром каждого ресурса.
+///
+/// Наборы намеренно стабильны: это стартовый профиль экономики, а не
+/// ежедневно меняющийся рынок. Потоки и зависимость считаются от него.
+const Map<ResourceKind, Set<String>> _exporters = {
+  ResourceKind.energy: {
+    'RUS',
+    'SAU',
+    'ARE',
+    'QAT',
+    'KWT',
+    'NOR',
+    'CAN',
+    'USA',
+    'IRN',
+    'NGA',
+    'VEN',
+    'AZE',
+    'KAZ',
+    'TKM',
+    'DZA',
+    'LBY',
+    'IRQ',
+  },
+  ResourceKind.food: {
+    'BRA',
+    'USA',
+    'ARG',
+    'CAN',
+    'AUS',
+    'FRA',
+    'UKR',
+    'RUS',
+    'IND',
+    'THA',
+    'VNM',
+  },
+  ResourceKind.metals: {
+    'AUS',
+    'BRA',
+    'CHL',
+    'PER',
+    'ZAF',
+    'RUS',
+    'CAN',
+    'COD',
+    'IDN',
+    'MNG',
+  },
+  ResourceKind.technology: {
+    'USA',
+    'CHN',
+    'JPN',
+    'DEU',
+    'KOR',
+    'TWN',
+    'CHE',
+    'NLD',
+    'GBR',
+    'FRA',
+  },
+};
+
+Set<ResourceKind> resourceExports(String countryId) {
+  return {
+    for (final entry in _exporters.entries)
+      if (entry.value.contains(countryId)) entry.key,
+  };
+}
+
+Set<ResourceKind> resourceImports(String countryId) {
+  final exports = resourceExports(countryId);
+  return {
+    for (final kind in ResourceKind.values)
+      if (!exports.contains(kind)) kind,
+  };
+}
+
+/// 0 — страна ни от чего не зависит, 1 — импортирует всё.
+double resourceDependence(String countryId) {
+  return resourceImports(countryId).length / ResourceKind.values.length;
+}
+
+/// Насколько страны полезны друг другу как торговые партнёры.
+double resourceComplementarity(String a, String b) {
+  final exportsA = resourceExports(a);
+  final exportsB = resourceExports(b);
+  var score = 0;
+  for (final kind in ResourceKind.values) {
+    if (exportsA.contains(kind) && !exportsB.contains(kind)) score += 1;
+    if (exportsB.contains(kind) && !exportsA.contains(kind)) score += 1;
+  }
+  return 1 + score * 0.06;
+}
+
+/// Санкции сильнее бьют по стране, которая зависит от импорта ресурсов
+/// отправителя.
+double resourceSanctionMultiplier(
+  WorldState state,
+  String senderId,
+  String targetId,
+) {
+  final senderExports = resourceExports(senderId);
+  final targetImports = resourceImports(targetId);
+  final overlap = senderExports.intersection(targetImports).length;
+  return 1 + overlap * 0.2;
+}
+
+String resourceProfileLabel(String countryId) {
+  final exports = resourceExports(countryId);
+  if (exports.isEmpty) return 'Импортёр ресурсов';
+  return 'Экспорт: ${exports.map((kind) => kind.label.toLowerCase()).join(', ')}';
+}
+
+/// Доля импорта, которую страна может получить на открытом мировом рынке.
+const double resourceMarketSupply = 0.62;
+
+const double _tradePartnerSupply = 0.12;
+const double _economicUnionSupply = 0.16;
+const double _tradeAllianceSupply = 0.08;
+const double _sanctionSupplyLoss = 0.10;
+const double _embargoSupplyLoss = 0.18;
+const double _warSupplyLoss = 0.06;
+const double _blockadeSupplyLoss = 0.45;
+
+/// Источник поставки ресурса: мировой рынок, конкретный партнёр или
+/// собственное производство.
+class ResourceSupplySource {
+  const ResourceSupplySource({
+    required this.kind,
+    required this.share,
+    required this.label,
+    this.partnerId,
+  });
+
+  final ResourceKind kind;
+  final double share;
+  final String label;
+
+  /// `null` для мирового рынка и внутреннего производства.
+  final String? partnerId;
+
+  bool get isMarket => partnerId == null && label == 'Мировой рынок';
+}
+
+/// Оценка морской блокады: кто блокирует и насколько сильно.
+class BlockadeInfo {
+  const BlockadeInfo({required this.enemyId, required this.pressure});
+
+  final String enemyId;
+
+  /// 0…1: отношение военной мощи блокирующего к силе цели.
+  final double pressure;
+
+  /// Во сколько раз падает морской импорт.
+  double get supplyMultiplier => 1 - _blockadeSupplyLoss * pressure;
+
+  /// На сколько процентов сокращается снабжение.
+  int get supplyLossPercent => ((1 - supplyMultiplier) * 100).round();
+}
+
+List<Embargo> activeEmbargoesBy(WorldState state, String senderId) {
+  return state.embargoes
+      .where(
+        (embargo) =>
+            embargo.senderId == senderId && embargo.isActiveOn(state.day),
+      )
+      .toList(growable: false);
+}
+
+List<Embargo> activeEmbargoesAgainst(WorldState state, String targetId) {
+  return state.embargoes
+      .where(
+        (embargo) =>
+            embargo.targetId == targetId && embargo.isActiveOn(state.day),
+      )
+      .toList(growable: false);
+}
+
+bool hasEmbargoBy(WorldState state, String senderId, String targetId) {
+  return state.embargoes.any(
+    (embargo) =>
+        embargo.senderId == senderId &&
+        embargo.targetId == targetId &&
+        embargo.isActiveOn(state.day),
+  );
+}
+
+bool isEmbargoedFor(
+  WorldState state,
+  String senderId,
+  String targetId,
+  ResourceKind kind,
+) {
+  return state.embargoes.any(
+    (embargo) =>
+        embargo.senderId == senderId &&
+        embargo.targetId == targetId &&
+        embargo.isActiveOn(state.day) &&
+        embargo.covers(kind),
+  );
+}
+
+bool _atWar(WorldState state, String a, String b) {
+  return state.wars.any(
+    (war) =>
+        (war.isAttackerSide(a) && war.isDefenderSide(b)) ||
+        (war.isDefenderSide(a) && war.isAttackerSide(b)),
+  );
+}
+
+bool _broadSanction(WorldState state, String senderId, String targetId) {
+  return state.sanctions.any(
+    (sanction) =>
+        sanction.senderId == senderId &&
+        sanction.targetId == targetId &&
+        sanction.isActiveOn(state.day),
+  );
+}
+
+bool _partnerBlockedForKind(
+  WorldState state,
+  String partnerId,
+  String countryId,
+  ResourceKind kind,
+) {
+  if (_atWar(state, partnerId, countryId)) return true;
+  if (_broadSanction(state, partnerId, countryId)) return true;
+  return isEmbargoedFor(state, partnerId, countryId, kind);
+}
+
+/// Считает снабжение ресурсом и при необходимости собирает источники.
+///
+/// Функция детерминирована: потоки не хранятся в сохранении, а выводятся
+/// из договоров, союзов, санкций, эмбарго и войн.
+double _resourceSupplyInternal(
+  WorldState state,
+  String countryId,
+  ResourceKind kind, {
+  List<ResourceSupplySource>? collector,
+}) {
+  if (resourceExports(countryId).contains(kind)) {
+    collector?.add(
+      ResourceSupplySource(
+        kind: kind,
+        share: 1,
+        label: 'Собственное производство',
+      ),
+    );
+    return 1;
+  }
+
+  final blockade = blockadeAgainst(state, countryId);
+  final multiplier = blockade == null ? 1.0 : blockade.supplyMultiplier;
+  final seenPartners = <String>{};
+  var partnerTotal = 0.0;
+
+  void addPartner(String partnerId, double share) {
+    if (partnerId == countryId) return;
+    final partner = state.countries[partnerId];
+    if (partner == null || partner.collapsed || !partner.sovereign) return;
+    if (!resourceExports(partnerId).contains(kind)) return;
+    if (_partnerBlockedForKind(state, partnerId, countryId, kind)) return;
+    if (!seenPartners.add(partnerId)) return;
+    final scaled = share * multiplier;
+    partnerTotal += scaled;
+    collector?.add(
+      ResourceSupplySource(
+        kind: kind,
+        share: scaled,
+        partnerId: partnerId,
+        label: partner.name,
+      ),
+    );
+  }
+
+  for (final treaty in state.treaties) {
+    if (!treaty.isActiveOn(state.day) || !treaty.involves(countryId)) continue;
+    final share = switch (treaty.type) {
+      TreatyType.tradeAgreement => _tradePartnerSupply,
+      TreatyType.economicUnion => _economicUnionSupply,
+      _ => 0.0,
+    };
+    if (share <= 0) continue;
+    addPartner(treaty.other(countryId), share);
+  }
+
+  for (final alliance in state.alliances) {
+    if (alliance.type != AllianceType.trade || !alliance.involves(countryId)) {
+      continue;
+    }
+    for (final partnerId in alliance.members) {
+      if (partnerId == countryId) continue;
+      addPartner(partnerId, _tradeAllianceSupply);
+    }
+  }
+
+  var marketLoss = 0.0;
+
+  for (final sanction in state.sanctions) {
+    if (!sanction.isActiveOn(state.day) ||
+        sanction.targetId != countryId ||
+        sanction.senderId == countryId) {
+      continue;
+    }
+    if (resourceExports(sanction.senderId).contains(kind)) {
+      marketLoss += _sanctionSupplyLoss;
+    }
+  }
+
+  for (final embargo in state.embargoes) {
+    if (!embargo.isActiveOn(state.day) ||
+        embargo.targetId != countryId ||
+        embargo.senderId == countryId ||
+        !embargo.covers(kind)) {
+      continue;
+    }
+    if (resourceExports(embargo.senderId).contains(kind)) {
+      marketLoss += _embargoSupplyLoss;
+    }
+  }
+
+  for (final war in state.wars) {
+    if (!war.involves(countryId)) continue;
+    final enemies = war.isAttackerSide(countryId)
+        ? war.defenderSide
+        : war.attackerSide;
+    for (final enemyId in enemies) {
+      if (resourceExports(enemyId).contains(kind)) {
+        marketLoss += _warSupplyLoss;
+      }
+    }
+  }
+
+  final market =
+      (resourceMarketSupply - marketLoss)
+          .clamp(0.0, resourceMarketSupply)
+          .toDouble() *
+      multiplier;
+
+  if (market > 0.001) {
+    collector?.add(
+      ResourceSupplySource(
+        kind: kind,
+        share: market,
+        label: 'Мировой рынок',
+      ),
+    );
+  }
+
+  return (partnerTotal + market).clamp(0.0, 1.0).toDouble();
+}
+
+/// Все источники поставки ресурса [kind] для страны [countryId].
+List<ResourceSupplySource> resourceSupplySources(
+  WorldState state,
+  String countryId,
+  ResourceKind kind,
+) {
+  final sources = <ResourceSupplySource>[];
+  _resourceSupplyInternal(state, countryId, kind, collector: sources);
+  return sources;
+}
+
+/// 0…1: насколько полно страна закрывает потребность в ресурсе.
+double resourceSupply(WorldState state, String countryId, ResourceKind kind) =>
+    _resourceSupplyInternal(state, countryId, kind);
+
+/// Средняя обеспеченность всеми ресурсами. 1 — полное снабжение.
+double resourceSecurity(WorldState state, String countryId) {
+  if (state.countries[countryId] == null) return 1;
+  var total = 0.0;
+  for (final kind in ResourceKind.values) {
+    total += resourceSupply(state, countryId, kind);
+  }
+  return total / ResourceKind.values.length;
+}
+
+/// Вклад дефицита ресурсов в годовой рост ВВП: от 0 до −2%.
+double resourceGrowthBonus(WorldState state, String countryId) {
+  final security = resourceSecurity(state, countryId);
+  if (security >= 0.999) return 0;
+  return -((1 - security) * 0.02).clamp(0.0, 0.02).toDouble();
+}
+
+/// Сильнейшая морская блокада против страны, если она есть.
+BlockadeInfo? blockadeAgainst(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return null;
+  if (isLandlockedCountry(state, countryId)) return null;
+
+  BlockadeInfo? best;
+  for (final war in state.wars) {
+    if (!war.involves(countryId)) continue;
+    final enemies = war.isAttackerSide(countryId)
+        ? war.defenderSide
+        : war.attackerSide;
+    for (final enemyId in enemies) {
+      final enemy = state.countries[enemyId];
+      if (enemy == null || enemy.collapsed) continue;
+      if (isLandlockedCountry(state, enemyId)) continue;
+      final pressure = (enemy.army / math.max(0.1, country.army))
+          .clamp(0.0, 1.0)
+          .toDouble();
+      if (pressure <= 0.05) continue;
+      if (best == null || pressure > best.pressure) {
+        best = BlockadeInfo(enemyId: enemyId, pressure: pressure);
+      }
+    }
+  }
+  return best;
+}
+
+String resourceSupplyLabel(double supply) {
+  if (supply >= 0.95) return 'Полное снабжение';
+  if (supply >= 0.8) return 'Небольшой дефицит';
+  if (supply >= 0.6) return 'Заметный дефицит';
+  if (supply >= 0.4) return 'Сильный дефицит';
+  return 'Критический дефицит';
+}

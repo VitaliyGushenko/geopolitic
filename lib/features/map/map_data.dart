@@ -15,7 +15,7 @@ class MapRegion {
     required this.bounds,
     required this.centroid,
     required this.neighbors,
-  }) : path = _buildPath(rings);
+  });
 
   final int index;
   final String id;
@@ -27,7 +27,10 @@ class MapRegion {
   final ui.Rect bounds;
   final ui.Offset centroid;
   final List<int> neighbors;
-  final ui.Path path;
+
+  /// Путь строится при первом обращении: загрузка карты не блокирует UI
+  /// построением тысяч контуров, если они ещё не понадобились.
+  late final ui.Path path = _buildPath(rings);
 
   factory MapRegion.fromJson(int index, Map<String, dynamic> json) {
     return MapRegion(
@@ -62,7 +65,7 @@ class MapCountry {
     required this.rings,
     required this.bounds,
     required this.centroid,
-  }) : path = _buildPath(rings);
+  });
 
   final String id;
   final String nameRu;
@@ -76,7 +79,7 @@ class MapCountry {
   final List<List<double>> rings;
   final ui.Rect bounds;
   final ui.Offset centroid;
-  final ui.Path path;
+  late final ui.Path path = _buildPath(rings);
 
   factory MapCountry.fromJson(String id, Map<String, dynamic> json) {
     return MapCountry(

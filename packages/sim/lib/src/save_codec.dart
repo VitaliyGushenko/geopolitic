@@ -1,4 +1,5 @@
 import 'alliances.dart';
+import 'economy.dart';
 import 'models.dart';
 
 class SaveFormatException implements Exception {
@@ -35,6 +36,8 @@ class SaveCodec {
         !state.countries.containsKey(state.playerCountryId)) {
       throw const SaveFormatException('В сохранении нет страны игрока');
     }
-    return state;
+    // В старых сейвах регионы росли отдельно от страны. При загрузке
+    // восстанавливаем согласованность, не меняя итоговый ВВП страны.
+    return reconcileRegionalEconomy(state);
   }
 }

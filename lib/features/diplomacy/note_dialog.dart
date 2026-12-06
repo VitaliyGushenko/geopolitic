@@ -41,7 +41,11 @@ class _NoteDialog extends StatelessWidget {
     final state = controller.state;
     final fromName =
         state.countries[note.fromCountryId]?.name ?? note.fromCountryId;
-    final factors = sim.troopWarningFactors(state, note);
+    final isTreaty = note.kind == sim.NoteKind.treatyOffer;
+    final treatyType = sim.TreatyType.fromCode(note.treatyCode);
+    final factors = isTreaty
+        ? const <sim.DecisionFactor>[]
+        : sim.troopWarningFactors(state, note);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -126,14 +130,25 @@ class _NoteDialog extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF4DFDA),
-                    border: Border.all(color: const Color(0xFFC58A7D)),
+                    color: isTreaty
+                        ? const Color(0xFFE8EFE4)
+                        : const Color(0xFFF4DFDA),
+                    border: Border.all(
+                      color: isTreaty
+                          ? const Color(0xFF7DA58A)
+                          : const Color(0xFFC58A7D),
+                    ),
                   ),
                   child: Text(
-                    'Ваши войска у границы: '
-                    '${note.troopsAtBorder.toStringAsFixed(1)} тыс. · '
-                    'их силы: ${note.opposingTroops.toStringAsFixed(1)} тыс. · '
-                    'напряжённость: ${note.level}/100',
+                    isTreaty
+                        ? 'Предложение: '
+                              '${treatyType?.label ?? 'договор'}\n'
+                              'Отношения: '
+                              '${sim.relationBetween(state, state.playerCountryId, note.fromCountryId)}'
+                        : 'Ваши войска у границы: '
+                              '${note.troopsAtBorder.toStringAsFixed(1)} тыс. · '
+                              'их силы: ${note.opposingTroops.toStringAsFixed(1)} тыс. · '
+                              'напряжённость: ${note.level}/100',
                     style: const TextStyle(
                       color: ink,
                       fontFamily: 'serif',
@@ -142,52 +157,54 @@ class _NoteDialog extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Почему мы обеспокоены',
-                  style: TextStyle(
-                    color: ink,
-                    fontFamily: 'serif',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (final factor in factors)
-                  if (factor.weight != 0)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 26,
-                            child: Text(
-                              '${factor.weight > 0 ? '+' : ''}${factor.weight}',
-                              style: TextStyle(
-                                color: factor.weight > 0
-                                    ? const Color(0xFF9B3B2E)
-                                    : const Color(0xFF3D7A4B),
-                                fontFamily: 'serif',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              factor.label,
-                              style: const TextStyle(
-                                color: ink,
-                                fontFamily: 'serif',
-                                fontSize: 12,
-                                height: 1.3,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                if (!isTreaty) ...[
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Почему мы обеспокоены',
+                    style: TextStyle(
+                      color: ink,
+                      fontFamily: 'serif',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final factor in factors)
+                    if (factor.weight != 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 26,
+                              child: Text(
+                                '${factor.weight > 0 ? '+' : ''}${factor.weight}',
+                                style: TextStyle(
+                                  color: factor.weight > 0
+                                      ? const Color(0xFF9B3B2E)
+                                      : const Color(0xFF3D7A4B),
+                                  fontFamily: 'serif',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                factor.label,
+                                style: const TextStyle(
+                                  color: ink,
+                                  fontFamily: 'serif',
+                                  fontSize: 12,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                ],
                 const SizedBox(height: 12),
                 Container(height: 0.8, color: muted.withValues(alpha: 0.5)),
                 const SizedBox(height: 8),
@@ -195,18 +212,22 @@ class _NoteDialog extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     TextButton(
-                      onPressed: () => _answer(context, withdraw: false),
+                      onPressed: isTreaty
+                          ? () => _answerTreaty(context, accept: false)
+                          : () => _answer(context, withdraw: false),
                       style: TextButton.styleFrom(foregroundColor: ink),
-                      child: const Text('Оставить войска'),
+                      child: Text(isTreaty ? 'Отклонить' : 'Оставить войска'),
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
-                      onPressed: () => _answer(context, withdraw: true),
+                      onPressed: isTreaty
+                          ? () => _answerTreaty(context, accept: true)
+                          : () => _answer(context, withdraw: true),
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFF3D7A4B),
                         foregroundColor: Colors.white,
                       ),
-                      child: const Text('Отвести войска'),
+                      child: Text(isTreaty ? 'Принять' : 'Отвести войска'),
                     ),
                   ],
                 ),
@@ -220,6 +241,13 @@ class _NoteDialog extends StatelessWidget {
 
   void _answer(BuildContext context, {required bool withdraw}) {
     final outcome = controller.respondToNote(withdraw: withdraw);
+    Navigator.of(context).pop(outcome.message);
+  }
+
+  void _answerTreaty(BuildContext context, {required bool accept}) {
+    final outcome = accept
+        ? controller.acceptTreatyOffer()
+        : controller.declineTreatyOffer();
     Navigator.of(context).pop(outcome.message);
   }
 }

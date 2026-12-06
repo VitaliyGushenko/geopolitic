@@ -72,12 +72,15 @@ WorldState _withNews(
   WorldState state, {
   required String title,
   required String body,
+  String type = 'intel',
+  NewsImportance importance = NewsImportance.normal,
 }) {
   final item = NewsItem(
     day: state.day,
     title: title,
     body: body,
-    type: 'intel',
+    type: type,
+    importance: importance,
   );
   return state.copyWith(
     news: [item, ...state.news].take(_maxNews).toList(growable: false),
@@ -155,6 +158,13 @@ double _successChance(
   var chance = type.baseChance;
   chance += ((player.intelShare - 0.005) / 0.005) * 0.15;
   chance -= ((target.intelShare - 0.005) / 0.005) * 0.12;
+  for (final effect in state.intelEffects) {
+    if (effect.type == IntelEffectType.counterintelligence &&
+        effect.targetId == targetId &&
+        effect.isActiveOn(state.day)) {
+      chance -= effect.magnitude * 0.5;
+    }
+  }
 
   switch (type) {
     case IntelOperationType.reconnaissance:
@@ -261,6 +271,133 @@ bool _hasSanctions(WorldState state, String sender, String target) {
         sanction.senderId == sender &&
         sanction.targetId == target &&
         sanction.isActiveOn(state.day),
+  );
+}
+
+/// Стоимость контрразведывательной проверки для страны.
+double counterIntelCostFor(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return 0;
+  return math.max(0.001, country.gdp * 0.0004);
+}
+
+/// Базовый шанс контрразведки в процентах.
+int counterIntelChanceFor(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return 0;
+  return (35 +
+          (country.intelShare - 0.005) / 0.005 * 15 +
+          (country.tech - 5) * 2)
+      .clamp(10, 90)
+      .round();
+}
+
+bool hasActiveCounterintel(WorldState state, String countryId) {
+  return state.intelEffects.any(
+    (effect) =>
+        effect.type == IntelEffectType.counterintelligence &&
+        effect.targetId == countryId &&
+        effect.isActiveOn(state.day),
+  );
+}
+
+/// Последняя раскрытая операция против страны за последние [days] дней.
+IntelMission? recentExposedMissionAgainst(
+  WorldState state,
+  String countryId, {
+  int days = 30,
+}) {
+  for (final mission in state.intelMissions.reversed) {
+    if (mission.targetId == countryId &&
+        mission.actorId != countryId &&
+        mission.exposed &&
+        state.day - mission.day <= days) {
+      return mission;
+    }
+  }
+  return null;
+}
+
+/// Обновить защитный эффект контрразведки страны.
+WorldState applyCounterIntelEffect(
+  WorldState state,
+  String countryId, {
+  double magnitude = 0.5,
+}) {
+  final effects = state.intelEffects
+      .where(
+        (effect) =>
+            !(effect.type == IntelEffectType.counterintelligence &&
+                effect.targetId == countryId),
+      )
+      .toList(growable: true);
+  effects.insert(
+    0,
+    IntelEffect(
+      type: IntelEffectType.counterintelligence,
+      actorId: countryId,
+      targetId: countryId,
+      startDay: state.day,
+      expiresDay: state.day + 30,
+      magnitude: magnitude,
+    ),
+  );
+  return state.copyWith(
+    intelEffects: effects.take(40).toList(growable: false),
+  );
+}
+
+/// Контрразведывательная проверка игрока: снижает шансы ИИ и ищет утечки.
+IntelOutcome runCounterintelligence(WorldState state) {
+  final cost = counterIntelCostFor(state, state.playerCountryId);
+  if (state.player.treasury < cost) {
+    return _failure(state, 'В казне недостаточно средств на контрразведку');
+  }
+  final chance = counterIntelChanceFor(state, state.playerCountryId);
+  final roll = random01(
+    state.seed,
+    state.day,
+    'counterintel|${state.playerCountryId}',
+  );
+  final success = roll * 100 < chance;
+  var next = _updateCountry(
+    state,
+    state.playerCountryId,
+    (country) => country.copyWith(treasury: country.treasury - cost),
+  );
+
+  if (!success) {
+    next = _withNews(
+      next,
+      title: 'Контрразведка',
+      body: 'Проверка не выявила утечек, но стоила денег.',
+      type: 'intel',
+    );
+    return _done(next, 'Утечек не найдено.', success: false, chance: chance);
+  }
+
+  next = applyCounterIntelEffect(next, state.playerCountryId);
+  final exposed = recentExposedMissionAgainst(next, state.playerCountryId);
+  if (exposed != null) {
+    next = _changeRelation(next, exposed.actorId, -10);
+  }
+  next = _withNews(
+    next,
+    title: 'Контрразведка',
+    body: exposed == null
+        ? 'Контрразведка усилила защиту на 30 дней.'
+        : 'Контрразведка раскрыла операцию '
+              '${_countryName(state, exposed.actorId)}. Отношения −10.',
+    type: 'intel',
+    importance: NewsImportance.major,
+  );
+  return _done(
+    next,
+    exposed == null
+        ? 'Контрразведка усилена на 30 дней.'
+        : 'Раскрыта операция ${_countryName(state, exposed.actorId)}.',
+    success: true,
+    chance: chance,
   );
 }
 
@@ -507,8 +644,11 @@ IntelOutcome _handleFailure(
       state.playerCountryId,
       (country) => country.copyWith(
         stability: (country.stability - 1).clamp(0.0, 100.0),
+        legitimacy: (country.legitimacy - 3).clamp(0.0, 100.0),
+        eliteSupport: (country.eliteSupport - 2).clamp(0.0, 100.0),
       ),
     );
+    extra.add('Политический скандал: легитимность и элиты недовольны.');
     if (!_hasSanctions(next, targetId, state.playerCountryId)) {
       final target = next.countries[targetId]!;
       final player = next.player;

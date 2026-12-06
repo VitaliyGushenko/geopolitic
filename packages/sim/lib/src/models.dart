@@ -1,6 +1,6 @@
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 15;
+const int currentSaveSchemaVersion = 20;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -166,6 +166,122 @@ class GameEnd {
   }
 }
 
+enum GovernmentType {
+  democracy('democracy', 'Демократия'),
+  authoritarian('authoritarian', 'Авторитарный режим'),
+  hybrid('hybrid', 'Гибридный режим');
+
+  const GovernmentType(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static GovernmentType? fromCode(String? code) {
+    for (final type in values) {
+      if (type.code == code) return type;
+    }
+    return null;
+  }
+}
+
+/// Стадия политического кризиса страны.
+enum PoliticalCrisisStage {
+  protests('protests', 'Протесты'),
+  crisis('crisis', 'Политический кризис');
+
+  const PoliticalCrisisStage(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static PoliticalCrisisStage? fromCode(String? code) {
+    for (final stage in values) {
+      if (stage.code == code) return stage;
+    }
+    return null;
+  }
+}
+
+/// Причина, с которой начался политический кризис.
+enum PoliticalCrisisCause {
+  corruption('corruption', 'Коррупция'),
+  war('war', 'Война'),
+  inequality('inequality', 'Неравенство'),
+  repression('repression', 'Репрессии'),
+  legitimacy('legitimacy', 'Потеря доверия');
+
+  const PoliticalCrisisCause(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static PoliticalCrisisCause? fromCode(String? code) {
+    for (final cause in values) {
+      if (cause.code == code) return cause;
+    }
+    return null;
+  }
+}
+
+/// Активный политический кризис страны ИИ.
+///
+/// Кризис проходит две стадии: протесты, затем политический кризис.
+/// Через несколько недель он разрешается выборами, реформами или
+/// силовым разгоном — в зависимости от типа власти и тяжести.
+class PoliticalCrisis {
+  const PoliticalCrisis({
+    required this.countryId,
+    required this.startDay,
+    required this.stage,
+    required this.severity,
+    required this.cause,
+  });
+
+  final String countryId;
+  final int startDay;
+  final PoliticalCrisisStage stage;
+
+  /// Тяжесть кризиса: 0–100.
+  final double severity;
+  final PoliticalCrisisCause cause;
+
+  PoliticalCrisis copyWith({PoliticalCrisisStage? stage, double? severity}) {
+    return PoliticalCrisis(
+      countryId: countryId,
+      startDay: startDay,
+      stage: stage ?? this.stage,
+      severity: severity ?? this.severity,
+      cause: cause,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'countryId': countryId,
+    'startDay': startDay,
+    'stage': stage.code,
+    'severity': severity,
+    'cause': cause.code,
+  };
+
+  factory PoliticalCrisis.fromJson(Map<String, dynamic> json) {
+    final countryId = json['countryId']?.toString() ?? '';
+    if (countryId.isEmpty) {
+      throw const FormatException('Политический кризис без страны');
+    }
+    return PoliticalCrisis(
+      countryId: countryId,
+      startDay: _asInt(json['startDay']),
+      stage:
+          PoliticalCrisisStage.fromCode(json['stage']?.toString()) ??
+          PoliticalCrisisStage.protests,
+      severity: _asDouble(json['severity'], 30).clamp(0.0, 100.0),
+      cause:
+          PoliticalCrisisCause.fromCode(json['cause']?.toString()) ??
+          PoliticalCrisisCause.legitimacy,
+    );
+  }
+}
+
 enum AiProfile {
   aggressor('aggressor', 'Агрессор'),
   defender('defender', 'Защитник'),
@@ -267,13 +383,23 @@ class CountryState {
     required this.socialShare,
     required this.intelShare,
     required this.infraShare,
+    this.researchShare = 0.01,
     required this.debt,
     required this.treasury,
     required this.stability,
+    this.legitimacy = 60,
+    this.corruption = 25,
+    this.government = GovernmentType.hybrid,
+    this.eliteSupport = 50,
+    this.lastElectionDay = 0,
+    this.lastCrisisDay = -1,
+    this.revanchism = 0,
     required this.infrastructure,
     required this.tech,
     required this.manpower,
     this.army = 0,
+    this.sovereign = true,
+    this.collapsed = false,
     this.aiProfile = AiProfile.opportunist,
     this.armyMovementUsed = 0,
     this.mobilizedDay = neverMobilizedDay,
@@ -299,9 +425,35 @@ class CountryState {
   final double socialShare;
   final double intelShare;
   final double infraShare;
+
+  /// Доля ВВП на науку и разработки.
+  final double researchShare;
+
   final double debt;
   final double treasury;
   final double stability;
+
+  /// Политическая легитимность власти: 0–100.
+  final double legitimacy;
+
+  /// Коррупция: 0–100. Снижает доходы и подрывает доверие.
+  final double corruption;
+
+  /// Тип политической системы.
+  final GovernmentType government;
+
+  /// Поддержка элит: 0–100. Низкая поддержка ведёт к переворотам.
+  final double eliteSupport;
+
+  /// День последних выборов. Для демократий выборы раз в 365 дней.
+  final int lastElectionDay;
+
+  /// День последнего политического кризиса; −1 — кризиса ещё не было.
+  final int lastCrisisDay;
+
+  /// Желание вернуть утраченные территории: 0–100.
+  final double revanchism;
+
   final double infrastructure;
   final double tech;
 
@@ -310,6 +462,13 @@ class CountryState {
 
   /// Вся армия страны в тысячах солдат: резерв + гарнизоны регионов.
   final double army;
+
+  /// Суверенное государство. Несуверенные территории (зависимости, базы,
+  /// заморские владения) не должны вести самостоятельную внешнюю политику.
+  final bool sovereign;
+
+  /// Страна потеряла все регионы и больше не участвует в мировой политике.
+  final bool collapsed;
 
   /// Профиль стратегического ИИ; для страны игрока не используется.
   final AiProfile aiProfile;
@@ -346,7 +505,7 @@ class CountryState {
   }
 
   double get totalSpendingShare =>
-      militaryShare + socialShare + intelShare + infraShare;
+      militaryShare + socialShare + intelShare + infraShare + researchShare;
 
   double get debtRatio => gdp > 0 ? debt / gdp : 0;
 
@@ -360,13 +519,23 @@ class CountryState {
     double? socialShare,
     double? intelShare,
     double? infraShare,
+    double? researchShare,
     double? debt,
     double? treasury,
     double? stability,
+    double? legitimacy,
+    double? corruption,
+    GovernmentType? government,
+    double? eliteSupport,
+    int? lastElectionDay,
+    int? lastCrisisDay,
+    double? revanchism,
     double? infrastructure,
     double? tech,
     double? manpower,
     double? army,
+    bool? sovereign,
+    bool? collapsed,
     AiProfile? aiProfile,
     double? armyMovementUsed,
     int? mobilizedDay,
@@ -385,13 +554,23 @@ class CountryState {
       socialShare: socialShare ?? this.socialShare,
       intelShare: intelShare ?? this.intelShare,
       infraShare: infraShare ?? this.infraShare,
+      researchShare: researchShare ?? this.researchShare,
       debt: debt ?? this.debt,
       treasury: treasury ?? this.treasury,
       stability: stability ?? this.stability,
+      legitimacy: legitimacy ?? this.legitimacy,
+      corruption: corruption ?? this.corruption,
+      government: government ?? this.government,
+      eliteSupport: eliteSupport ?? this.eliteSupport,
+      lastElectionDay: lastElectionDay ?? this.lastElectionDay,
+      lastCrisisDay: lastCrisisDay ?? this.lastCrisisDay,
+      revanchism: revanchism ?? this.revanchism,
       infrastructure: infrastructure ?? this.infrastructure,
       tech: tech ?? this.tech,
       manpower: manpower ?? this.manpower,
       army: army ?? this.army,
+      sovereign: sovereign ?? this.sovereign,
+      collapsed: collapsed ?? this.collapsed,
       aiProfile: aiProfile ?? this.aiProfile,
       armyMovementUsed: armyMovementUsed ?? this.armyMovementUsed,
       mobilizedDay: mobilizedDay ?? this.mobilizedDay,
@@ -412,13 +591,23 @@ class CountryState {
     'socialShare': socialShare,
     'intelShare': intelShare,
     'infraShare': infraShare,
+    'researchShare': researchShare,
     'debt': debt,
     'treasury': treasury,
     'stability': stability,
+    'legitimacy': legitimacy,
+    'corruption': corruption,
+    'government': government.code,
+    'eliteSupport': eliteSupport,
+    'lastElectionDay': lastElectionDay,
+    'lastCrisisDay': lastCrisisDay,
+    'revanchism': revanchism,
     'infrastructure': infrastructure,
     'tech': tech,
     'manpower': manpower,
     'army': army,
+    'sovereign': sovereign,
+    'collapsed': collapsed,
     'aiProfile': aiProfile.code,
     'armyMovementUsed': armyMovementUsed,
     'mobilizedDay': mobilizedDay,
@@ -440,13 +629,25 @@ class CountryState {
       socialShare: _asDouble(json['socialShare'], 0.12),
       intelShare: _asDouble(json['intelShare'], 0.005),
       infraShare: _asDouble(json['infraShare'], 0.03),
+      researchShare: _asDouble(json['researchShare'], 0.01),
       debt: _asDouble(json['debt']),
       treasury: _asDouble(json['treasury']),
       stability: _asDouble(json['stability'], 60),
+      legitimacy: _asDouble(json['legitimacy'], 60).clamp(0.0, 100.0),
+      corruption: _asDouble(json['corruption'], 25).clamp(0.0, 100.0),
+      government:
+          GovernmentType.fromCode(json['government']?.toString()) ??
+          GovernmentType.hybrid,
+      eliteSupport: _asDouble(json['eliteSupport'], 50).clamp(0.0, 100.0),
+      lastElectionDay: _asInt(json['lastElectionDay']),
+      lastCrisisDay: _asInt(json['lastCrisisDay'], -1),
+      revanchism: _asDouble(json['revanchism']).clamp(0.0, 100.0),
       infrastructure: _asDouble(json['infrastructure'], 50),
       tech: _asDouble(json['tech'], 5),
       manpower: _asDouble(json['manpower']),
       army: json['army'] is num ? _asDouble(json['army']) : population * 2,
+      sovereign: json['sovereign'] != false,
+      collapsed: json['collapsed'] == true,
       aiProfile:
           AiProfile.fromCode(json['aiProfile']?.toString()) ??
           AiProfile.opportunist,
@@ -471,6 +672,7 @@ class RegionState {
     required this.gdp,
     required this.unrest,
     required this.fortification,
+    this.development = 50,
     this.occupierId = '',
     this.neighbors = const [],
     this.troops = 0,
@@ -499,6 +701,10 @@ class RegionState {
   final double unrest;
   final double fortification;
 
+  /// Местное развитие: инфраструктура, промышленность и качество жизни.
+  /// Влияет на распределение ВВП, оборону и недовольство.
+  final double development;
+
   bool get isOccupied => occupierId.isNotEmpty && occupierId != ownerId;
 
   String get controllerId => occupierId.isEmpty ? ownerId : occupierId;
@@ -512,6 +718,7 @@ class RegionState {
     double? gdp,
     double? unrest,
     double? fortification,
+    double? development,
   }) {
     return RegionState(
       id: id,
@@ -525,6 +732,7 @@ class RegionState {
       gdp: gdp ?? this.gdp,
       unrest: unrest ?? this.unrest,
       fortification: fortification ?? this.fortification,
+      development: development ?? this.development,
     );
   }
 
@@ -540,6 +748,7 @@ class RegionState {
     'gdp': gdp,
     'unrest': unrest,
     'fortification': fortification,
+    'development': development,
   };
 
   factory RegionState.fromJson(Map<String, dynamic> json) {
@@ -560,6 +769,7 @@ class RegionState {
       gdp: _asDouble(json['gdp']),
       unrest: _asDouble(json['unrest']),
       fortification: _asDouble(json['fortification']),
+      development: _asDouble(json['development'], 50).clamp(0.0, 100.0),
     );
   }
 }
@@ -580,6 +790,109 @@ enum NewsImportance {
       if (value.code == code) return value;
     }
     return NewsImportance.normal;
+  }
+}
+
+/// Точка истории страны игрока для графиков.
+class HistoryPoint {
+  const HistoryPoint({
+    required this.day,
+    required this.gdp,
+    required this.treasury,
+    required this.debt,
+    required this.stability,
+    required this.army,
+    required this.influence,
+  });
+
+  final int day;
+  final double gdp;
+  final double treasury;
+  final double debt;
+  final double stability;
+  final double army;
+  final int influence;
+
+  Map<String, dynamic> toJson() => {
+    'day': day,
+    'gdp': gdp,
+    'treasury': treasury,
+    'debt': debt,
+    'stability': stability,
+    'army': army,
+    'influence': influence,
+  };
+
+  factory HistoryPoint.fromJson(Map<String, dynamic> json) {
+    return HistoryPoint(
+      day: _asInt(json['day']),
+      gdp: _asDouble(json['gdp']),
+      treasury: _asDouble(json['treasury']),
+      debt: _asDouble(json['debt']),
+      stability: _asDouble(json['stability']),
+      army: _asDouble(json['army']),
+      influence: _asInt(json['influence']),
+    );
+  }
+}
+
+/// Точка истории мира для длинных графиков дашборда.
+class WorldHistoryPoint {
+  const WorldHistoryPoint({
+    required this.day,
+    required this.worldGdp,
+    required this.averageStability,
+    required this.wars,
+    required this.alliances,
+    required this.sanctions,
+    required this.crises,
+    required this.embargoes,
+    required this.playerGdp,
+    required this.playerShare,
+  });
+
+  final int day;
+  final double worldGdp;
+  final double averageStability;
+  final int wars;
+  final int alliances;
+  final int sanctions;
+  final int crises;
+  final int embargoes;
+  final double playerGdp;
+
+  /// Доля страны игрока в мировом ВВП: 0…1.
+  final double playerShare;
+
+  Map<String, dynamic> toJson() => {
+    'day': day,
+    'worldGdp': worldGdp,
+    'averageStability': averageStability,
+    'wars': wars,
+    'alliances': alliances,
+    'sanctions': sanctions,
+    'crises': crises,
+    'embargoes': embargoes,
+    'playerGdp': playerGdp,
+    'playerShare': playerShare,
+  };
+
+  factory WorldHistoryPoint.fromJson(Map<String, dynamic> json) {
+    return WorldHistoryPoint(
+      day: _asInt(json['day']),
+      worldGdp: _asDouble(json['worldGdp']),
+      averageStability: _asDouble(
+        json['averageStability'],
+        50,
+      ).clamp(0.0, 100.0),
+      wars: _asInt(json['wars']),
+      alliances: _asInt(json['alliances']),
+      sanctions: _asInt(json['sanctions']),
+      crises: _asInt(json['crises']),
+      embargoes: _asInt(json['embargoes']),
+      playerGdp: _asDouble(json['playerGdp']),
+      playerShare: _asDouble(json['playerShare']).clamp(0.0, 1.0),
+    );
   }
 }
 
@@ -1002,6 +1315,93 @@ class Sanction {
   }
 }
 
+/// Ресурсные сектора, по которым считается внешняя торговля и зависимость.
+enum ResourceKind {
+  energy('energy', 'Энергия'),
+  food('food', 'Продовольствие'),
+  metals('metals', 'Металлы'),
+  technology('technology', 'Технологии');
+
+  const ResourceKind(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static ResourceKind? fromCode(String? code) {
+    for (final kind in values) {
+      if (kind.code == code) return kind;
+    }
+    return null;
+  }
+}
+
+/// Запрет на экспорт ресурсов из страны [senderId] в страну [targetId].
+class Embargo {
+  const Embargo({
+    required this.senderId,
+    required this.targetId,
+    required this.startDay,
+    required this.expiresDay,
+    required this.resourceCodes,
+  });
+
+  final String senderId;
+  final String targetId;
+  final int startDay;
+  final int expiresDay;
+
+  /// Коды ресурсов. Пустой список означает все экспортируемые ресурсы.
+  final List<String> resourceCodes;
+
+  bool involves(String countryId) =>
+      senderId == countryId || targetId == countryId;
+
+  bool isActiveOn(int day) => day < expiresDay;
+
+  bool covers(ResourceKind kind) =>
+      resourceCodes.isEmpty || resourceCodes.contains(kind.code);
+
+  List<ResourceKind> get resources {
+    final result = <ResourceKind>[];
+    for (final code in resourceCodes) {
+      final kind = ResourceKind.fromCode(code);
+      if (kind != null) result.add(kind);
+    }
+    return result;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'senderId': senderId,
+    'targetId': targetId,
+    'startDay': startDay,
+    'expiresDay': expiresDay,
+    'resources': resourceCodes,
+  };
+
+  factory Embargo.fromJson(Map<String, dynamic> json) {
+    final senderId = json['senderId']?.toString() ?? '';
+    final targetId = json['targetId']?.toString() ?? '';
+    if (senderId.isEmpty || targetId.isEmpty) {
+      throw const FormatException('Эмбарго без отправителя или цели');
+    }
+    final codes = <String>[];
+    final rawResources = json['resources'];
+    if (rawResources is List) {
+      for (final item in rawResources) {
+        final code = item?.toString() ?? '';
+        if (ResourceKind.fromCode(code) != null) codes.add(code);
+      }
+    }
+    return Embargo(
+      senderId: senderId,
+      targetId: targetId,
+      startDay: _asInt(json['startDay']),
+      expiresDay: _asInt(json['expiresDay']),
+      resourceCodes: codes,
+    );
+  }
+}
+
 enum IntelOperationType {
   reconnaissance(
     'recon',
@@ -1159,7 +1559,8 @@ class IntelReveal {
 
 enum IntelEffectType {
   sabotage('sabotage', 'Экономический саботаж'),
-  destabilization('destabilize', 'Дестабилизация');
+  destabilization('destabilize', 'Дестабилизация'),
+  counterintelligence('counterintel', 'Контрразведка');
 
   const IntelEffectType(this.code, this.label);
 
@@ -1230,6 +1631,9 @@ enum PeaceOffer {
   whitePeace('white', 'Белый мир'),
   reparations('reparations', 'Репарации'),
   annexOccupied('annex', 'Аннексия оккупированного'),
+  regionExchange('region_exchange', 'Обмен регионами'),
+  demilitarization('demilitarization', 'Демилитаризация'),
+  regimeChange('regime_change', 'Смена режима'),
   capitulate('capitulate', 'Капитуляция');
 
   const PeaceOffer(this.code, this.label);
@@ -1336,6 +1740,59 @@ class WarBattle {
   }
 }
 
+enum WarGoalType {
+  territory('territory', 'Территориальные требования'),
+  reparations('reparations', 'Репарации'),
+  demilitarization('demilitarization', 'Демилитаризация'),
+  regimeChange('regime_change', 'Смена режима');
+
+  const WarGoalType(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static WarGoalType? fromCode(String? code) {
+    for (final type in values) {
+      if (type.code == code) return type;
+    }
+    return null;
+  }
+}
+
+class WarGoal {
+  const WarGoal({
+    required this.type,
+    this.regionId = '',
+    this.regionName = '',
+    required this.text,
+  });
+
+  final WarGoalType type;
+  final String regionId;
+  final String regionName;
+  final String text;
+
+  Map<String, dynamic> toJson() => {
+    'type': type.code,
+    'regionId': regionId,
+    'regionName': regionName,
+    'text': text,
+  };
+
+  factory WarGoal.fromJson(Map<String, dynamic> json) {
+    final type = WarGoalType.fromCode(json['type']?.toString());
+    if (type == null) {
+      throw const FormatException('Неизвестная цель войны');
+    }
+    return WarGoal(
+      type: type,
+      regionId: json['regionId']?.toString() ?? '',
+      regionName: json['regionName']?.toString() ?? '',
+      text: json['text']?.toString() ?? '',
+    );
+  }
+}
+
 class War {
   const War({
     required this.id,
@@ -1357,6 +1814,7 @@ class War {
     this.defenderAllianceId = '',
     this.casusBelliCode = '',
     this.casusBelliText = '',
+    this.goal,
     this.condemnedBy = const [],
     this.defenderCondemnedBy = const [],
     this.lastCeasefireDemandDay = -1,
@@ -1370,6 +1828,7 @@ class War {
     String defenderAllianceId = '',
     String casusBelliCode = '',
     String casusBelliText = '',
+    WarGoal? goal,
   }) {
     return War(
       id: '$attackerId|$defenderId|$startDay',
@@ -1379,6 +1838,7 @@ class War {
       defenderAllianceId: defenderAllianceId,
       casusBelliCode: casusBelliCode,
       casusBelliText: casusBelliText,
+      goal: goal,
     );
   }
 
@@ -1421,6 +1881,9 @@ class War {
   /// Причина войны, сохранённая на момент объявления.
   final String casusBelliCode;
   final String casusBelliText;
+
+  /// Цель войны, которую преследует нападавший.
+  final WarGoal? goal;
 
   /// Страны, публично осудившие нападавшую сторону.
   final List<String> condemnedBy;
@@ -1493,6 +1956,7 @@ class War {
     String? defenderAllianceId,
     String? casusBelliCode,
     String? casusBelliText,
+    WarGoal? goal,
     List<String>? condemnedBy,
     List<String>? defenderCondemnedBy,
     int? lastCeasefireDemandDay,
@@ -1520,6 +1984,7 @@ class War {
       defenderAllianceId: defenderAllianceId ?? this.defenderAllianceId,
       casusBelliCode: casusBelliCode ?? this.casusBelliCode,
       casusBelliText: casusBelliText ?? this.casusBelliText,
+      goal: goal ?? this.goal,
       condemnedBy: condemnedBy ?? this.condemnedBy,
       defenderCondemnedBy: defenderCondemnedBy ?? this.defenderCondemnedBy,
       lastCeasefireDemandDay:
@@ -1548,6 +2013,7 @@ class War {
     'defenderAllianceId': defenderAllianceId,
     'casusBelliCode': casusBelliCode,
     'casusBelliText': casusBelliText,
+    'goal': goal?.toJson(),
     'condemnedBy': condemnedBy,
     'defenderCondemnedBy': defenderCondemnedBy,
     'lastCeasefireDemandDay': lastCeasefireDemandDay,
@@ -1576,6 +2042,15 @@ class War {
       }
     }
 
+    WarGoal? goal;
+    final rawGoal = json['goal'];
+    if (rawGoal is Map<String, dynamic>) {
+      try {
+        goal = WarGoal.fromJson(rawGoal);
+      } on FormatException {
+        // Пропускаем повреждённую цель войны.
+      }
+    }
     final startDay = _asInt(json['startDay']);
     return War(
       id: json['id']?.toString() ?? '$attackerId|$defenderId|$startDay',
@@ -1599,6 +2074,7 @@ class War {
       defenderAllianceId: json['defenderAllianceId']?.toString() ?? '',
       casusBelliCode: json['casusBelliCode']?.toString() ?? '',
       casusBelliText: json['casusBelliText']?.toString() ?? '',
+      goal: goal,
       condemnedBy: allies('condemnedBy'),
       defenderCondemnedBy: allies('defenderCondemnedBy'),
       lastCeasefireDemandDay: _asInt(json['lastCeasefireDemandDay'], -1),
@@ -1612,16 +2088,24 @@ class PendingEvent {
     required this.eventId,
     required this.day,
     this.targetCountryId = '',
+    this.chainId,
+    this.stageIndex,
   });
 
   final String eventId;
   final int day;
   final String targetCountryId;
 
+  /// Если событие является этапом цепочки.
+  final String? chainId;
+  final int? stageIndex;
+
   Map<String, dynamic> toJson() => {
     'eventId': eventId,
     'day': day,
     'targetCountryId': targetCountryId,
+    'chainId': chainId,
+    'stageIndex': stageIndex,
   };
 
   factory PendingEvent.fromJson(Map<String, dynamic> json) {
@@ -1633,6 +2117,82 @@ class PendingEvent {
       eventId: eventId,
       day: _asInt(json['day']),
       targetCountryId: json['targetCountryId']?.toString() ?? '',
+      chainId: json['chainId']?.toString(),
+      stageIndex: json['stageIndex'] is num
+          ? (json['stageIndex'] as num).toInt()
+          : null,
+    );
+  }
+}
+
+/// Активная цепочка событий страны.
+class EventChainState {
+  const EventChainState({
+    required this.chainId,
+    required this.countryId,
+    required this.stageIndex,
+    required this.startedDay,
+    required this.nextDay,
+    this.targetCountryId = '',
+    this.flags = const [],
+  });
+
+  final String chainId;
+  final String countryId;
+  final int stageIndex;
+  final int startedDay;
+  final int nextDay;
+  final String targetCountryId;
+  final List<String> flags;
+
+  EventChainState copyWith({
+    int? stageIndex,
+    int? nextDay,
+    String? targetCountryId,
+    List<String>? flags,
+  }) {
+    return EventChainState(
+      chainId: chainId,
+      countryId: countryId,
+      stageIndex: stageIndex ?? this.stageIndex,
+      startedDay: startedDay,
+      nextDay: nextDay ?? this.nextDay,
+      targetCountryId: targetCountryId ?? this.targetCountryId,
+      flags: flags ?? this.flags,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'chainId': chainId,
+    'countryId': countryId,
+    'stageIndex': stageIndex,
+    'startedDay': startedDay,
+    'nextDay': nextDay,
+    'targetCountryId': targetCountryId,
+    'flags': flags,
+  };
+
+  factory EventChainState.fromJson(Map<String, dynamic> json) {
+    final chainId = json['chainId']?.toString() ?? '';
+    final countryId = json['countryId']?.toString() ?? '';
+    if (chainId.isEmpty || countryId.isEmpty) {
+      throw const FormatException('Цепочка событий без страны или id');
+    }
+    final flags = <String>[];
+    final rawFlags = json['flags'];
+    if (rawFlags is List) {
+      for (final item in rawFlags) {
+        flags.add(item.toString());
+      }
+    }
+    return EventChainState(
+      chainId: chainId,
+      countryId: countryId,
+      stageIndex: _asInt(json['stageIndex']),
+      startedDay: _asInt(json['startedDay']),
+      nextDay: _asInt(json['nextDay']),
+      targetCountryId: json['targetCountryId']?.toString() ?? '',
+      flags: flags,
     );
   }
 }
@@ -1668,6 +2228,9 @@ class PendingPeace {
     this.mediatorId = '',
     this.sweetener = '',
     this.text = '',
+    this.affectedCountryId = '',
+    this.round = 1,
+    this.maxRounds = 3,
   });
 
   final String warId;
@@ -1693,6 +2256,13 @@ class PendingPeace {
   /// Текст условий для диалога.
   final String text;
 
+  /// Кто исполняет условие: демилитаризация, режим или репарации.
+  final String affectedCountryId;
+
+  /// Текущий раунд переговоров.
+  final int round;
+  final int maxRounds;
+
   bool get hasTerritories => cededRegionIds.isNotEmpty && cededToId.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
@@ -1706,6 +2276,9 @@ class PendingPeace {
     'mediatorId': mediatorId,
     'sweetener': sweetener,
     'text': text,
+    'affectedCountryId': affectedCountryId,
+    'round': round,
+    'maxRounds': maxRounds,
   };
 
   factory PendingPeace.fromJson(Map<String, dynamic> json) {
@@ -1729,13 +2302,17 @@ class PendingPeace {
       mediatorId: json['mediatorId']?.toString() ?? '',
       sweetener: json['sweetener']?.toString() ?? '',
       text: json['text']?.toString() ?? '',
+      affectedCountryId: json['affectedCountryId']?.toString() ?? '',
+      round: _asInt(json['round'], 1).clamp(1, 10),
+      maxRounds: _asInt(json['maxRounds'], 3).clamp(1, 10),
     );
   }
 }
 
 /// Вид входящего официального письма, требующего ответа игрока.
 enum NoteKind {
-  troopWarning('troop_warning', 'Предупреждение о войсках у границы');
+  troopWarning('troop_warning', 'Предупреждение о войсках у границы'),
+  treatyOffer('treaty_offer', 'Предложение договора');
 
   const NoteKind(this.code, this.label);
 
@@ -1762,6 +2339,7 @@ class PendingNote {
     this.level = 0,
     this.warId = '',
     this.text = '',
+    this.treatyCode = '',
   });
 
   final String id;
@@ -1782,6 +2360,9 @@ class PendingNote {
   final String warId;
   final String text;
 
+  /// Тип договора для входящего предложения.
+  final String treatyCode;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'kind': kind.code,
@@ -1792,6 +2373,7 @@ class PendingNote {
     'level': level,
     'warId': warId,
     'text': text,
+    'treatyCode': treatyCode,
   };
 
   factory PendingNote.fromJson(Map<String, dynamic> json) {
@@ -1811,6 +2393,7 @@ class PendingNote {
       level: _asInt(json['level']),
       warId: json['warId']?.toString() ?? '',
       text: json['text']?.toString() ?? '',
+      treatyCode: json['treatyCode']?.toString() ?? '',
     );
   }
 }
@@ -1823,11 +2406,16 @@ class WorldState {
     required this.countries,
     required this.regions,
     required this.news,
+    this.history = const [],
+    this.worldHistory = const [],
     required this.config,
     this.relations = const {},
     this.influence = 5,
     this.treaties = const [],
     this.sanctions = const [],
+    this.embargoes = const [],
+    this.crises = const [],
+    this.eventChains = const [],
     this.intelMissions = const [],
     this.intelReveals = const [],
     this.intelEffects = const [],
@@ -1841,6 +2429,7 @@ class WorldState {
     this.warningDays = const {},
     this.recentEvents = const [],
     this.tutorialDone = true,
+    this.seenHints = const [],
     this.ambition = NationalAmbition.survival,
     this.lowStabilityDays = 0,
     this.gameEnd,
@@ -1857,6 +2446,12 @@ class WorldState {
   final Map<String, CountryState> countries;
   final Map<String, RegionState> regions;
   final List<NewsItem> news;
+
+  /// История показателей страны игрока для графиков.
+  final List<HistoryPoint> history;
+
+  /// История мира: ВВП, стабильность, войны, союзы, санкции и кризисы.
+  final List<WorldHistoryPoint> worldHistory;
   final EconomyConfig config;
 
   /// Разреженные отношения: ключ `AAA|BBB` -> значение −100…100.
@@ -1870,6 +2465,15 @@ class WorldState {
 
   /// Санкции: односторонние, с ограниченным сроком.
   final List<Sanction> sanctions;
+
+  /// Эмбарго: запреты на экспорт конкретных ресурсов.
+  final List<Embargo> embargoes;
+
+  /// Активные политические кризисы стран ИИ.
+  final List<PoliticalCrisis> crises;
+
+  /// Активные сюжетные цепочки событий.
+  final List<EventChainState> eventChains;
 
   /// История разведывательных операций игрока и ИИ.
   final List<IntelMission> intelMissions;
@@ -1910,6 +2514,9 @@ class WorldState {
   /// Пройден ли туториал.
   final bool tutorialDone;
 
+  /// Одноразовые контекстные подсказки, которые уже видел игрок.
+  final List<String> seenHints;
+
   /// Национальная цель партии.
   final NationalAmbition ambition;
 
@@ -1942,11 +2549,16 @@ class WorldState {
     Map<String, CountryState>? countries,
     Map<String, RegionState>? regions,
     List<NewsItem>? news,
+    List<HistoryPoint>? history,
+    List<WorldHistoryPoint>? worldHistory,
     EconomyConfig? config,
     Map<String, int>? relations,
     int? influence,
     List<Treaty>? treaties,
     List<Sanction>? sanctions,
+    List<Embargo>? embargoes,
+    List<PoliticalCrisis>? crises,
+    List<EventChainState>? eventChains,
     List<IntelMission>? intelMissions,
     List<IntelReveal>? intelReveals,
     List<IntelEffect>? intelEffects,
@@ -1963,6 +2575,7 @@ class WorldState {
     Map<String, int>? warningDays,
     List<String>? recentEvents,
     bool? tutorialDone,
+    List<String>? seenHints,
     NationalAmbition? ambition,
     int? lowStabilityDays,
     GameEnd? gameEnd,
@@ -1977,11 +2590,16 @@ class WorldState {
       countries: countries ?? this.countries,
       regions: regions ?? this.regions,
       news: news ?? this.news,
+      history: history ?? this.history,
+      worldHistory: worldHistory ?? this.worldHistory,
       config: config ?? this.config,
       relations: relations ?? this.relations,
       influence: influence ?? this.influence,
       treaties: treaties ?? this.treaties,
       sanctions: sanctions ?? this.sanctions,
+      embargoes: embargoes ?? this.embargoes,
+      crises: crises ?? this.crises,
+      eventChains: eventChains ?? this.eventChains,
       intelMissions: intelMissions ?? this.intelMissions,
       intelReveals: intelReveals ?? this.intelReveals,
       intelEffects: intelEffects ?? this.intelEffects,
@@ -1999,6 +2617,7 @@ class WorldState {
       warningDays: warningDays ?? this.warningDays,
       recentEvents: recentEvents ?? this.recentEvents,
       tutorialDone: tutorialDone ?? this.tutorialDone,
+      seenHints: seenHints ?? this.seenHints,
       ambition: ambition ?? this.ambition,
       lowStabilityDays: lowStabilityDays ?? this.lowStabilityDays,
       gameEnd: clearGameEnd ? null : gameEnd ?? this.gameEnd,
@@ -2020,10 +2639,15 @@ class WorldState {
       for (final entry in regions.entries) entry.key: entry.value.toJson(),
     },
     'news': [for (final item in news) item.toJson()],
+    'history': [for (final point in history) point.toJson()],
+    'worldHistory': [for (final point in worldHistory) point.toJson()],
     'relations': relations,
     'influence': influence,
     'treaties': [for (final treaty in treaties) treaty.toJson()],
     'sanctions': [for (final sanction in sanctions) sanction.toJson()],
+    'embargoes': [for (final embargo in embargoes) embargo.toJson()],
+    'crises': [for (final crisis in crises) crisis.toJson()],
+    'eventChains': [for (final chain in eventChains) chain.toJson()],
     'intelMissions': [for (final mission in intelMissions) mission.toJson()],
     'intelReveals': [for (final reveal in intelReveals) reveal.toJson()],
     'intelEffects': [for (final effect in intelEffects) effect.toJson()],
@@ -2037,6 +2661,7 @@ class WorldState {
     'warningDays': warningDays,
     'recentEvents': recentEvents,
     'tutorialDone': tutorialDone,
+    'seenHints': seenHints,
     'ambition': ambition.code,
     'lowStabilityDays': lowStabilityDays,
     'gameEnd': gameEnd?.toJson(),
@@ -2080,6 +2705,34 @@ class WorldState {
       }
     }
 
+    final history = <HistoryPoint>[];
+    final rawHistory = json['history'];
+    if (rawHistory is List) {
+      for (final item in rawHistory) {
+        if (item is Map<String, dynamic>) {
+          try {
+            history.add(HistoryPoint.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую точку истории.
+          }
+        }
+      }
+    }
+
+    final worldHistory = <WorldHistoryPoint>[];
+    final rawWorldHistory = json['worldHistory'];
+    if (rawWorldHistory is List) {
+      for (final item in rawWorldHistory) {
+        if (item is Map<String, dynamic>) {
+          try {
+            worldHistory.add(WorldHistoryPoint.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую точку истории мира.
+          }
+        }
+      }
+    }
+
     final relations = <String, int>{};
     final rawRelations = json['relations'];
     if (rawRelations is Map) {
@@ -2114,6 +2767,48 @@ class WorldState {
             sanctions.add(Sanction.fromJson(item));
           } on FormatException {
             // Пропускаем повреждённые санкции.
+          }
+        }
+      }
+    }
+
+    final embargoes = <Embargo>[];
+    final rawEmbargoes = json['embargoes'];
+    if (rawEmbargoes is List) {
+      for (final item in rawEmbargoes) {
+        if (item is Map<String, dynamic>) {
+          try {
+            embargoes.add(Embargo.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённые эмбарго.
+          }
+        }
+      }
+    }
+
+    final crises = <PoliticalCrisis>[];
+    final rawCrises = json['crises'];
+    if (rawCrises is List) {
+      for (final item in rawCrises) {
+        if (item is Map<String, dynamic>) {
+          try {
+            crises.add(PoliticalCrisis.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённые кризисы.
+          }
+        }
+      }
+    }
+
+    final eventChains = <EventChainState>[];
+    final rawChains = json['eventChains'];
+    if (rawChains is List) {
+      for (final item in rawChains) {
+        if (item is Map<String, dynamic>) {
+          try {
+            eventChains.add(EventChainState.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую цепочку.
           }
         }
       }
@@ -2246,6 +2941,14 @@ class WorldState {
       }
     }
 
+    final seenHints = <String>[];
+    final rawHints = json['seenHints'];
+    if (rawHints is List) {
+      for (final item in rawHints) {
+        seenHints.add(item.toString());
+      }
+    }
+
     final rawConfig = json['config'];
     return WorldState(
       schemaVersion: _asInt(json['schemaVersion'], currentSaveSchemaVersion),
@@ -2255,6 +2958,8 @@ class WorldState {
       countries: countries,
       regions: regions,
       news: news,
+      history: history,
+      worldHistory: worldHistory,
       config: rawConfig is Map<String, dynamic>
           ? EconomyConfig.fromJson(rawConfig)
           : EconomyConfig.defaults,
@@ -2265,6 +2970,9 @@ class WorldState {
       ).clamp(0, WorldState.maxInfluence).toInt(),
       treaties: treaties,
       sanctions: sanctions,
+      embargoes: embargoes,
+      crises: crises,
+      eventChains: eventChains,
       intelMissions: intelMissions,
       intelReveals: intelReveals,
       intelEffects: intelEffects,
@@ -2280,6 +2988,7 @@ class WorldState {
       warningDays: warningDays,
       recentEvents: recentEvents,
       tutorialDone: json['tutorialDone'] != false,
+      seenHints: seenHints,
       ambition:
           NationalAmbition.fromCode(json['ambition']?.toString()) ??
           NationalAmbition.survival,
@@ -2303,4 +3012,13 @@ int relationBetween(WorldState state, String a, String b) {
     state.countries[a]?.continent ?? '',
     state.countries[b]?.continent ?? '',
   );
+}
+
+/// Страны, которые всё ещё владеют хотя бы одним регионом.
+Set<String> activeCountryIds(WorldState state) {
+  return {for (final region in state.regions.values) region.ownerId};
+}
+
+bool isCountryActive(WorldState state, String countryId) {
+  return state.regions.values.any((region) => region.ownerId == countryId);
 }

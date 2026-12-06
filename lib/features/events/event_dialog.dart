@@ -14,6 +14,9 @@ Future<void> showPendingEventDialog(
   final pending = controller.pendingEvent;
   final event = controller.pendingEventDefinition;
   if (pending == null || event == null) return;
+  final chain = pending.chainId == null
+      ? null
+      : sim.chainById(pending.chainId!);
 
   _eventDialogShowing = true;
   try {
@@ -24,6 +27,8 @@ Future<void> showPendingEventDialog(
         controller: controller,
         event: event,
         targetCountryId: pending.targetCountryId,
+        chain: chain,
+        stageIndex: pending.stageIndex,
       ),
     );
   } finally {
@@ -36,11 +41,15 @@ class _EventDialog extends StatelessWidget {
     required this.controller,
     required this.event,
     required this.targetCountryId,
+    this.chain,
+    this.stageIndex,
   });
 
   final GameController controller;
   final sim.GameEvent event;
   final String targetCountryId;
+  final sim.EventChain? chain;
+  final int? stageIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +74,18 @@ class _EventDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (chain != null) ...[
+              Text(
+                'Цепочка: ${chain!.title}'
+                '${stageIndex == null ? '' : ' · этап ${stageIndex! + 1}'}',
+                style: const TextStyle(
+                  color: Color(0xFFFFD166),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             Text(event.body, style: const TextStyle(height: 1.4)),
             if (target != null) ...[
               const SizedBox(height: 8),

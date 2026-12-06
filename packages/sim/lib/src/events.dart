@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'models.dart';
+import 'resources.dart';
 import 'rng.dart';
 import 'war.dart';
 
@@ -10,6 +11,9 @@ class EventEffects {
     this.gdpShare = 0,
     this.debtShare = 0,
     this.stability = 0,
+    this.legitimacy = 0,
+    this.corruption = 0,
+    this.eliteSupport = 0,
     this.taxRate = 0,
     this.militaryShare = 0,
     this.socialShare = 0,
@@ -31,6 +35,9 @@ class EventEffects {
   final double debtShare;
 
   final double stability;
+  final double legitimacy;
+  final double corruption;
+  final double eliteSupport;
   final double taxRate;
   final double militaryShare;
   final double socialShare;
@@ -47,11 +54,15 @@ class EventChoice {
     required this.label,
     required this.description,
     required this.effects,
+    this.flag,
   });
 
   final String label;
   final String description;
   final EventEffects effects;
+
+  /// Флаг цепочки, который запоминает этот выбор.
+  final String? flag;
 }
 
 class GameEvent {
@@ -1195,9 +1206,409 @@ const List<GameEvent> gameEvents = [
   ),
 ];
 
+class ChainStage {
+  const ChainStage({
+    required this.event,
+    required this.nextByChoice,
+    this.delayDays = 0,
+    this.importance = NewsImportance.normal,
+  });
+
+  final GameEvent event;
+
+  /// Индекс следующего этапа для каждого выбора; null — завершить цепочку.
+  final List<int?> nextByChoice;
+  final int delayDays;
+  final NewsImportance importance;
+}
+
+class EventChain {
+  const EventChain({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.stages,
+    this.weight = 10,
+    this.minDay = 0,
+    this.minCorruption,
+    this.maxStability,
+    this.requiresPeace = false,
+    this.requiresWar = false,
+    this.targetNeighbor = false,
+    this.requiresEnergyImport = false,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final List<ChainStage> stages;
+  final int weight;
+  final int minDay;
+  final double? minCorruption;
+  final double? maxStability;
+  final bool requiresPeace;
+  final bool requiresWar;
+  final bool targetNeighbor;
+  final bool requiresEnergyImport;
+}
+
+const List<EventChain> eventChains = [
+  EventChain(
+    id: 'energy_crisis',
+    title: 'Энергетический кризис',
+    description:
+        'Цены на энергоносители растут, и стране предстоит выбрать, '
+        'кто заплатит за этот кризис.',
+    weight: 10,
+    minDay: 25,
+    requiresPeace: true,
+    requiresEnergyImport: true,
+    stages: [
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_energy_1',
+          title: 'Цены на энергоносители растут',
+          body:
+              'Мировой рынок энергии лихорадит. Домохозяйства и заводы '
+              'требуют от власти немедленных решений.',
+          type: 'economy',
+          choices: [
+            EventChoice(
+              label: 'Субсидировать тарифы',
+              description: 'Казна заплатит за спокойствие в обществе.',
+              effects: EventEffects(
+                treasuryShare: -0.012,
+                stability: 3,
+                socialShare: 0.005,
+              ),
+              flag: 'subsidies',
+            ),
+            EventChoice(
+              label: 'Отпустить цены',
+              description: 'Рынок сам найдёт равновесие, но люди будут злы.',
+              effects: EventEffects(
+                gdpShare: 0.004,
+                stability: -4,
+                socialShare: -0.005,
+              ),
+              flag: 'market_prices',
+            ),
+          ],
+        ),
+        nextByChoice: [1, 1],
+        delayDays: 10,
+      ),
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_energy_2',
+          title: 'Энергетический дефицит',
+          body:
+              'Кризис перешёл в дефицит. Запасы топлива тают, а соседи '
+              'уже предлагают помощь на своих условиях.',
+          type: 'economy',
+          choices: [
+            EventChoice(
+              label: 'Закупить энергию за границей',
+              description: 'Дорого, зато без веерных отключений.',
+              effects: EventEffects(
+                treasuryShare: -0.015,
+                stability: 2,
+                relationDelta: 4,
+              ),
+              flag: 'energy_import',
+            ),
+            EventChoice(
+              label: 'Ввести ограничения потребления',
+              description: 'Экономия ударит по производству и настроениям.',
+              effects: EventEffects(gdpShare: -0.005, stability: -3),
+              flag: 'energy_rationing',
+            ),
+          ],
+        ),
+        nextByChoice: [2, 2],
+        delayDays: 12,
+      ),
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_energy_3',
+          title: 'Развязка энергокризиса',
+          body:
+              'Кризис подходит к концу. Общество ждёт, кто будет назначен '
+              'виновным и что изменится в энергетике.',
+          type: 'economy',
+          choices: [
+            EventChoice(
+              label: 'Инвестировать в инфраструктуру',
+              description: 'Дорогая, но долгая ставка на независимость.',
+              effects: EventEffects(
+                treasuryShare: -0.02,
+                infrastructure: 3,
+                stability: 2,
+              ),
+              flag: 'energy_investment',
+            ),
+            EventChoice(
+              label: 'Назначить внешнего виновника',
+              description: 'Общество сплотится, но отношения испортятся.',
+              effects: EventEffects(
+                stability: 2,
+                influence: 1,
+                relationDelta: -8,
+              ),
+              flag: 'energy_blame',
+            ),
+          ],
+        ),
+        nextByChoice: [null, null],
+      ),
+    ],
+  ),
+  EventChain(
+    id: 'border_incident',
+    title: 'Пограничный инцидент',
+    description:
+        'На границе произошла перестрелка. Сосед требует объяснений, '
+        'а армия ждёт приказа.',
+    weight: 9,
+    minDay: 20,
+    requiresPeace: true,
+    targetNeighbor: true,
+    stages: [
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_border_1',
+          title: 'Пограничный инцидент',
+          body:
+              'Патрули двух стран открыли огонь у спорного участка границы. '
+              'Есть раненые, и обе стороны заявляют о провокации.',
+          type: 'war',
+          choices: [
+            EventChoice(
+              label: 'Потребовать официальных извинений',
+              description:
+                  'Жёсткая позиция укрепит власть, но испортит отношения.',
+              effects: EventEffects(stability: 1, relationDelta: -8),
+              flag: 'demand_apology',
+            ),
+            EventChoice(
+              label: 'Скрыть инцидент от общества',
+              description: 'Тишина сохранит лица, но подорвёт доверие.',
+              effects: EventEffects(stability: -2, influence: -1),
+              flag: 'cover_incident',
+            ),
+          ],
+        ),
+        nextByChoice: [1, 1],
+        delayDays: 10,
+      ),
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_border_2',
+          title: 'Военная тревога',
+          body:
+              'Сосед перебрасывает войска к границе. В столице спорят: '
+              'мобилизация или переговоры?',
+          type: 'war',
+          choices: [
+            EventChoice(
+              label: 'Мобилизовать армию',
+              description: 'Сила должна говорить первой.',
+              effects: EventEffects(
+                treasuryShare: -0.01,
+                armyShare: 0.01,
+                stability: -2,
+              ),
+              flag: 'mobilized',
+            ),
+            EventChoice(
+              label: 'Начать переговоры',
+              description: 'Уступки сейчас дешевле войны потом.',
+              effects: EventEffects(
+                relationDelta: 10,
+                stability: 2,
+                influence: 1,
+              ),
+              flag: 'negotiated',
+            ),
+          ],
+        ),
+        nextByChoice: [2, 2],
+        delayDays: 14,
+      ),
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_border_3',
+          title: 'Итог пограничного кризиса',
+          body:
+              'Кризис подошёл к финалу. Пора закрепить результат — '
+              'соглашением или войсками на границе.',
+          type: 'diplomacy',
+          choices: [
+            EventChoice(
+              label: 'Подписать соглашение',
+              description: 'Граница станет спокойнее, элиты будут недовольны.',
+              effects: EventEffects(
+                relationDelta: 15,
+                stability: 3,
+                influence: 1,
+              ),
+              flag: 'border_deal',
+            ),
+            EventChoice(
+              label: 'Оставить войска на границе',
+              description: 'Демонстрация силы, которая дорого обходится.',
+              effects: EventEffects(
+                armyShare: 0.005,
+                stability: -3,
+                relationDelta: -10,
+              ),
+              flag: 'border_standoff',
+            ),
+          ],
+        ),
+        nextByChoice: [null, null],
+      ),
+    ],
+  ),
+  EventChain(
+    id: 'corruption_scandal',
+    title: 'Коррупционный скандал',
+    description:
+        'В прессу попали документы о коррупции в окружении власти. '
+        'Общество требует ответа.',
+    weight: 9,
+    minDay: 15,
+    minCorruption: 35,
+    stages: [
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_corruption_1',
+          title: 'Коррупционный скандал',
+          body:
+              'Журналисты опубликовали документы о закупках по завышенным '
+              'ценам. Фигуранты близки к руководству страны.',
+          type: 'politics',
+          choices: [
+            EventChoice(
+              label: 'Начать расследование',
+              description: 'Прозрачность ударит по элитам, но укрепит доверие.',
+              effects: EventEffects(
+                corruption: -5,
+                eliteSupport: -3,
+                legitimacy: 2,
+              ),
+              flag: 'investigation',
+            ),
+            EventChoice(
+              label: 'Замять дело',
+              description: 'Элиты будут благодарны, общество — нет.',
+              effects: EventEffects(
+                corruption: 4,
+                legitimacy: -3,
+                eliteSupport: 3,
+              ),
+              flag: 'cover_up',
+            ),
+          ],
+        ),
+        nextByChoice: [1, 1],
+        delayDays: 9,
+      ),
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_corruption_2',
+          title: 'Давление элит',
+          body:
+              'Скандал не утихает. Элиты требуют остановить расследование, '
+              'а улица — довести дело до конца.',
+          type: 'politics',
+          choices: [
+            EventChoice(
+              label: 'Уволить министров',
+              description: 'Показательная чистка успокоит общество.',
+              effects: EventEffects(
+                eliteSupport: -4,
+                legitimacy: 4,
+                corruption: -3,
+              ),
+              flag: 'ministerial_purge',
+            ),
+            EventChoice(
+              label: 'Оставить всё как есть',
+              description: 'Стабильность элит важнее уличного шума.',
+              effects: EventEffects(
+                eliteSupport: 4,
+                legitimacy: -4,
+                corruption: 3,
+              ),
+              flag: 'status_quo',
+            ),
+          ],
+        ),
+        nextByChoice: [2, 2],
+        delayDays: 12,
+      ),
+      ChainStage(
+        event: GameEvent(
+          id: 'chain_corruption_3',
+          title: 'Суд над системой',
+          body:
+              'Дело дошло до финала. Общество ждёт реформы или показательного '
+              'процесса, элиты — гарантий неприкосновенности.',
+          type: 'politics',
+          choices: [
+            EventChoice(
+              label: 'Провести реформу',
+              description:
+                  'Долгая работа над институтами вместо быстрой расправы.',
+              effects: EventEffects(
+                corruption: -8,
+                legitimacy: 5,
+                eliteSupport: -3,
+              ),
+              flag: 'institutional_reform',
+            ),
+            EventChoice(
+              label: 'Устроить показательный процесс',
+              description: 'Быстрый эффект, но элиты запомнят.',
+              effects: EventEffects(
+                stability: -3,
+                legitimacy: 2,
+                eliteSupport: -5,
+                corruption: -4,
+              ),
+              flag: 'show_trial',
+            ),
+          ],
+        ),
+        nextByChoice: [null, null],
+      ),
+    ],
+  ),
+];
+
+EventChain? chainById(String id) {
+  for (final chain in eventChains) {
+    if (chain.id == id) return chain;
+  }
+  return null;
+}
+
+EventChainState? activeChainFor(WorldState state, String countryId) {
+  for (final chain in state.eventChains) {
+    if (chain.countryId == countryId) return chain;
+  }
+  return null;
+}
+
 GameEvent? eventById(String id) {
   for (final event in gameEvents) {
     if (event.id == id) return event;
+  }
+  for (final chain in eventChains) {
+    for (final stage in chain.stages) {
+      if (stage.event.id == id) return stage.event;
+    }
   }
   return null;
 }
@@ -1230,6 +1641,304 @@ List<GameEvent> eligibleEvents(WorldState state, String countryId) {
         return true;
       })
       .toList(growable: false);
+}
+
+bool _chainEligible(WorldState state, EventChain chain, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null ||
+      country.collapsed ||
+      !country.sovereign ||
+      !isCountryActive(state, countryId)) {
+    return false;
+  }
+  if (state.day < chain.minDay) return false;
+  if (activeChainFor(state, countryId) != null) return false;
+  final atWar = _atWar(state, countryId);
+  if (chain.requiresWar && !atWar) return false;
+  if (chain.requiresPeace && atWar) return false;
+  if (chain.minCorruption != null &&
+      country.corruption < chain.minCorruption!) {
+    return false;
+  }
+  if (chain.maxStability != null && country.stability > chain.maxStability!) {
+    return false;
+  }
+  if (chain.requiresEnergyImport &&
+      !resourceImports(countryId).contains(ResourceKind.energy)) {
+    return false;
+  }
+  if (chain.targetNeighbor && _randomNeighbor(state, countryId).isEmpty) {
+    return false;
+  }
+  return true;
+}
+
+List<EventChain> eligibleChains(WorldState state, String countryId) {
+  return eventChains
+      .where((chain) => _chainEligible(state, chain, countryId))
+      .toList(growable: false);
+}
+
+EventChain? pickChainFor(WorldState state, String countryId) {
+  final pool = eligibleChains(state, countryId);
+  if (pool.isEmpty) return null;
+  final totalWeight = pool.fold<int>(0, (sum, chain) => sum + chain.weight);
+  if (totalWeight <= 0) return pool.first;
+  var roll = randomInt(
+    state.seed,
+    state.day,
+    'chain-pick|$countryId',
+    1,
+    totalWeight,
+  );
+  for (final chain in pool) {
+    roll -= chain.weight;
+    if (roll <= 0) return chain;
+  }
+  return pool.last;
+}
+
+WorldState _replaceChain(WorldState state, EventChainState chain) {
+  return state.copyWith(
+    eventChains: [
+      for (final existing in state.eventChains)
+        if (existing.chainId == chain.chainId &&
+            existing.countryId == chain.countryId)
+          chain
+        else
+          existing,
+    ],
+  );
+}
+
+WorldState _removeChain(WorldState state, EventChainState chain) {
+  return state.copyWith(
+    eventChains: state.eventChains
+        .where(
+          (existing) =>
+              !(existing.chainId == chain.chainId &&
+                  existing.countryId == chain.countryId),
+        )
+        .toList(growable: false),
+  );
+}
+
+WorldState startEventChain(
+  WorldState state,
+  EventChain chain,
+  String countryId, {
+  String targetCountryId = '',
+}) {
+  final first = chain.stages.first;
+  final chainState = EventChainState(
+    chainId: chain.id,
+    countryId: countryId,
+    stageIndex: 0,
+    startedDay: state.day,
+    nextDay: state.day,
+    targetCountryId: targetCountryId,
+  );
+  var next = state.copyWith(eventChains: [...state.eventChains, chainState]);
+  if (countryId == state.playerCountryId) {
+    next = next.copyWith(
+      pendingEvent: PendingEvent(
+        eventId: first.event.id,
+        day: state.day,
+        targetCountryId: targetCountryId,
+        chainId: chain.id,
+        stageIndex: 0,
+      ),
+    );
+  }
+  return _withNews(
+    next,
+    title: 'Цепочка: ${chain.title}',
+    body: chain.description,
+    type: 'event',
+    importance: NewsImportance.major,
+  );
+}
+
+WorldState maybeStartEventChain(WorldState state) {
+  if (state.gameEnd != null ||
+      state.pendingEvent != null ||
+      state.eventChains.length >= 8) {
+    return state;
+  }
+
+  final playerId = state.playerCountryId;
+  if (activeChainFor(state, playerId) == null &&
+      random01(state.seed, state.day, 'chain-player-start') < 0.02) {
+    final chain = pickChainFor(state, playerId);
+    if (chain != null) {
+      final target = chain.targetNeighbor
+          ? _randomNeighbor(state, playerId)
+          : '';
+      return startEventChain(state, chain, playerId, targetCountryId: target);
+    }
+  }
+
+  if (random01(state.seed, state.day, 'chain-ai-start') >= 0.03) {
+    return state;
+  }
+  final candidates = state.countries.values
+      .where(
+        (country) =>
+            country.id != playerId &&
+            country.sovereign &&
+            !country.collapsed &&
+            isCountryActive(state, country.id) &&
+            activeChainFor(state, country.id) == null,
+      )
+      .toList(growable: false);
+  if (candidates.isEmpty) return state;
+  final country =
+      candidates[randomInt(
+        state.seed,
+        state.day,
+        'chain-ai-country',
+        0,
+        candidates.length - 1,
+      )];
+  final chain = pickChainFor(state, country.id);
+  if (chain == null) return state;
+  final target = chain.targetNeighbor ? _randomNeighbor(state, country.id) : '';
+  return startEventChain(state, chain, country.id, targetCountryId: target);
+}
+
+WorldState advanceEventChains(WorldState state) {
+  var next = state;
+  final snapshot = [...state.eventChains];
+  for (final chainState in snapshot) {
+    if (chainState.nextDay > state.day) continue;
+    final chain = chainById(chainState.chainId);
+    if (chain == null || chainState.stageIndex >= chain.stages.length) {
+      next = _removeChain(next, chainState);
+      continue;
+    }
+    final stage = chain.stages[chainState.stageIndex];
+
+    if (chainState.countryId == state.playerCountryId) {
+      if (next.pendingEvent != null) continue;
+      next = next.copyWith(
+        pendingEvent: PendingEvent(
+          eventId: stage.event.id,
+          day: state.day,
+          targetCountryId: chainState.targetCountryId,
+          chainId: chain.id,
+          stageIndex: chainState.stageIndex,
+        ),
+      );
+      next = _replaceChain(next, chainState.copyWith(nextDay: state.day + 1));
+      continue;
+    }
+
+    final country = next.countries[chainState.countryId];
+    if (country == null || country.collapsed) {
+      next = _removeChain(next, chainState);
+      continue;
+    }
+    final choiceIndex = _chooseAiChainChoice(stage, country);
+    final choice = stage.event.choices[choiceIndex];
+    next = applyEventChoice(
+      next,
+      chainState.countryId,
+      choice,
+      chainState.targetCountryId,
+    );
+    final flags = [...chainState.flags, if (choice.flag != null) choice.flag!];
+    final nextStage = stage.nextByChoice[choiceIndex];
+    if (nextStage == null || nextStage >= chain.stages.length) {
+      next = _removeChain(next, chainState);
+    } else {
+      next = _replaceChain(
+        next,
+        chainState.copyWith(
+          stageIndex: nextStage,
+          nextDay: state.day + chain.stages[nextStage].delayDays,
+          flags: flags,
+        ),
+      );
+    }
+    next = _withNews(
+      next,
+      title: 'Цепочка: ${chain.title}',
+      body: '${country.name}: ${stage.event.title}. ${choice.label}.',
+      type: 'event',
+      importance: stage.importance,
+    );
+  }
+  return next;
+}
+
+int _chooseAiChainChoice(ChainStage stage, CountryState country) {
+  var bestIndex = 0;
+  var bestScore = -1e9;
+  for (var index = 0; index < stage.event.choices.length; index += 1) {
+    final effects = stage.event.choices[index].effects;
+    var score =
+        effects.stability * 2 +
+        effects.gdpShare * 100 +
+        effects.treasuryShare * 80 +
+        effects.socialShare * 60 +
+        effects.armyShare * 40 +
+        effects.influence * 3 +
+        effects.relationDelta;
+    switch (country.aiProfile) {
+      case AiProfile.aggressor:
+        score += effects.armyShare * 300 - effects.relationDelta * 2;
+      case AiProfile.defender:
+        score += effects.stability * 3 + effects.socialShare * 80;
+      case AiProfile.trader:
+        score += effects.gdpShare * 250 + effects.treasuryShare * 120;
+      case AiProfile.isolationist:
+        score -= effects.influence * 5;
+      case AiProfile.opportunist:
+        break;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  }
+  return bestIndex;
+}
+
+WorldState _advanceChainAfterPlayerChoice(
+  WorldState state,
+  String chainId,
+  int stageIndex,
+  int choiceIndex,
+) {
+  final chain = chainById(chainId);
+  EventChainState? chainState;
+  for (final item in state.eventChains) {
+    if (item.chainId == chainId && item.countryId == state.playerCountryId) {
+      chainState = item;
+      break;
+    }
+  }
+  if (chain == null ||
+      chainState == null ||
+      stageIndex >= chain.stages.length) {
+    return state;
+  }
+  final stage = chain.stages[stageIndex];
+  final index = choiceIndex.clamp(0, stage.event.choices.length - 1);
+  final choice = stage.event.choices[index];
+  final flags = [...chainState.flags, if (choice.flag != null) choice.flag!];
+  final nextStage = stage.nextByChoice[index];
+  if (nextStage == null || nextStage >= chain.stages.length) {
+    return _removeChain(state, chainState);
+  }
+  return _replaceChain(
+    state,
+    chainState.copyWith(
+      stageIndex: nextStage,
+      nextDay: state.day + chain.stages[nextStage].delayDays,
+      flags: flags,
+    ),
+  );
 }
 
 String _randomNeighbor(WorldState state, String countryId) {
@@ -1327,6 +2036,14 @@ WorldState resolveEvent(WorldState state, int choiceIndex) {
     choice,
     pending.targetCountryId,
   );
+  if (pending.chainId != null && pending.stageIndex != null) {
+    next = _advanceChainAfterPlayerChoice(
+      next,
+      pending.chainId!,
+      pending.stageIndex!,
+      index,
+    );
+  }
   final recent = [
     event.id,
     ...state.recentEvents.where((id) => id != event.id),
@@ -1386,6 +2103,12 @@ WorldState applyEventChoice(
     debt: math.max(0.0, debt),
     gdp: math.max(0.1, country.gdp * (1 + effects.gdpShare)),
     stability: (country.stability + effects.stability).clamp(0.0, 100.0),
+    legitimacy: (country.legitimacy + effects.legitimacy).clamp(0.0, 100.0),
+    corruption: (country.corruption + effects.corruption).clamp(0.0, 100.0),
+    eliteSupport: (country.eliteSupport + effects.eliteSupport).clamp(
+      0.0,
+      100.0,
+    ),
     taxRate: (country.taxRate + effects.taxRate).clamp(0.15, 0.45),
     militaryShare: (country.militaryShare + effects.militaryShare).clamp(
       0.01,
@@ -1401,9 +2124,24 @@ WorldState applyEventChoice(
     army: math.max(0.0, country.army * (1 + effects.armyShare)),
   );
 
+  final regions = <String, RegionState>{...state.regions};
+  if (effects.gdpShare != 0) {
+    final factor = 1 + effects.gdpShare;
+    for (final entry in state.regions.entries) {
+      if (entry.value.ownerId != countryId) continue;
+      regions[entry.key] = entry.value.copyWith(
+        gdp: math.max(0.0, entry.value.gdp * factor),
+      );
+    }
+  }
+
   var next = state.copyWith(
     countries: {...state.countries, countryId: updated},
+    regions: regions,
   );
+  if (effects.armyShare < 0) {
+    next = normalizeArmyDeployment(next, countryId);
+  }
 
   if (targetCountryId.isNotEmpty &&
       targetCountryId != countryId &&

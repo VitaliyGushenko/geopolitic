@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../diplomacy/official_letter_dialog.dart';
@@ -63,6 +64,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               final relation = game.relationWith(countryId);
               final influence = game.influence;
               final revealed = game.isIntelRevealed(countryId);
+              final crisis = game.politicalCrisisOf(country.id);
+              final chain = game.eventChainOf(country.id);
               final relationColor = relation > 20
                   ? const Color(0xFF9FE3B0)
                   : relation < -20
@@ -167,7 +170,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         value: revealed ? _money(country.treasury) : '—',
                       ),
                       _SheetMetric(
-                        label: 'Армия',
+                        label: 'Военный бюджет',
                         value: revealed ? _pct(country.militaryShare) : '—',
                       ),
                       _SheetMetric(
@@ -178,6 +181,28 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         label: 'Влияние',
                         value: '$influence / ${game.maxInfluence}',
                       ),
+                      _SheetMetric(
+                        label: 'Ресурсы',
+                        value: sim.resourceProfileLabel(country.id),
+                      ),
+                      _SheetMetric(
+                        label: 'Снабжение',
+                        value:
+                            '${(game.resourceSecurityOf(country.id) * 100).round()}%',
+                      ),
+                      if (crisis != null)
+                        _SheetMetric(
+                          label: 'Политический кризис',
+                          value:
+                              '${crisis.stage.label} · ${crisis.severity.round()}%',
+                        ),
+                      if (chain != null)
+                        _SheetMetric(
+                          label: 'Сюжет',
+                          value:
+                              '${sim.chainById(chain.chainId)?.title ?? chain.chainId}'
+                              ' · этап ${chain.stageIndex + 1}',
+                        ),
                     ],
                   ),
                   if (!revealed) ...[
@@ -430,6 +455,66 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                 : null,
             child: const Text('Ввести · 1'),
           ),
+        ),
+      );
+      widgets.add(const SizedBox(height: 8));
+    }
+
+    sim.Embargo? myEmbargo;
+    for (final embargo in game.myEmbargoes) {
+      if (embargo.targetId == countryId) {
+        myEmbargo = embargo;
+        break;
+      }
+    }
+    if (myEmbargo != null) {
+      final resources = myEmbargo.resources
+          .map((kind) => kind.label.toLowerCase())
+          .join(', ');
+      widgets.add(
+        _SanctionCard(
+          icon: Icons.block,
+          title: 'Эмбарго действует',
+          subtitle:
+              'до ${_formatDate(_dateForDay(myEmbargo.expiresDay))} · $resources',
+          action: OutlinedButton(
+            onPressed: influence > 0
+                ? () => _run(context, game.liftEmbargo(countryId))
+                : null,
+            child: const Text('Снять · 1'),
+          ),
+        ),
+      );
+      widgets.add(const SizedBox(height: 8));
+    } else if (game.exportResources.isNotEmpty) {
+      final resources = game.exportResources
+          .map((kind) => kind.label.toLowerCase())
+          .join(', ');
+      widgets.add(
+        _SanctionCard(
+          icon: Icons.block,
+          title: 'Ввести эмбарго',
+          subtitle:
+              'Запрет экспорта: $resources. Снижает снабжение цели '
+              'и её рост, но обрывает торговлю.',
+          action: FilledButton.tonal(
+            onPressed: influence > 0
+                ? () => _run(context, game.imposeEmbargo(countryId))
+                : null,
+            child: const Text('Эмбарго · 1'),
+          ),
+        ),
+      );
+      widgets.add(const SizedBox(height: 8));
+    }
+
+    if (game.isEmbargoedBy(countryId)) {
+      widgets.add(
+        _SanctionCard(
+          icon: Icons.report_gmailerrorred,
+          title: 'Эмбарго против вас',
+          subtitle: 'Страна ограничивает поставки ресурсов и рост экономики.',
+          color: const Color(0xFFFF9A9A),
         ),
       );
     }
@@ -760,6 +845,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     if (game.isSanctionedBy(countryId)) {
       return 'Страна ввела санкции против вас';
     }
+    if (game.hasEmbargoOn(countryId)) return 'Сначала снимите эмбарго';
+    if (game.isEmbargoedBy(countryId)) {
+      return 'Страна ввела эмбарго против вас';
+    }
     final relation = game.relationWith(countryId);
     if (relation < type.relationThreshold) {
       return 'Нужны отношения ≥ ${type.relationThreshold}';
@@ -807,6 +896,11 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
   }
 
   Future<void> _run(BuildContext context, sim.DiplomacyOutcome outcome) async {
+    if (outcome.ok && outcome.accepted) {
+      FeedbackService.success();
+    } else {
+      FeedbackService.warning();
+    }
     _showMessage(outcome.message, outcome.ok && outcome.accepted);
     final decision = outcome.decision;
     if (decision == null || !mounted) return;
@@ -827,10 +921,20 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
   }
 
   void _runIntel(sim.IntelOutcome outcome) {
+    if (outcome.ok && outcome.success) {
+      FeedbackService.success();
+    } else {
+      FeedbackService.warning();
+    }
     _showMessage(outcome.message, outcome.ok && outcome.success);
   }
 
   void _runWar(sim.WarOutcome outcome) {
+    if (outcome.ok && outcome.accepted) {
+      FeedbackService.war();
+    } else {
+      FeedbackService.warning();
+    }
     _showMessage(outcome.message, outcome.ok && outcome.accepted);
   }
 

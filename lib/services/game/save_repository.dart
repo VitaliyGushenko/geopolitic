@@ -25,6 +25,11 @@ class SaveRepository {
   static const int manualSlots = 3;
   static const MethodChannel _channel = MethodChannel('geopolitica/updater');
 
+  String? _lastError;
+
+  /// Причина последней неудачной загрузки; null — ошибки не было.
+  String? get lastError => _lastError;
+
   Future<Directory> _directory() async {
     String? files;
     try {
@@ -52,23 +57,35 @@ class SaveRepository {
     final bytes = GZipCodec().encode(utf8.encode(encoded));
     final temp = File('${file.path}.tmp');
     await temp.writeAsBytes(bytes, flush: true);
+    if (await file.exists()) {
+      await file.copy('${file.path}.bak');
+    }
     await temp.rename(file.path);
   }
 
   Future<void> autosave(sim.WorldState state) => save(autosaveSlot, state);
 
   Future<sim.WorldState?> load(int slot) async {
+    _lastError = null;
     final file = await _file(slot);
-    if (!await file.exists()) return null;
-
-    try {
-      final bytes = await file.readAsBytes();
-      final text = utf8.decode(GZipCodec().decode(bytes));
-      final json = jsonDecode(text) as Map<String, dynamic>;
-      return sim.SaveCodec.decode(json);
-    } catch (_) {
-      return null;
+    final candidates = [file, File('${file.path}.bak')];
+    for (final candidate in candidates) {
+      if (!await candidate.exists()) continue;
+      try {
+        final bytes = await candidate.readAsBytes();
+        final text = utf8.decode(GZipCodec().decode(bytes));
+        final json = jsonDecode(text) as Map<String, dynamic>;
+        final state = sim.SaveCodec.decode(json);
+        if (!identical(candidate, file)) {
+          _lastError = 'Основной сейв повреждён, загружена резервная копия.';
+        }
+        return state;
+      } catch (error) {
+        _lastError = 'Не удалось прочитать сохранение: $error';
+        // Если основной файл повреждён, пробуем предыдущую копию.
+      }
     }
+    return null;
   }
 
   Future<sim.WorldState?> loadAutosave() => load(autosaveSlot);

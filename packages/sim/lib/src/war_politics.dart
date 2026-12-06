@@ -4,6 +4,7 @@ import 'decisions.dart';
 import 'diplomacy.dart';
 import 'mobilization.dart';
 import 'models.dart';
+import 'politics.dart';
 import 'rng.dart';
 import 'war.dart';
 
@@ -426,6 +427,15 @@ DiplomaticDecision ceasefireDecision(
       DecisionFactor(
         'Профиль: ${target.aiProfile.label.toLowerCase()}',
         profile,
+      ),
+    );
+  }
+  final crisis = politicalCrisisSeverity(state, targetId);
+  if (crisis > 0) {
+    factors.add(
+      DecisionFactor(
+        'Политический кризис',
+        (crisis * 0.3).round(),
       ),
     );
   }

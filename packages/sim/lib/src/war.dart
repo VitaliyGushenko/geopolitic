@@ -4,6 +4,7 @@ import 'alliances.dart';
 import 'diplomacy.dart';
 import 'geography.dart';
 import 'models.dart';
+import 'politics.dart';
 import 'rng.dart';
 
 class WarOutcome {
@@ -71,6 +72,100 @@ class RedeployOutcome {
   final WorldState state;
   final bool ok;
   final String message;
+}
+
+class FortificationOutcome {
+  const FortificationOutcome({
+    required this.state,
+    required this.ok,
+    required this.message,
+  });
+
+  final WorldState state;
+  final bool ok;
+  final String message;
+}
+
+/// Максимальный уровень укреплений одного региона.
+const double maxFortification = 20;
+
+/// Стоимость одного шага укрепления региона.
+double fortificationCost(
+  WorldState state,
+  String regionId, {
+  double amount = 2,
+}) {
+  final region = state.regions[regionId];
+  final country = state.player;
+  if (region == null) return 0;
+  final share = (amount / 2).clamp(0.5, 10.0);
+  return math.max(0.001, country.gdp * 0.001 * share);
+}
+
+/// Строит укрепления в своём регионе за счёт казны.
+FortificationOutcome buildFortification(
+  WorldState state,
+  String regionId, {
+  double amount = 2,
+}) {
+  final region = state.regions[regionId];
+  if (region == null) {
+    return FortificationOutcome(
+      state: state,
+      ok: false,
+      message: 'Регион не найден',
+    );
+  }
+  if (region.controllerId != state.playerCountryId) {
+    return FortificationOutcome(
+      state: state,
+      ok: false,
+      message: 'Укреплять можно только свой регион',
+    );
+  }
+  if (region.fortification >= maxFortification) {
+    return FortificationOutcome(
+      state: state,
+      ok: false,
+      message: 'Укрепления уже максимальны',
+    );
+  }
+  final add = math.min(amount, maxFortification - region.fortification);
+  final cost = fortificationCost(state, regionId, amount: add);
+  if (state.player.treasury < cost) {
+    return FortificationOutcome(
+      state: state,
+      ok: false,
+      message: 'В казне недостаточно средств',
+    );
+  }
+
+  var next = _updateRegion(
+    state,
+    regionId,
+    (current) => current.copyWith(
+      fortification: math.min(maxFortification, current.fortification + add),
+    ),
+  );
+  next = _updateCountry(
+    next,
+    state.playerCountryId,
+    (country) => country.copyWith(treasury: country.treasury - cost),
+  );
+  next = _withNews(
+    next,
+    title: 'Укрепления',
+    body:
+        'В регионе ${region.name} построены укрепления '
+        '(+${add.toStringAsFixed(1)}).',
+  );
+  return FortificationOutcome(
+    state: next,
+    ok: true,
+    message:
+        'Укрепления ${region.name}: '
+        '+${add.toStringAsFixed(1)} за ${cost.toStringAsFixed(2)} млрд.',
+  );
 }
 
 const int _maxNews = 80;
@@ -253,9 +348,13 @@ String? warDeclarationBlockBetween(
   if (attackerId == defenderId) {
     return 'Нельзя объявить войну самому себе';
   }
-  if (!state.countries.containsKey(attackerId) ||
-      !state.countries.containsKey(defenderId)) {
+  final attacker = state.countries[attackerId];
+  final defender = state.countries[defenderId];
+  if (attacker == null || defender == null) {
     return 'Страна не найдена';
+  }
+  if (!attacker.sovereign || !defender.sovereign) {
+    return 'Несуверенная территория не ведёт самостоятельную войну';
   }
   if (warBetween(state, attackerId, defenderId) != null) {
     return 'Война с этой страной уже идёт';
@@ -271,6 +370,10 @@ String? warDeclarationBlockBetween(
         isLandlockedCountry(state, defenderId)) {
       return 'Нет общей границы и выхода к морю';
     }
+  }
+  if (!isCountryActive(state, attackerId) ||
+      !isCountryActive(state, defenderId)) {
+    return 'Страна потеряла все регионы';
   }
   return null;
 }
@@ -343,6 +446,68 @@ CasusBelli casusBelliFor(
   return CasusBelli(type, text);
 }
 
+/// Формирует цель войны из причины и географии.
+WarGoal warGoalFor(
+  WorldState state,
+  String attackerId,
+  String defenderId,
+  CasusBelli reason,
+) {
+  final defender = state.countries[defenderId];
+  final defenderName = defender?.name ?? defenderId;
+  RegionState? bestRegion;
+  var bestScore = -1.0;
+  for (final region in state.regions.values) {
+    if (region.ownerId != defenderId) continue;
+    var borders = false;
+    for (final neighborId in region.neighbors) {
+      if (state.regions[neighborId]?.controllerId == attackerId) {
+        borders = true;
+        break;
+      }
+    }
+    final score = region.gdp + (borders ? 10000 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      bestRegion = region;
+    }
+  }
+
+  final type = switch (reason.type) {
+    CasusBelliType.territorial ||
+    CasusBelliType.historical ||
+    CasusBelliType.compatriots ||
+    CasusBelliType.resources =>
+      bestRegion == null ? WarGoalType.reparations : WarGoalType.territory,
+    CasusBelliType.sanctions ||
+    CasusBelliType.security ||
+    CasusBelliType.border => WarGoalType.demilitarization,
+    CasusBelliType.influence =>
+      (defender?.stability ?? 60) < 45
+          ? WarGoalType.regimeChange
+          : WarGoalType.reparations,
+  };
+  final regionId = type == WarGoalType.territory ? (bestRegion?.id ?? '') : '';
+  final regionName = type == WarGoalType.territory
+      ? (bestRegion?.name ?? '')
+      : '';
+  final text = switch (type) {
+    WarGoalType.territory => 'Установить контроль над регионом $regionName.',
+    WarGoalType.reparations => 'Добиться репараций и ослабления $defenderName.',
+    WarGoalType.demilitarization =>
+      'Заставить $defenderName свернуть наступательный военный потенциал.',
+    WarGoalType.regimeChange =>
+      'Добиться смены политического режима в $defenderName.',
+  };
+
+  return WarGoal(
+    type: type,
+    regionId: regionId,
+    regionName: regionName,
+    text: text,
+  );
+}
+
 WarOutcome declareWarBetween(
   WorldState state,
   String attackerId,
@@ -389,6 +554,7 @@ WarOutcome declareWarBetween(
 
   final defenderAlliance = militaryAllianceOf(next, defenderId);
   final reason = casusBelli ?? casusBelliFor(next, attackerId, defenderId);
+  final goal = warGoalFor(next, attackerId, defenderId, reason);
   var war = War.start(
     attackerId: attackerId,
     defenderId: defenderId,
@@ -396,6 +562,7 @@ WarOutcome declareWarBetween(
     defenderAllianceId: defenderAlliance?.id ?? '',
     casusBelliCode: reason.type.code,
     casusBelliText: reason.text,
+    goal: goal,
   );
   next = next.copyWith(wars: [...next.wars, war]);
 
@@ -646,6 +813,37 @@ double armyReserve(WorldState state, String countryId) {
   return math.max(0.0, country.army - deployed);
 }
 
+/// Гарантирует, что сумма гарнизонов не превышает общую армию страны.
+///
+/// Нужен после событий, потерь и передачи регионов: иначе в UI можно
+/// получить резерв 0 при «отрицательной» разнице и некорректные гарнизоны.
+WorldState normalizeArmyDeployment(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  var deployed = 0.0;
+  for (final region in state.regions.values) {
+    if (region.controllerId == countryId) deployed += region.troops;
+  }
+  if (deployed <= country.army + 1e-9) return state;
+
+  var excess = deployed - country.army;
+  final regions = <String, RegionState>{...state.regions};
+  final owned =
+      regions.values
+          .where(
+            (region) => region.controllerId == countryId && region.troops > 0,
+          )
+          .toList(growable: false)
+        ..sort((a, b) => b.troops.compareTo(a.troops));
+  for (final region in owned) {
+    if (excess <= 1e-9) break;
+    final cut = math.min(region.troops, excess);
+    regions[region.id] = region.copyWith(troops: region.troops - cut);
+    excess -= cut;
+  }
+  return state.copyWith(regions: regions);
+}
+
 WorldState setRegionTroops(WorldState state, String regionId, double troops) {
   final region = state.regions[regionId];
   if (region == null || region.controllerId != state.playerCountryId) {
@@ -876,6 +1074,7 @@ BattleEstimate battleEstimate(
       (0.8 + defender.stability / 250) *
       (1 + defender.tech * 0.03) *
       (1 + region.fortification * 0.15) *
+      (1 + region.development / 100 * 0.05) *
       1.1 *
       allyBonus;
 
@@ -1177,6 +1376,68 @@ int warScoreFor(WorldState state, War war, String countryId) {
   return score.round().clamp(-100, 100);
 }
 
+/// Насколько страна продвинулась к своей цели войны, 0–100.
+/// Усталость страны от войны: 0 — свежие силы, 1 — полное истощение.
+double warExhaustion(WorldState state, War war, String countryId) {
+  if (!war.involves(countryId)) return 0;
+  final country = state.countries[countryId];
+  if (country == null) return 0;
+  final days = math.max(0, state.day - war.startDay);
+  final byTime = (days / 180).clamp(0.0, 1.0);
+  final byStability = ((50 - country.stability) / 100).clamp(0.0, 0.5);
+  final byUnrest = (country.revanchism / 200).clamp(0.0, 0.2);
+  return (byTime * 0.65 + byStability + byUnrest).clamp(0.0, 1.0);
+}
+
+/// Проверяет, не блокируют ли союзники мирное соглашение.
+String? peaceAllyBlock(WorldState state, War war, String countryId) {
+  final playerId = countryId;
+  final allies = war
+      .sideOf(playerId)
+      .where((id) => id != playerId)
+      .toList(growable: false);
+  for (final allyId in allies) {
+    final ally = state.countries[allyId];
+    if (ally == null ||
+        ally.collapsed ||
+        !ally.sovereign ||
+        !isCountryActive(state, allyId)) {
+      continue;
+    }
+    final exhausted = warExhaustion(state, war, allyId);
+    final relation = relationBetween(state, playerId, allyId);
+    if (exhausted < 0.45 && (relation < -20 || ally.revanchism > 60)) {
+      return '${ally.name} против мира и блокирует переговоры';
+    }
+  }
+  return null;
+}
+
+int warGoalProgress(WorldState state, War war, String countryId) {
+  final goal = war.goal;
+  if (goal == null || !war.involves(countryId)) return 0;
+  final enemyLeader = war.opponentLeaderOf(countryId);
+  final enemy = state.countries[enemyLeader];
+  final base = warScoreFor(state, war, countryId);
+  switch (goal.type) {
+    case WarGoalType.territory:
+      if (goal.regionId.isEmpty) return base.clamp(0, 100);
+      final region = state.regions[goal.regionId];
+      if (region == null) return base.clamp(0, 100);
+      final friendly = war.sideOf(countryId).toSet();
+      if (friendly.contains(region.controllerId)) return 100;
+      return (base * 0.4).round().clamp(0, 100);
+    case WarGoalType.reparations:
+      return base.clamp(0, 100);
+    case WarGoalType.demilitarization:
+      final military = enemy?.militaryShare ?? 0.02;
+      return (base * 0.7 + (military / 0.10 * 30)).round().clamp(0, 100);
+    case WarGoalType.regimeChange:
+      final stability = enemy?.stability ?? 50;
+      return (base * 0.5 + (60 - stability) * 1.5).round().clamp(0, 100);
+  }
+}
+
 int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
   if (!war.involves(state.playerCountryId)) return 0;
   final score = warScoreFor(state, war, state.playerCountryId);
@@ -1190,16 +1451,35 @@ int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
       ? war.condemnedBy.length
       : war.defenderCondemnedBy.length;
   final pressure = (enemyCondemned * 5 - ownCondemned * 5).clamp(-20, 20);
+  final crisisPressure = (politicalCrisisSeverity(state, enemyLeader) * 0.3)
+      .round();
   switch (offer) {
     case PeaceOffer.whitePeace:
     case PeaceOffer.capitulate:
       return 100;
     case PeaceOffer.reparations:
       if (score <= 0) return 0;
-      return (20 + score + pressure).clamp(0, 90);
+      return (20 + score + pressure + crisisPressure).clamp(0, 90);
     case PeaceOffer.annexOccupied:
       if (score < 50) return 0;
-      return (20 + (score - 50) * 1.4 + pressure).clamp(0, 85).round();
+      return (20 + (score - 50) * 1.4 + pressure + crisisPressure)
+          .clamp(0, 85)
+          .round();
+    case PeaceOffer.regionExchange:
+      if (score <= 0) return 0;
+      return (20 + score * 0.7 + pressure + crisisPressure)
+          .clamp(0, 85)
+          .round();
+    case PeaceOffer.demilitarization:
+      if (score <= 20) return 0;
+      return (20 + score * 0.6 + pressure + crisisPressure)
+          .clamp(0, 90)
+          .round();
+    case PeaceOffer.regimeChange:
+      if (score < 55) return 0;
+      return (10 + (score - 55) * 1.2 + pressure + crisisPressure)
+          .clamp(0, 80)
+          .round();
   }
 }
 
@@ -1245,7 +1525,27 @@ WorldState _endWar(
   required String body,
   NewsImportance importance = NewsImportance.major,
 }) {
-  var next = _restoreOccupations(state, war);
+  var next = state;
+  if (war.involves(state.playerCountryId)) {
+    final score = warScoreFor(state, war, state.playerCountryId);
+    final delta = score >= 20
+        ? 1.0
+        : score <= -20
+        ? -1.0
+        : 0.0;
+    if (delta != 0) {
+      next = _updateCountry(
+        next,
+        state.playerCountryId,
+        (country) => country.copyWith(
+          legitimacy: (country.legitimacy + delta * 6).clamp(0.0, 100.0),
+          eliteSupport: (country.eliteSupport + delta * 5).clamp(0.0, 100.0),
+          stability: (country.stability + delta * 2).clamp(0.0, 100.0),
+        ),
+      );
+    }
+  }
+  next = _restoreOccupations(next, war);
   next = _removeWar(next, war);
   return _withNews(next, title: title, body: body, importance: importance);
 }
@@ -1296,6 +1596,7 @@ WorldState _transferRegion(
       gdp: math.max(0.1, oldOwner.gdp - region.gdp),
       population: math.max(0.01, oldOwner.population - region.population),
       manpower: math.max(0.0, oldOwner.manpower - region.population * 0.005),
+      revanchism: (oldOwner.revanchism + 8).clamp(0.0, 100.0),
     );
   }
   countries[newOwnerId] = newOwner.copyWith(
@@ -1353,10 +1654,20 @@ class PeaceOutcome {
   final String message;
 }
 
-PeaceOutcome proposePeace(WorldState state, String warId, PeaceOffer offer) {
+PeaceOutcome proposePeace(
+  WorldState state,
+  String warId,
+  PeaceOffer offer, {
+  List<String>? selectedRegionIds,
+  List<String>? giveRegionIds,
+}) {
   final war = warById(state, warId);
   if (war == null || !war.involves(state.playerCountryId)) {
     return _peaceFailure(state, 'Война не найдена');
+  }
+  final allyBlock = peaceAllyBlock(state, war, state.playerCountryId);
+  if (allyBlock != null) {
+    return _peaceFailure(state, allyBlock);
   }
 
   final score = warScoreFor(state, war, state.playerCountryId);
@@ -1456,10 +1767,24 @@ PeaceOutcome proposePeace(WorldState state, String warId, PeaceOffer offer) {
         treasury: math.max(0.0, country.treasury - available),
       ),
     );
+    var playerShare = available;
+    final allies = war
+        .sideOf(state.playerCountryId)
+        .where((id) => id != state.playerCountryId);
+    for (final allyId in allies) {
+      final share = math.min(playerShare, available * 0.1);
+      if (share <= 0) break;
+      playerShare -= share;
+      next = _updateCountry(
+        next,
+        allyId,
+        (country) => country.copyWith(treasury: country.treasury + share),
+      );
+    }
     next = _updateCountry(
       next,
       state.playerCountryId,
-      (country) => country.copyWith(treasury: country.treasury + available),
+      (country) => country.copyWith(treasury: country.treasury + playerShare),
     );
     final returned = _troopsReturnedToReserve(
       state,
@@ -1480,6 +1805,234 @@ PeaceOutcome proposePeace(WorldState state, String warId, PeaceOffer offer) {
       'Мир подписан. Получены репарации '
       '${available.toStringAsFixed(2)} млрд.$suffix',
     );
+  }
+
+  if (offer == PeaceOffer.regionExchange) {
+    if (score <= 0) {
+      return _peaceFailure(state, 'Для обмена регионами нужен перевес в войне');
+    }
+    final available = exchangeableRegions(state, war);
+    final availableIds = available.map((region) => region.id).toSet();
+    final selected = (selectedRegionIds ?? availableIds.toList())
+        .toSet()
+        .where(availableIds.contains)
+        .toList(growable: false);
+    final own = exchangeableOwnRegions(state, war);
+    final ownIds = own.map((region) => region.id).toSet();
+    final given = (giveRegionIds ?? const <String>[])
+        .toSet()
+        .where(ownIds.contains)
+        .toList(growable: false);
+    if (selected.isEmpty && given.isEmpty) {
+      return _peaceFailure(state, 'Не выбран ни один регион для обмена');
+    }
+
+    final demandGdp = selected.fold<double>(
+      0,
+      (sum, id) => sum + (state.regions[id]?.gdp ?? 0),
+    );
+    final giveGdp = given.fold<double>(
+      0,
+      (sum, id) => sum + (state.regions[id]?.gdp ?? 0),
+    );
+    final enemyGdp = state.countries[enemyLeader]?.gdp ?? 1;
+    final valueShare = ((demandGdp - giveGdp) / enemyGdp).clamp(-1.0, 1.0);
+    final chance = (25 + score * 0.8 - valueShare * 120).clamp(0, 90).round();
+    final accepted =
+        random01(
+          state.seed,
+          state.day,
+          'peace|${war.id}|${offer.code}|${selected.join(',')}|'
+          '${given.join(',')}|$score',
+        ) <
+        chance / 100;
+    if (!accepted) {
+      return _peaceSuccess(
+        _withNews(
+          state,
+          title: 'Обмен отклонён',
+          body:
+              '${_countryName(state, enemyLeader)} отклонила обмен '
+              '${selected.length} на ${given.length} регион(ов).',
+        ),
+        '${_countryName(state, enemyLeader)} отклонила обмен '
+        '(шанс был $chance%).',
+        accepted: false,
+      );
+    }
+
+    var next = state;
+    for (final regionId in selected) {
+      next = _transferRegion(
+        next,
+        state.regions[regionId]!,
+        state.playerCountryId,
+      );
+    }
+    for (final regionId in given) {
+      next = _transferRegion(next, state.regions[regionId]!, enemyLeader);
+    }
+
+    // Союзник может потребовать долю добычи.
+    final allies = war
+        .sideOf(state.playerCountryId)
+        .where((id) => id != state.playerCountryId)
+        .toList(growable: false);
+    if (selected.length > 1 && allies.isNotEmpty) {
+      final ally = state.countries[allies.first];
+      if (ally != null && !ally.collapsed) {
+        final shareId = selected.last;
+        final shareRegion = next.regions[shareId];
+        if (shareRegion != null &&
+            shareRegion.ownerId == state.playerCountryId) {
+          next = _transferRegion(next, shareRegion, ally.id);
+          next = _withNews(
+            next,
+            title: 'Доля союзника',
+            body:
+                '${ally.name} получила регион ${shareRegion.name} '
+                'за участие в войне.',
+          );
+        }
+      }
+    }
+
+    final net = demandGdp - giveGdp;
+    final ratio = (net / math.max(1, state.player.gdp)).clamp(-0.35, 0.35);
+    next = _updateCountry(
+      next,
+      state.playerCountryId,
+      (country) => country.copyWith(
+        legitimacy: (country.legitimacy + ratio * 15).clamp(0.0, 100.0),
+        eliteSupport: (country.eliteSupport + ratio * 10).clamp(0.0, 100.0),
+        stability: (country.stability + ratio * 5).clamp(0.0, 100.0),
+      ),
+    );
+    next = _endWar(
+      next,
+      war,
+      title: 'Обмен регионами',
+      body:
+          '${_countryName(next, state.playerCountryId)} получила '
+          '${selected.length} и уступила ${given.length} регион(ов) '
+          '${_countryName(next, enemyLeader)} в обмен на мир.',
+    );
+    return _peaceSuccess(
+      next,
+      'Обмен принят: получено ${selected.length}, уступлено ${given.length}.',
+    );
+  }
+
+  if (offer == PeaceOffer.demilitarization) {
+    if (!war.isAttackerSide(state.playerCountryId)) {
+      return _peaceFailure(
+        state,
+        'Демилитаризацию требует только нападающая сторона',
+      );
+    }
+    if (score <= 20) {
+      return _peaceFailure(
+        state,
+        'Для демилитаризации нужен военный счёт выше 20',
+      );
+    }
+    final chance = peaceAcceptanceChance(state, war, offer);
+    final accepted =
+        random01(
+          state.seed,
+          state.day,
+          'peace|${war.id}|${offer.code}|$score',
+        ) <
+        chance / 100;
+    if (!accepted) {
+      return _peaceSuccess(
+        _withNews(
+          state,
+          title: 'Мир отклонён',
+          body:
+              '${_countryName(state, enemyLeader)} отклонила '
+              'требование демилитаризации.',
+        ),
+        '${_countryName(state, enemyLeader)} отклонила демилитаризацию.',
+        accepted: false,
+      );
+    }
+    var next = _updateCountry(
+      state,
+      enemyLeader,
+      (country) => country.copyWith(
+        militaryShare: (country.militaryShare * 0.5).clamp(0.01, 0.10),
+        army: math.max(0, country.army * 0.7),
+        stability: (country.stability - 5).clamp(0.0, 100.0),
+      ),
+    );
+    next = normalizeArmyDeployment(next, enemyLeader);
+    next = _endWar(
+      next,
+      war,
+      title: 'Демилитаризация',
+      body:
+          '${_countryName(next, enemyLeader)} согласилась свернуть '
+          'наступательный военный потенциал.',
+    );
+    return _peaceSuccess(next, 'Демилитаризация подписана.');
+  }
+
+  if (offer == PeaceOffer.regimeChange) {
+    if (!war.isAttackerSide(state.playerCountryId)) {
+      return _peaceFailure(
+        state,
+        'Смену режима требует только нападающая сторона',
+      );
+    }
+    if (score < 55) {
+      return _peaceFailure(
+        state,
+        'Для смены режима нужен военный счёт не ниже 55',
+      );
+    }
+    final chance = peaceAcceptanceChance(state, war, offer);
+    final accepted =
+        random01(
+          state.seed,
+          state.day,
+          'peace|${war.id}|${offer.code}|$score',
+        ) <
+        chance / 100;
+    if (!accepted) {
+      return _peaceSuccess(
+        _withNews(
+          state,
+          title: 'Смена режима отклонена',
+          body:
+              '${_countryName(state, enemyLeader)} отказалась менять '
+              'политический режим.',
+        ),
+        '${_countryName(state, enemyLeader)} отклонила смену режима.',
+        accepted: false,
+      );
+    }
+    var next = _updateCountry(
+      state,
+      enemyLeader,
+      (country) => country.copyWith(
+        government: GovernmentType.hybrid,
+        lastElectionDay: 0,
+        stability: (country.stability - 15).clamp(0.0, 100.0),
+        legitimacy: (country.legitimacy - 20).clamp(0.0, 100.0),
+        eliteSupport: (country.eliteSupport - 20).clamp(0.0, 100.0),
+        corruption: (country.corruption + 10).clamp(0.0, 100.0),
+      ),
+    );
+    next = _endWar(
+      next,
+      war,
+      title: 'Смена режима',
+      body:
+          '${_countryName(next, enemyLeader)} приняла условия смены '
+          'политического режима.',
+    );
+    return _peaceSuccess(next, 'Смена режима принята.');
   }
 
   // Аннексия оккупированного.
@@ -1534,6 +2087,222 @@ PeaceOutcome proposePeace(WorldState state, String warId, PeaceOffer offer) {
   return _peaceSuccess(next, 'Аннексировано регионов: ${occupiable.length}.');
 }
 
+class _CounterTerms {
+  const _CounterTerms({
+    required this.offer,
+    required this.cededRegionIds,
+    required this.cededToId,
+    required this.affectedCountryId,
+    required this.text,
+  });
+
+  final PeaceOffer offer;
+  final List<String> cededRegionIds;
+  final String cededToId;
+  final String affectedCountryId;
+  final String text;
+}
+
+_CounterTerms _aiCounterTerms(
+  WorldState state,
+  War war,
+  String aiLeader,
+  PeaceOffer playerOffer,
+  int round,
+) {
+  final playerId = state.playerCountryId;
+  final aiScore = warScoreFor(state, war, aiLeader);
+  final goal = war.goal;
+  final ai = state.countries[aiLeader];
+  final exhaustion = warExhaustion(state, war, aiLeader);
+  final canPush =
+      exhaustion < 0.55 &&
+      (ai?.legitimacy ?? 60) >= 35 &&
+      (ai?.eliteSupport ?? 50) >= 30 &&
+      round < 3;
+
+  if (aiScore <= -20) {
+    if (exhaustion > 0.65 || aiScore <= -55) {
+      return const _CounterTerms(
+        offer: PeaceOffer.capitulate,
+        cededRegionIds: [],
+        cededToId: '',
+        affectedCountryId: '',
+        text: 'Мы истощены и готовы признать поражение с репарациями.',
+      );
+    }
+    return const _CounterTerms(
+      offer: PeaceOffer.whitePeace,
+      cededRegionIds: [],
+      cededToId: '',
+      affectedCountryId: '',
+      text: 'Мы готовы на белый мир без территориальных уступок.',
+    );
+  }
+
+  if (aiScore >= 20 && goal != null) {
+    if (!canPush ||
+        (playerOffer == PeaceOffer.regimeChange && aiScore < 45) ||
+        (playerOffer == PeaceOffer.annexOccupied && aiScore < 35)) {
+      return const _CounterTerms(
+        offer: PeaceOffer.whitePeace,
+        cededRegionIds: [],
+        cededToId: '',
+        affectedCountryId: '',
+        text: 'Мы не примем такие условия. Максимум — белый мир.',
+      );
+    }
+    switch (goal.type) {
+      case WarGoalType.reparations:
+        return const _CounterTerms(
+          offer: PeaceOffer.reparations,
+          cededRegionIds: [],
+          cededToId: '',
+          affectedCountryId: '',
+          text: 'Мы требуем репарации. Это наша цена мира.',
+        ).withAffected(playerId);
+      case WarGoalType.demilitarization:
+        return const _CounterTerms(
+          offer: PeaceOffer.demilitarization,
+          cededRegionIds: [],
+          cededToId: '',
+          affectedCountryId: '',
+          text: 'Мы требуем демилитаризации. Иначе война продолжится.',
+        ).withAffected(playerId);
+      case WarGoalType.regimeChange:
+        return const _CounterTerms(
+          offer: PeaceOffer.regimeChange,
+          cededRegionIds: [],
+          cededToId: '',
+          affectedCountryId: '',
+          text: 'Мы требуем смены режима. Это условие прекращения огня.',
+        ).withAffected(playerId);
+      case WarGoalType.territory:
+        final aiSide = war.sideOf(aiLeader).toSet();
+        final ceded = state.regions.values
+            .where(
+              (region) =>
+                  region.ownerId == playerId &&
+                  aiSide.contains(region.controllerId),
+            )
+            .map((region) => region.id)
+            .toList(growable: false);
+        if (ceded.isNotEmpty) {
+          return _CounterTerms(
+            offer: PeaceOffer.whitePeace,
+            cededRegionIds: ceded,
+            cededToId: aiLeader,
+            affectedCountryId: '',
+            text:
+                'Мы требуем признать наши права на занятые регионы: '
+                '${_regionNames(state, ceded)}.',
+          );
+        }
+    }
+  }
+
+  return const _CounterTerms(
+    offer: PeaceOffer.whitePeace,
+    cededRegionIds: [],
+    cededToId: '',
+    affectedCountryId: '',
+    text: 'Мы готовы на белый мир. Ваши требования чрезмерны.',
+  );
+}
+
+extension on _CounterTerms {
+  _CounterTerms withAffected(String countryId) => _CounterTerms(
+    offer: offer,
+    cededRegionIds: cededRegionIds,
+    cededToId: cededToId,
+    affectedCountryId: countryId,
+    text: text,
+  );
+}
+
+/// Ответить на предложение мира контрпредложением.
+///
+/// Игрок выбирает свои условия, ИИ либо принимает их, либо выдвигает
+/// встречные. Переговоры ограничены раундами.
+PeaceOutcome counterPeaceOffer(
+  WorldState state,
+  PeaceOffer offer, {
+  List<String>? selectedRegionIds,
+  List<String>? giveRegionIds,
+}) {
+  final pending = state.pendingPeace;
+  if (pending == null) {
+    return _peaceFailure(state, 'Нет активных переговоров');
+  }
+  final war = warById(state, pending.warId);
+  if (war == null) {
+    return _peaceFailure(
+      state.copyWith(clearPendingPeace: true),
+      'Война уже завершена',
+    );
+  }
+  if (pending.round >= pending.maxRounds) {
+    var next = state.copyWith(clearPendingPeace: true);
+    next = _changeRelation(next, pending.fromCountryId, -5);
+    next = _withNews(
+      next,
+      title: 'Переговоры сорваны',
+      body:
+          '${_countryName(next, pending.fromCountryId)} устала от торгов '
+          'и прекратила переговоры.',
+    );
+    return _peaceSuccess(
+      next,
+      'Переговоры сорваны: противник больше не торгуется.',
+      accepted: false,
+    );
+  }
+
+  final result = proposePeace(
+    state,
+    war.id,
+    offer,
+    selectedRegionIds: selectedRegionIds,
+    giveRegionIds: giveRegionIds,
+  );
+  if (!result.ok) return result;
+  if (result.accepted) {
+    return _peaceSuccess(
+      result.state.copyWith(clearPendingPeace: true),
+      result.message,
+    );
+  }
+
+  final aiLeader = pending.fromCountryId;
+  final terms = _aiCounterTerms(
+    result.state,
+    war,
+    aiLeader,
+    offer,
+    pending.round,
+  );
+  final next = result.state.copyWith(
+    pendingPeace: PendingPeace(
+      warId: war.id,
+      fromCountryId: aiLeader,
+      day: state.day,
+      offer: terms.offer,
+      kind: PeaceProposalKind.aiOffer,
+      cededRegionIds: terms.cededRegionIds,
+      cededToId: terms.cededToId,
+      affectedCountryId: terms.affectedCountryId,
+      text: terms.text,
+      round: pending.round + 1,
+      maxRounds: pending.maxRounds,
+    ),
+  );
+  return _peaceSuccess(
+    next,
+    '${_countryName(next, aiLeader)} выдвинула встречные условия.',
+    accepted: false,
+  );
+}
+
 double warWeariness(WorldState state, String countryId) {
   final count = state.wars.where((war) => war.involves(countryId)).length;
   if (count == 0) return 0;
@@ -1560,6 +2329,111 @@ double occupationLoss(WorldState state, String countryId) {
     }
   }
   return loss;
+}
+
+/// Регионы противника, которые игрок может потребовать в обмен на мир.
+List<RegionState> exchangeableRegions(WorldState state, War war) {
+  if (!war.involves(state.playerCountryId)) return const [];
+  final enemy = war.sideOf(war.opponentLeaderOf(state.playerCountryId)).toSet();
+  final friendly = war.sideOf(state.playerCountryId).toSet();
+  return state.regions.values
+      .where(
+        (region) =>
+            enemy.contains(region.ownerId) &&
+            friendly.contains(region.controllerId),
+      )
+      .toList(growable: false)
+    ..sort((a, b) => b.gdp.compareTo(a.gdp));
+}
+
+/// Обмен регионами: игрок требует конкретные занятые регионы в обмен на мир.
+PeaceOutcome proposeRegionExchange(
+  WorldState state,
+  String warId,
+  List<String> regionIds,
+) {
+  final war = warById(state, warId);
+  if (war == null || !war.involves(state.playerCountryId)) {
+    return _peaceFailure(state, 'Война не найдена');
+  }
+  final allyBlock = peaceAllyBlock(state, war, state.playerCountryId);
+  if (allyBlock != null) return _peaceFailure(state, allyBlock);
+  final available = exchangeableRegions(state, war).map((r) => r.id).toSet();
+  final selected = regionIds
+      .toSet()
+      .where(available.contains)
+      .toList(growable: false);
+  if (selected.isEmpty) {
+    return _peaceFailure(state, 'Не выбрано ни одного занятого региона');
+  }
+  final score = warScoreFor(state, war, state.playerCountryId);
+  if (score <= 0) {
+    return _peaceFailure(state, 'Для обмена регионами нужен перевес в войне');
+  }
+  final enemyLeader = war.opponentLeaderOf(state.playerCountryId);
+  final enemyGdp = state.countries[enemyLeader]?.gdp ?? 1;
+  final selectedGdp = selected.fold<double>(
+    0,
+    (sum, id) => sum + (state.regions[id]?.gdp ?? 0),
+  );
+  final valueShare = (selectedGdp / enemyGdp).clamp(0.0, 1.0);
+  final chance = (25 + score * 0.8 - valueShare * 120).clamp(0, 90).round();
+  final accepted =
+      random01(
+        state.seed,
+        state.day,
+        'region-exchange|$warId|${selected.join(',')}',
+      ) <
+      chance / 100;
+  if (!accepted) {
+    return _peaceSuccess(
+      _withNews(
+        state,
+        title: 'Обмен отклонён',
+        body:
+            '${_countryName(state, enemyLeader)} отклонила передачу '
+            '${selected.length} регион(ов).',
+      ),
+      '${_countryName(state, enemyLeader)} отклонила обмен '
+      '(шанс был $chance%).',
+      accepted: false,
+    );
+  }
+
+  var next = state;
+  for (final regionId in selected) {
+    next = _transferRegion(
+      next,
+      state.regions[regionId]!,
+      state.playerCountryId,
+    );
+  }
+  next = _endWar(
+    next,
+    war,
+    title: 'Обмен регионами',
+    body:
+        '${_countryName(next, state.playerCountryId)} получила '
+        '${selected.length} регион(ов) ${_countryName(next, enemyLeader)} '
+        'в обмен на мир.',
+  );
+  return _peaceSuccess(
+    next,
+    'Обмен принят: получено регионов — ${selected.length}.',
+  );
+}
+
+/// Свои регионы, которые игрок может уступить противнику.
+List<RegionState> exchangeableOwnRegions(WorldState state, War war) {
+  if (!war.involves(state.playerCountryId)) return const [];
+  return state.regions.values
+      .where(
+        (region) =>
+            region.ownerId == state.playerCountryId &&
+            region.controllerId == state.playerCountryId,
+      )
+      .toList(growable: false)
+    ..sort((a, b) => a.gdp.compareTo(b.gdp));
 }
 
 /// Регионы, которые ИИ готов уступить в обмен на мир: свои приграничные
@@ -1660,39 +2534,69 @@ WorldState maybeAiPeaceOffer(WorldState state) {
     final PeaceOffer offer;
     var cededRegionIds = const <String>[];
     var cededToId = '';
+    var affectedCountryId = '';
     var text = '';
+    final goal = war.goal;
+
+    PeaceOffer? goalOffer(WarGoal goal) {
+      return switch (goal.type) {
+        WarGoalType.reparations => PeaceOffer.reparations,
+        WarGoalType.demilitarization => PeaceOffer.demilitarization,
+        WarGoalType.regimeChange => PeaceOffer.regimeChange,
+        WarGoalType.territory => null,
+      };
+    }
+
     if (aiLosing) {
-      offer = score >= 70 || fullyOccupied
-          ? PeaceOffer.capitulate
-          : PeaceOffer.whitePeace;
-      if (playerHeld.isNotEmpty) {
-        cededRegionIds = playerHeld.map((region) => region.id).toList();
-        cededToId = playerId;
+      final nonTerritorial = goal == null ? null : goalOffer(goal);
+      if (nonTerritorial != null) {
+        offer = nonTerritorial;
+        affectedCountryId = aiLeader;
         text =
-            'Мы готовы прекратить огонь и признать ваши права на занятые '
-            'регионы: ${_regionNames(state, cededRegionIds)}.';
-      } else if (offer == PeaceOffer.whitePeace) {
-        final gift = _peaceGiftRegions(state, war, aiLeader, playerId);
-        if (gift.isNotEmpty) {
-          cededRegionIds = gift.map((region) => region.id).toList();
+            'Мы принимаем вашу цель войны и готовы выполнить условия: '
+            '${goal!.text}';
+      } else {
+        offer = score >= 70 || fullyOccupied
+            ? PeaceOffer.capitulate
+            : PeaceOffer.whitePeace;
+        if (playerHeld.isNotEmpty) {
+          cededRegionIds = playerHeld.map((region) => region.id).toList();
           cededToId = playerId;
           text =
-              'Мы готовы уступить вам регионы '
-              '${_regionNames(state, cededRegionIds)} в обмен на мир.';
+              'Мы готовы прекратить огонь и признать ваши права на занятые '
+              'регионы: ${_regionNames(state, cededRegionIds)}.';
+        } else if (offer == PeaceOffer.whitePeace) {
+          final gift = _peaceGiftRegions(state, war, aiLeader, playerId);
+          if (gift.isNotEmpty) {
+            cededRegionIds = gift.map((region) => region.id).toList();
+            cededToId = playerId;
+            text =
+                'Мы готовы уступить вам регионы '
+                '${_regionNames(state, cededRegionIds)} в обмен на мир.';
+          }
+        }
+        if (text.isEmpty) {
+          text = offer == PeaceOffer.capitulate
+              ? 'Мы признаём поражение и готовы выплатить репарации.'
+              : 'Мы предлагаем прекратить огонь на текущих линиях.';
         }
       }
-      if (text.isEmpty) {
-        text = offer == PeaceOffer.capitulate
-            ? 'Мы признаём поражение и готовы выплатить репарации.'
-            : 'Мы предлагаем прекратить огонь на текущих линиях.';
-      }
     } else {
-      offer = PeaceOffer.whitePeace;
-      cededRegionIds = aiHeld.map((region) => region.id).toList();
-      cededToId = aiLeader;
-      text =
-          'Мы готовы прекратить огонь, если вы признаете наши права на '
-          'занятые регионы: ${_regionNames(state, cededRegionIds)}.';
+      final nonTerritorial = goal == null ? null : goalOffer(goal);
+      if (nonTerritorial != null) {
+        offer = nonTerritorial;
+        affectedCountryId = playerId;
+        text =
+            'Мы требуем выполнения нашей цели войны: ${goal!.text} '
+            'В противном случае война продолжится.';
+      } else {
+        offer = PeaceOffer.whitePeace;
+        cededRegionIds = aiHeld.map((region) => region.id).toList();
+        cededToId = aiLeader;
+        text =
+            'Мы готовы прекратить огонь, если вы признаете наши права на '
+            'занятые регионы: ${_regionNames(state, cededRegionIds)}.';
+      }
     }
 
     final updatedWar = war.copyWith(lastPeaceOfferDay: state.day);
@@ -1706,7 +2610,9 @@ WorldState maybeAiPeaceOffer(WorldState state) {
         kind: PeaceProposalKind.aiOffer,
         cededRegionIds: cededRegionIds,
         cededToId: cededToId,
+        affectedCountryId: affectedCountryId,
         text: text,
+        round: 1,
       ),
     );
     next = _withNews(
@@ -1804,6 +2710,60 @@ PeaceOutcome acceptAiPeaceOffer(WorldState state) {
     }
   }
 
+  final affectedId = pending.affectedCountryId;
+  var termsSuffix = '';
+  if (pending.offer == PeaceOffer.reparations && affectedId.isNotEmpty) {
+    final payer = state.countries[affectedId];
+    final receiverId = affectedId == state.playerCountryId
+        ? aiLeader
+        : state.playerCountryId;
+    if (payer != null) {
+      final amount = payer.gdp * 0.05;
+      final available = math.min(amount, payer.treasury);
+      reparations = available;
+      next = _updateCountry(
+        next,
+        affectedId,
+        (country) => country.copyWith(
+          treasury: math.max(0.0, country.treasury - available),
+        ),
+      );
+      next = _updateCountry(
+        next,
+        receiverId,
+        (country) => country.copyWith(treasury: country.treasury + available),
+      );
+    }
+  } else if (pending.offer == PeaceOffer.demilitarization &&
+      affectedId.isNotEmpty) {
+    next = _updateCountry(
+      next,
+      affectedId,
+      (country) => country.copyWith(
+        militaryShare: (country.militaryShare * 0.5).clamp(0.01, 0.10),
+        army: math.max(0, country.army * 0.7),
+        stability: (country.stability - 5).clamp(0.0, 100.0),
+      ),
+    );
+    next = normalizeArmyDeployment(next, affectedId);
+    termsSuffix += ' Проведена демилитаризация.';
+  } else if (pending.offer == PeaceOffer.regimeChange &&
+      affectedId.isNotEmpty) {
+    next = _updateCountry(
+      next,
+      affectedId,
+      (country) => country.copyWith(
+        government: GovernmentType.hybrid,
+        lastElectionDay: 0,
+        stability: (country.stability - 15).clamp(0.0, 100.0),
+        legitimacy: (country.legitimacy - 20).clamp(0.0, 100.0),
+        eliteSupport: (country.eliteSupport - 20).clamp(0.0, 100.0),
+        corruption: (country.corruption + 10).clamp(0.0, 100.0),
+      ),
+    );
+    termsSuffix += ' Политический режим изменён.';
+  }
+
   final cededNames = <String>[];
   for (final regionId in pending.cededRegionIds) {
     final region = state.regions[regionId];
@@ -1823,7 +2783,7 @@ PeaceOutcome acceptAiPeaceOffer(WorldState state) {
     body:
         '${_countryName(next, aiLeader)} и '
         '${_countryName(next, state.playerCountryId)} заключили мир.$suffix'
-        '$cededSuffix',
+        '$termsSuffix$cededSuffix',
   );
   for (final regionId in pending.cededRegionIds) {
     next = transferRegion(
@@ -1835,7 +2795,7 @@ PeaceOutcome acceptAiPeaceOffer(WorldState state) {
   }
   next = _applySweetener(next, pending);
   next = next.copyWith(clearPendingPeace: true);
-  return _peaceSuccess(next, 'Мир заключён.$suffix$cededSuffix');
+  return _peaceSuccess(next, 'Мир заключён.$suffix$termsSuffix$cededSuffix');
 }
 
 WorldState rejectAiPeaceOffer(WorldState state) {

@@ -32,8 +32,25 @@ class IntelOverviewSheet extends StatelessWidget {
                         reveal.isActiveOn(state.day),
                   )
                   .toList(growable: false);
-              final caused = controller.activeIntelEffects;
-              final against = sim.activeIntelEffectsAgainst(state, playerId);
+              final caused = controller.activeIntelEffects
+                  .where(
+                    (effect) =>
+                        effect.type != sim.IntelEffectType.counterintelligence,
+                  )
+                  .toList(growable: false);
+              final against = sim
+                  .activeIntelEffectsAgainst(state, playerId)
+                  .where(
+                    (effect) =>
+                        effect.type != sim.IntelEffectType.counterintelligence,
+                  )
+                  .toList(growable: false);
+              final counter = state.intelEffects.where(
+                (effect) =>
+                    effect.type == sim.IntelEffectType.counterintelligence &&
+                    effect.targetId == playerId &&
+                    effect.isActiveOn(state.day),
+              );
               final missions = controller.recentIntelMissions;
 
               return ListView(
@@ -75,6 +92,37 @@ class IntelOverviewSheet extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  if (counter.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'Контрразведка активна до дня '
+                        '${counter.first.expiresDay + 1}.',
+                        style: const TextStyle(
+                          color: Color(0xFF9FE3B0),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        final outcome = controller.runCounterintelligence();
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(content: Text(outcome.message)),
+                          );
+                      },
+                      icon: const Icon(Icons.security, size: 17),
+                      label: Text(
+                        'Контрразведка · '
+                        '${(state.player.gdp * 0.0004).toStringAsFixed(2)} млрд',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   _SectionTitle('Разведданные'),
                   const SizedBox(height: 8),
                   if (reveals.isEmpty)
@@ -103,6 +151,8 @@ class IntelOverviewSheet extends StatelessWidget {
                           sim.IntelEffectType.sabotage => Icons.bolt,
                           sim.IntelEffectType.destabilization =>
                             Icons.crisis_alert,
+                          sim.IntelEffectType.counterintelligence =>
+                            Icons.security,
                         },
                         title:
                             '${state.countries[effect.targetId]?.name ?? effect.targetId} · ${effect.type.label}',

@@ -159,4 +159,41 @@ void main() {
     expect(find.text('Режим войны'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('слои карты переключаются и показывают легенду', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final map = testMap();
+    final state = WorldFactory.create(map, 'AAA');
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: MapScreen(
+          initialData: map,
+          initialGame: controller,
+          repository: _MemorySaveRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Слои карты'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отношения'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Дружелюбные'), findsOneWidget);
+    expect(find.text('Враждебные'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

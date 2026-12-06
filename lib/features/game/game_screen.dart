@@ -1,11 +1,15 @@
+import 'package:flutter/services.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
+import '../../services/game/save_transfer.dart';
+import '../../services/settings/feedback_service.dart';
 import '../../services/game/world_factory.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
+import '../common/game_hud.dart';
 import '../diplomacy/note_dialog.dart';
 import '../endgame/game_end_dialog.dart';
 import '../map/map_focus.dart';
@@ -14,7 +18,10 @@ import '../map/map_data.dart';
 import '../news/newspaper_dialog.dart';
 import '../war/peace_dialog.dart';
 import 'diplomacy_overview_sheet.dart';
+import 'history_dialog.dart';
 import 'intel_overview_sheet.dart';
+import 'politics_dialog.dart';
+import 'resources_dialog.dart';
 import 'war_sheet.dart';
 
 class GameScreen extends StatefulWidget {
@@ -89,6 +96,7 @@ class _GameScreenState extends State<GameScreen> {
       final map = widget.mapData;
       if (map != null) {
         state = WorldFactory.attachNeighbors(state, map);
+        state = WorldFactory.attachCountryMetadata(state, map);
       }
       state = WorldFactory.ensureArmies(state);
 
@@ -107,12 +115,25 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
-  void _advanceDay() {
+  Future<void> _advanceDay() async {
     final controller = _controller;
-    if (controller == null) return;
-    controller.advanceDay();
-    _saves.autosave(controller.state);
-    _scheduleOverlays();
+    if (controller == null || controller.isAdvancing) return;
+    FeedbackService.tap();
+    try {
+      await controller.advanceDayAsync();
+      if (!mounted) return;
+      await _saves.autosave(controller.state);
+      _scheduleOverlays();
+      FeedbackService.success();
+    } catch (error) {
+      if (!mounted) return;
+      FeedbackService.warning();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Не удалось завершить день: $error')),
+        );
+    }
   }
 
   Future<void> _finishGame() async {
@@ -263,7 +284,7 @@ class _GameScreenState extends State<GameScreen> {
         }
       }
 
-      if (controller.state.pendingPeace != null) {
+      while (controller.state.pendingPeace != null && mounted) {
         await showPendingPeaceDialog(context, controller);
         if (!mounted) return;
         _saves.autosave(controller.state);
@@ -420,23 +441,45 @@ class _GameScreenState extends State<GameScreen> {
         .where((region) => region.countryId == country.id)
         .length;
 
-    return Column(
+    return Stack(
       children: [
-        _buildTopBar(controller, regionCount),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 5, child: _buildEconomyPanel(controller)),
-                const SizedBox(width: 12),
-                Expanded(flex: 4, child: _buildNewsPanel(state)),
-              ],
+        Column(
+          children: [
+            _buildTopBar(controller, regionCount),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 5, child: _buildEconomyPanel(controller)),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 4, child: _buildNewsPanel(state)),
+                  ],
+                ),
+              ),
+            ),
+            _buildBottomBar(controller),
+          ],
+        ),
+        if (controller.isAdvancing)
+          Positioned.fill(
+            child: AbsorbPointer(
+              child: Container(
+                color: const Color(0x880B1020),
+                child: const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 12),
+                      Text('Мир пересчитывает ход…'),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        _buildBottomBar(),
       ],
     );
   }
@@ -489,27 +532,21 @@ class _GameScreenState extends State<GameScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              _StatChip(label: 'ВВП', value: _money(country.gdp)),
-              _StatChip(label: 'Казна', value: _money(country.treasury)),
-              _StatChip(
-                label: 'Стабильность',
-                value: country.stability.toStringAsFixed(0),
-              ),
-              _StatChip(
-                label: 'Армия / резерв',
-                value:
-                    '${_num(country.army, 0)} / '
-                    '${_num(controller.armyReserve, 0)}',
-              ),
-            ],
-          ),
+          GameStatChips(controller: controller),
         ],
       ),
     );
+  }
+
+  double _averageUnrest(sim.WorldState state, String countryId) {
+    var total = 0.0;
+    var count = 0;
+    for (final region in state.regions.values) {
+      if (region.ownerId != countryId) continue;
+      total += region.unrest;
+      count += 1;
+    }
+    return count == 0 ? 0 : total / count;
   }
 
   Widget _buildEconomyPanel(GameController controller) {
@@ -541,6 +578,28 @@ class _GameScreenState extends State<GameScreen> {
                 _Metric(
                   label: 'Население',
                   value: '${_num(country.population, 1)} млн',
+                ),
+                _Metric(
+                  label: 'Недовольство',
+                  value:
+                      '${_averageUnrest(controller.state, country.id).toStringAsFixed(0)}%',
+                ),
+                _Metric(
+                  label: 'Легитимность',
+                  value: country.legitimacy.toStringAsFixed(0),
+                ),
+                _Metric(
+                  label: 'Коррупция',
+                  value: country.corruption.toStringAsFixed(0),
+                ),
+                _Metric(label: 'Власть', value: country.government.label),
+                _Metric(
+                  label: 'Элиты',
+                  value: country.eliteSupport.toStringAsFixed(0),
+                ),
+                _Metric(
+                  label: 'Реваншизм',
+                  value: country.revanchism.toStringAsFixed(0),
                 ),
                 _Metric(label: 'Долг', value: _money(country.debt)),
                 _Metric(label: 'Долг / ВВП', value: _pct(country.debtRatio)),
@@ -596,6 +655,31 @@ class _GameScreenState extends State<GameScreen> {
                 fontSize: 11,
               ),
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showPoliticsDialog(context, controller),
+                icon: const Icon(Icons.account_balance_outlined, size: 16),
+                label: const Text('Политика'),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showResourcesDialog(context, controller),
+                icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                label: const Text('Ресурсы и снабжение'),
+              ),
+            ),
+            if (controller.state.history.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => showHistoryDialog(context, controller),
+                  icon: const Icon(Icons.show_chart, size: 16),
+                  label: const Text('Динамика'),
+                ),
+              ),
             if (controller.canFinishEarly)
               Align(
                 alignment: Alignment.centerLeft,
@@ -617,6 +701,18 @@ class _GameScreenState extends State<GameScreen> {
                   _InfoRow(
                     label: 'Доходы в день',
                     value: _money(preview.revenue),
+                  ),
+                  _InfoRow(
+                    label: 'Из них торговля',
+                    value: _money(
+                      sim.tradeIncome(controller.state, country.id),
+                    ),
+                  ),
+                  _InfoRow(
+                    label: 'Снабжение ресурсами',
+                    value:
+                        '${(controller.resourceSecurityOf(country.id) * 100).round()}%',
+                    accent: controller.resourceSecurityOf(country.id) >= 0.75,
                   ),
                   _InfoRow(
                     label: 'Расходы в день',
@@ -700,6 +796,15 @@ class _GameScreenState extends State<GameScreen> {
               divisions: 14,
               onChanged: controller.setInfraShare,
             ),
+            _SliderRow(
+              title: 'Наука',
+              valueLabel: _pct(country.researchShare),
+              value: country.researchShare,
+              min: 0.002,
+              max: 0.03,
+              divisions: 28,
+              onChanged: controller.setResearchShare,
+            ),
             const SizedBox(height: 6),
             Text(
               'Всего расходов: ${_pct(country.totalSpendingShare)} ВВП',
@@ -763,46 +868,52 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
-  Widget _buildBottomBar() {
+  Widget _buildBottomBar(GameController controller) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Row(
         children: [
           const Spacer(),
-          IconButton.filledTonal(
-            onPressed: _openDiplomacy,
-            icon: const Icon(Icons.handshake_outlined),
+          GameActionButton(
+            icon: Icons.handshake_outlined,
             tooltip: 'Договоры и санкции',
+            onPressed: _openDiplomacy,
           ),
           const SizedBox(width: 4),
-          IconButton.filledTonal(
-            onPressed: _openIntel,
-            icon: const Icon(Icons.radar),
+          GameActionButton(
+            icon: Icons.radar,
             tooltip: 'Разведка',
+            onPressed: _openIntel,
           ),
           const SizedBox(width: 4),
-          IconButton.filledTonal(
-            onPressed: _openWar,
-            icon: const Icon(Icons.military_tech_outlined),
+          GameActionButton(
+            icon: Icons.military_tech_outlined,
             tooltip: 'Войны и союзы',
+            onPressed: _openWar,
           ),
           const SizedBox(width: 4),
-          IconButton.filledTonal(
-            onPressed: _save,
-            icon: const Icon(Icons.save_outlined),
+          GameActionButton(
+            icon: Icons.save_outlined,
             tooltip: 'Сохранить',
+            onPressed: _save,
           ),
           const SizedBox(width: 4),
-          IconButton.filledTonal(
-            onPressed: _load,
-            icon: const Icon(Icons.folder_open),
+          GameActionButton(
+            icon: Icons.folder_open,
             tooltip: 'Загрузить',
+            onPressed: _load,
           ),
           const SizedBox(width: 8),
           FilledButton.icon(
-            onPressed: _advanceDay,
-            icon: const Icon(Icons.skip_next, size: 20),
-            label: const Text('День'),
+            onPressed: controller.isAdvancing ? null : _advanceDay,
+            icon: controller.isAdvancing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.skip_next, size: 20),
+            label: Text(controller.isAdvancing ? 'Считаю…' : 'День'),
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -834,41 +945,6 @@ class _Panel extends StatelessWidget {
         border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),
       child: child,
-    );
-  }
-}
-
-class _StatChip extends StatelessWidget {
-  const _StatChip({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
-              fontSize: 10,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -1096,9 +1172,87 @@ class _SaveSlotsSheetState extends State<_SaveSlotsSheet> {
     if (!mounted) return;
     if (state == null) {
       setState(() => _busy = false);
+      final error = widget.repository.lastError;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error ?? 'Слот пуст или сохранение повреждено')),
+      );
       return;
     }
+    if (widget.repository.lastError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(widget.repository.lastError!)));
+    }
     Navigator.of(context).pop(state);
+  }
+
+  Future<void> _export() async {
+    final state = widget.state;
+    if (state == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final text = SaveTransfer.exportState(state);
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сохранение скопировано в буфер обмена')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _import() async {
+    if (_busy) return;
+    final controller = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Импорт сохранения'),
+        content: SizedBox(
+          width: 560,
+          child: TextField(
+            controller: controller,
+            minLines: 4,
+            maxLines: 8,
+            decoration: const InputDecoration(
+              hintText: 'Вставь текст сохранения GEO1:…',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              final data = await Clipboard.getData('text/plain');
+              if (data?.text != null) controller.text = data!.text!;
+            },
+            child: const Text('Вставить'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Импорт'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (text == null || text.trim().isEmpty || !mounted) return;
+
+    try {
+      final state = SaveTransfer.importState(text);
+      if (!mounted) return;
+      Navigator.of(context).pop(state);
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось импортировать: ${error.message}')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось импортировать: $error')),
+      );
+    }
   }
 
   @override
@@ -1140,6 +1294,27 @@ class _SaveSlotsSheetState extends State<_SaveSlotsSheet> {
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close),
                     ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    if (widget.state != null)
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _export,
+                        icon: const Icon(Icons.upload_file, size: 18),
+                        label: const Text('Экспорт'),
+                      ),
+                    if (widget.loadMode) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _import,
+                        icon: const Icon(Icons.download, size: 18),
+                        label: const Text('Импорт'),
+                      ),
+                    ],
                   ],
                 ),
               ),

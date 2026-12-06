@@ -11,6 +11,9 @@ String formatMoney(double billions) {
   return '${_formatNumber(billions, 1)} млрд';
 }
 
+String formatNumber(double value, {int digits = 1}) =>
+    _formatNumber(value, digits);
+
 String _formatNumber(double value, int digits) {
   final text = value.toStringAsFixed(digits);
   final negative = text.startsWith('-');

@@ -4,12 +4,34 @@ import 'package:geopolitica_sim/geopolitica_sim.dart';
 
 import '../../features/map/map_data.dart';
 
+enum WorldScenario {
+  standard('Стандарт', 'Обычный мир без модификаторов.'),
+  regionalCrisis(
+    'Региональный кризис',
+    'Мир нестабильнее: больше недовольства, армий и напряжённости.',
+  ),
+  blocConfrontation(
+    'Противостояние блоков',
+    'Блоки враждебнее, военные расходы выше, разведка активнее.',
+  ),
+  peaceful(
+    'Мирное развитие',
+    'Стабильность выше, армии меньше, отношения теплее.',
+  );
+
+  const WorldScenario(this.label, this.description);
+
+  final String label;
+  final String description;
+}
+
 class WorldFactory {
   static WorldState create(
     WorldMapData map,
     String playerCountryId, {
     AiDifficulty difficulty = AiDifficulty.normal,
     NationalAmbition ambition = NationalAmbition.survival,
+    WorldScenario scenario = WorldScenario.standard,
   }) {
     final countries = <String, CountryState>{};
 
@@ -34,13 +56,19 @@ class WorldFactory {
         socialShare: 0.12,
         intelShare: 0.005,
         infraShare: 0.03,
+        researchShare: 0.01,
         debt: gdpBn * 0.4,
         treasury: gdpBn * 0.03,
         stability: stability,
+        legitimacy: stability,
+        corruption: ((100 - stability) * 0.35).clamp(5.0, 45.0),
+        government: governmentFor(country.id),
+        eliteSupport: stability,
         infrastructure: infrastructure,
         tech: tech,
         manpower: populationM * 0.005,
         army: populationM * 2,
+        sovereign: country.sovereign,
         aiProfile: aiProfileFor(20271231, country.id),
       );
     }
@@ -64,6 +92,7 @@ class WorldFactory {
         gdp: country.gdp / count,
         unrest: 0,
         fortification: 0,
+        development: country.infrastructure,
       );
     }
 
@@ -81,7 +110,85 @@ class WorldFactory {
       tutorialDone: false,
       ambition: ambition,
     );
-    return seedInitialAlliances(state);
+    final seeded = seedInitialAlliances(state);
+    return _applyScenario(seeded, scenario);
+  }
+
+  static WorldState _applyScenario(WorldState state, WorldScenario scenario) {
+    if (scenario == WorldScenario.standard) return state;
+
+    final countries = <String, CountryState>{};
+    for (final entry in state.countries.entries) {
+      final country = entry.value;
+      final updated = switch (scenario) {
+        WorldScenario.regionalCrisis => country.copyWith(
+          stability: (country.stability - 8).clamp(0.0, 100.0),
+          legitimacy: (country.legitimacy - 6).clamp(0.0, 100.0),
+          corruption: (country.corruption + 5).clamp(0.0, 100.0),
+          militaryShare: (country.militaryShare + 0.006).clamp(0.01, 0.10),
+        ),
+        WorldScenario.blocConfrontation => country.copyWith(
+          stability: (country.stability - 3).clamp(0.0, 100.0),
+          militaryShare: (country.militaryShare + 0.012).clamp(0.01, 0.10),
+          intelShare: (country.intelShare + 0.002).clamp(0.002, 0.02),
+        ),
+        WorldScenario.peaceful => country.copyWith(
+          stability: (country.stability + 6).clamp(0.0, 100.0),
+          legitimacy: (country.legitimacy + 4).clamp(0.0, 100.0),
+          corruption: (country.corruption - 3).clamp(0.0, 100.0),
+          militaryShare: (country.militaryShare - 0.005).clamp(0.01, 0.10),
+        ),
+        WorldScenario.standard => country,
+      };
+      countries[entry.key] = updated;
+    }
+
+    final relationDelta = switch (scenario) {
+      WorldScenario.regionalCrisis => -8,
+      WorldScenario.blocConfrontation => -20,
+      WorldScenario.peaceful => 8,
+      WorldScenario.standard => 0,
+    };
+    final relations = <String, int>{
+      for (final entry in state.relations.entries)
+        entry.key: (entry.value + relationDelta).clamp(-100, 100),
+    };
+    // Сценарий должен быть заметен игроку: меняем его отношения со всеми,
+    // не раздувая сохранение полным графом отношений.
+    for (final id in state.countries.keys) {
+      if (id == state.playerCountryId) continue;
+      final key = relationKey(state.playerCountryId, id);
+      relations[key] =
+          (relationBetween(state, state.playerCountryId, id) + relationDelta)
+              .clamp(-100, 100);
+    }
+
+    final regions = <String, RegionState>{};
+    for (final entry in state.regions.entries) {
+      final region = entry.value;
+      regions[entry.key] = scenario == WorldScenario.regionalCrisis
+          ? region.copyWith(unrest: (region.unrest + 8).clamp(0.0, 100.0))
+          : region;
+    }
+
+    return state.copyWith(
+      countries: countries,
+      relations: relations,
+      regions: regions,
+    );
+  }
+
+  /// Восстанавливает признак суверенитета для старых сейвов.
+  static WorldState attachCountryMetadata(WorldState state, WorldMapData map) {
+    var changed = false;
+    final countries = <String, CountryState>{...state.countries};
+    for (final entry in state.countries.entries) {
+      final meta = map.country(entry.key);
+      if (meta == null || meta.sovereign == entry.value.sovereign) continue;
+      countries[entry.key] = entry.value.copyWith(sovereign: meta.sovereign);
+      changed = true;
+    }
+    return changed ? state.copyWith(countries: countries) : state;
   }
 
   /// Восстанавливает соседство регионов для старых сейвов без поля neighbors.
@@ -114,6 +221,7 @@ class WorldFactory {
 
     for (final entry in state.countries.entries) {
       var country = entry.value;
+      if (country.collapsed) continue;
       if (country.army <= 0) {
         country = country.copyWith(army: country.population * 2);
         changed = true;

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'alliances.dart';
 import 'decisions.dart';
 import 'models.dart';
+import 'resources.dart';
 import 'rng.dart';
 
 /// Результат дипломатического действия.
@@ -118,10 +119,17 @@ WorldState _adjustStability(WorldState state, double delta) {
 }
 
 WorldState _changeRelation(WorldState state, String other, int delta) {
-  final key = relationKey(state.playerCountryId, other);
-  final value = (relationBetween(state, state.playerCountryId, other) + delta)
-      .clamp(-100, 100)
-      .toInt();
+  return _changeRelationBetween(state, state.playerCountryId, other, delta);
+}
+
+WorldState _changeRelationBetween(
+  WorldState state,
+  String a,
+  String b,
+  int delta,
+) {
+  final key = relationKey(a, b);
+  final value = (relationBetween(state, a, b) + delta).clamp(-100, 100).toInt();
   return state.copyWith(relations: {...state.relations, key: value});
 }
 
@@ -200,11 +208,18 @@ DiplomaticDecision treatyDecision(
   WorldState state,
   String other,
   TreatyType type,
+) => treatyDecisionBetween(state, state.playerCountryId, other, type);
+
+DiplomaticDecision treatyDecisionBetween(
+  WorldState state,
+  String proposerId,
+  String other,
+  TreatyType type,
 ) {
-  final player = state.player;
+  final proposer = state.countries[proposerId];
   final target = state.countries[other];
   final threshold = type.relationThreshold;
-  if (target == null) {
+  if (proposer == null || target == null) {
     return DiplomaticDecision(
       accepted: false,
       score: 0,
@@ -213,8 +228,8 @@ DiplomaticDecision treatyDecision(
     );
   }
 
-  final relation = relationBetween(state, player.id, other);
-  final ratio = player.gdp / math.max(target.gdp, 0.1);
+  final relation = relationBetween(state, proposerId, other);
+  final ratio = proposer.gdp / math.max(target.gdp, 0.1);
   final obligations = state.treaties
       .where(
         (treaty) =>
@@ -237,10 +252,10 @@ DiplomaticDecision treatyDecision(
   if (ratio >= 4) {
     factors.add(const DecisionFactor('Опасения из-за сильного соседа', -10));
   }
-  if (hasSanctionsBy(state, player.id, other)) {
+  if (hasSanctionsBy(state, proposerId, other)) {
     factors.add(const DecisionFactor('Санкции против партнёра', -20));
   }
-  if (hasSanctionsBy(state, other, player.id)) {
+  if (hasSanctionsBy(state, other, proposerId)) {
     factors.add(const DecisionFactor('Санкции партнёра против вас', -25));
   }
   if (type == TreatyType.tradeAgreement &&
@@ -254,7 +269,7 @@ DiplomaticDecision treatyDecision(
   final mood = randomInt(
     state.seed,
     state.day,
-    'treaty-decision|${player.id}|$other|${type.code}',
+    'treaty-decision|$proposerId|$other|${type.code}',
     -4,
     4,
   );
@@ -393,6 +408,12 @@ DiplomacyOutcome proposeTreaty(
   if (hasSanctionsBy(state, other, state.playerCountryId)) {
     return _failure(state, 'Эта страна ввела санкции против вас');
   }
+  if (hasEmbargoBy(state, state.playerCountryId, other)) {
+    return _failure(state, 'Сначала снимите эмбарго против этой страны');
+  }
+  if (hasEmbargoBy(state, other, state.playerCountryId)) {
+    return _failure(state, 'Эта страна ввела эмбарго против вас');
+  }
 
   final relation = _relation(state, other);
   if (relation < type.relationThreshold) {
@@ -443,6 +464,159 @@ DiplomacyOutcome proposeTreaty(
     'Подписан договор: ${type.label.toLowerCase()} с '
     '${_countryName(next, other)}.',
     decision: decision,
+  );
+}
+
+/// Предложение договора между двумя странами ИИ.
+///
+/// Игрок по-прежнему использует `proposeTreaty`, чтобы тратить влияние;
+/// этот вариант нужен для самостоятельной дипломатии стран ИИ.
+DiplomacyOutcome proposeTreatyBetween(
+  WorldState state,
+  String proposerId,
+  String targetId,
+  TreatyType type,
+) {
+  if (proposerId == targetId) {
+    return _failure(state, 'Нельзя заключить договор с собой');
+  }
+  if (!state.countries.containsKey(proposerId) ||
+      !state.countries.containsKey(targetId)) {
+    return _failure(state, 'Страна не найдена');
+  }
+  if (type == TreatyType.militaryAlliance || type == TreatyType.economicUnion) {
+    return _failure(state, 'Союзы создаются через мировые союзы');
+  }
+  if (hasTreaty(state, proposerId, targetId, type)) {
+    return _failure(state, '${type.label} уже действует');
+  }
+  if (type == TreatyType.nonAggressionPact &&
+      hasTreaty(state, proposerId, targetId, TreatyType.militaryAlliance)) {
+    return _failure(state, 'Военный союз уже даёт гарантии');
+  }
+  if (hasSanctionsBy(state, proposerId, targetId) ||
+      hasSanctionsBy(state, targetId, proposerId)) {
+    return _failure(state, 'Санкции мешают договору');
+  }
+  if (hasEmbargoBy(state, proposerId, targetId) ||
+      hasEmbargoBy(state, targetId, proposerId)) {
+    return _failure(state, 'Эмбарго мешает договору');
+  }
+  final relation = relationBetween(state, proposerId, targetId);
+  if (relation < type.relationThreshold) {
+    return _failure(state, 'Нужны отношения не ниже ${type.relationThreshold}');
+  }
+
+  final decision = treatyDecisionBetween(state, proposerId, targetId, type);
+  if (!decision.accepted) {
+    return _success(
+      state,
+      '${_countryName(state, targetId)} отклонила договор.',
+      accepted: false,
+      decision: decision,
+    );
+  }
+
+  final treaty = Treaty.between(
+    type,
+    proposerId,
+    targetId,
+    startDay: state.day,
+  );
+  var next = state.copyWith(treaties: [...state.treaties, treaty]);
+  next = _changeRelationBetween(next, proposerId, targetId, 5);
+  next = _withNews(
+    next,
+    title: 'Договор заключён',
+    body:
+        '${_countryName(next, proposerId)} и '
+        '${_countryName(next, targetId)} подписали: '
+        '${type.label.toLowerCase()}.',
+  );
+  return _success(
+    next,
+    'Подписан договор: ${type.label.toLowerCase()}.',
+    decision: decision,
+  );
+}
+
+/// Принять входящее предложение договора от ИИ.
+DiplomacyOutcome acceptTreatyOffer(WorldState state) {
+  final note = state.pendingNote;
+  if (note == null || note.kind != NoteKind.treatyOffer) {
+    return _failure(state, 'Нет предложения договора');
+  }
+  final type = TreatyType.fromCode(note.treatyCode);
+  if (type == null) {
+    return _failure(
+      state.copyWith(clearPendingNote: true),
+      'Неизвестный тип договора',
+    );
+  }
+  if (hasTreaty(state, note.fromCountryId, state.playerCountryId, type)) {
+    return _failure(
+      state.copyWith(clearPendingNote: true),
+      'Этот договор уже действует',
+    );
+  }
+
+  var next = state.copyWith(clearPendingNote: true);
+  next = next.copyWith(
+    treaties: [
+      ...next.treaties,
+      Treaty.between(
+        type,
+        note.fromCountryId,
+        state.playerCountryId,
+        startDay: next.day,
+      ),
+    ],
+  );
+  next = _changeRelationBetween(
+    next,
+    note.fromCountryId,
+    state.playerCountryId,
+    5,
+  );
+  next = _withNews(
+    next,
+    title: 'Договор заключён',
+    body:
+        '${_countryName(next, state.playerCountryId)} и '
+        '${_countryName(next, note.fromCountryId)} подписали: '
+        '${type.label.toLowerCase()}.',
+    importance: NewsImportance.major,
+  );
+  return _success(
+    next,
+    'Договор с ${_countryName(next, note.fromCountryId)} заключён.',
+  );
+}
+
+/// Отклонить входящее предложение договора.
+DiplomacyOutcome declineTreatyOffer(WorldState state) {
+  final note = state.pendingNote;
+  if (note == null || note.kind != NoteKind.treatyOffer) {
+    return _failure(state, 'Нет предложения договора');
+  }
+  var next = state.copyWith(clearPendingNote: true);
+  next = _changeRelationBetween(
+    next,
+    note.fromCountryId,
+    state.playerCountryId,
+    -2,
+  );
+  next = _withNews(
+    next,
+    title: 'Предложение отклонено',
+    body:
+        '${_countryName(next, note.fromCountryId)} получила отказ '
+        'по договору.',
+  );
+  return _success(
+    next,
+    'Предложение ${_countryName(next, note.fromCountryId)} отклонено.',
+    accepted: false,
   );
 }
 
@@ -543,6 +717,142 @@ DiplomacyOutcome liftSanctions(WorldState state, String other) {
   return _success(next, 'Санкции против ${_countryName(next, other)} сняты.');
 }
 
+/// Ввести эмбарго на экспорт своих ресурсов в страну [other].
+///
+/// Эмбарго — точечная мера: оно бьёт по тем ресурсам, которые экспортирует
+/// отправитель, и снижает снабжение цели, не разрывая все торговые связи мира.
+DiplomacyOutcome imposeEmbargo(WorldState state, String other) {
+  final error = _targetError(state, other);
+  if (error != null) return _failure(state, error);
+  final exports = resourceExports(state.playerCountryId);
+  if (exports.isEmpty) {
+    return _failure(state, 'У вашей страны нет экспортных ресурсов для эмбарго');
+  }
+  if (state.influence < 1) {
+    return _failure(state, 'Недостаточно очков влияния');
+  }
+  if (hasEmbargoBy(state, state.playerCountryId, other)) {
+    return _failure(state, 'Эмбарго против этой страны уже действует');
+  }
+
+  final next = _spendInfluence(state, 1);
+  return imposeEmbargoBetween(
+    next,
+    state.playerCountryId,
+    other,
+    resources: exports.toList(growable: false),
+  );
+}
+
+/// Эмбарго между двумя странами: используется игроком и ИИ.
+DiplomacyOutcome imposeEmbargoBetween(
+  WorldState state,
+  String senderId,
+  String targetId, {
+  List<ResourceKind>? resources,
+}) {
+  if (senderId == targetId) {
+    return _failure(state, 'Нельзя ввести эмбарго против себя');
+  }
+  final sender = state.countries[senderId];
+  final target = state.countries[targetId];
+  if (sender == null || target == null) {
+    return _failure(state, 'Страна не найдена');
+  }
+  if (sender.collapsed || !sender.sovereign) {
+    return _failure(state, 'Страна не может вводить эмбарго');
+  }
+  final exported = resourceExports(senderId);
+  if (exported.isEmpty) {
+    return _failure(state, 'У страны нет экспортных ресурсов');
+  }
+  final kinds = <ResourceKind>[
+    for (final kind in resources ?? exported.toList(growable: false))
+      if (exported.contains(kind)) kind,
+  ];
+  if (kinds.isEmpty) {
+    return _failure(state, 'Выбранные ресурсы не экспортируются');
+  }
+  final targetImports = resourceImports(targetId);
+  if (!kinds.any(targetImports.contains)) {
+    return _failure(state, 'Страна не зависит от этих ресурсов');
+  }
+  if (hasEmbargoBy(state, senderId, targetId)) {
+    return _failure(state, 'Эмбарго уже действует');
+  }
+
+  var next = state.copyWith(
+    embargoes: [
+      ...state.embargoes,
+      Embargo(
+        senderId: senderId,
+        targetId: targetId,
+        startDay: state.day,
+        expiresDay: state.day + 180,
+        resourceCodes: [for (final kind in kinds) kind.code],
+      ),
+    ],
+  );
+  next = _changeRelationBetween(next, senderId, targetId, -12);
+  next = next.copyWith(
+    treaties: [
+      for (final treaty in next.treaties)
+        if (!(treaty.involves(senderId) &&
+            treaty.other(senderId) == targetId &&
+            (treaty.type == TreatyType.tradeAgreement ||
+                treaty.type == TreatyType.economicUnion)))
+          treaty,
+    ],
+  );
+  final resourcesLabel = kinds
+      .map((kind) => kind.label.toLowerCase())
+      .join(', ');
+  next = _withNews(
+    next,
+    title: 'Эмбарго',
+    body:
+        '${_countryName(next, senderId)} запретила экспорт в '
+        '${_countryName(next, targetId)}: $resourcesLabel.',
+    importance: NewsImportance.normal,
+  );
+  return _success(
+    next,
+    'Эмбарго на $resourcesLabel против ${_countryName(next, targetId)} введено.',
+  );
+}
+
+/// Снять собственное эмбарго против страны.
+DiplomacyOutcome liftEmbargo(WorldState state, String other) {
+  final error = _targetError(state, other);
+  if (error != null) return _failure(state, error);
+  if (state.influence < 1) {
+    return _failure(state, 'Недостаточно очков влияния');
+  }
+  if (!hasEmbargoBy(state, state.playerCountryId, other)) {
+    return _failure(state, 'Против этой страны нет вашего эмбарго');
+  }
+
+  var next = _spendInfluence(state, 1);
+  next = next.copyWith(
+    embargoes: next.embargoes
+        .where(
+          (embargo) =>
+              !(embargo.senderId == state.playerCountryId &&
+                  embargo.targetId == other),
+        )
+        .toList(growable: false),
+  );
+  next = _changeRelation(next, other, 8);
+  next = _withNews(
+    next,
+    title: 'Эмбарго снято',
+    body:
+        '${_countryName(next, state.playerCountryId)} отменила эмбарго '
+        'против ${_countryName(next, other)}.',
+  );
+  return _success(next, 'Эмбарго против ${_countryName(next, other)} снято.');
+}
+
 /// Вклад дипломатии в годовой рост ВВП страны.
 double diplomacyGrowthBonus(WorldState state, String countryId) {
   var bonus = 0.0;
@@ -564,13 +874,76 @@ double diplomacyGrowthBonus(WorldState state, String countryId) {
   for (final sanction in state.sanctions) {
     if (!sanction.isActiveOn(state.day)) continue;
     if (sanction.targetId == countryId) {
-      bonus -= sanction.severity * 0.01;
+      bonus -=
+          sanction.severity *
+          0.01 *
+          resourceSanctionMultiplier(
+            state,
+            sanction.senderId,
+            sanction.targetId,
+          );
     }
     if (sanction.senderId == countryId) {
       bonus -= 0.005;
     }
   }
   return bonus.clamp(-0.05, 0.05);
+}
+
+/// Ежедневный доход от торговых связей: договоры и торговые союзы.
+double tradeIncome(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return 0;
+  var income = 0.0;
+
+  bool blocked(String partnerId) {
+    if (state.wars.any(
+      (war) =>
+          war.isAttackerSide(countryId) && war.isDefenderSide(partnerId) ||
+          war.isDefenderSide(countryId) && war.isAttackerSide(partnerId),
+    )) {
+      return true;
+    }
+    if (hasEmbargoBy(state, countryId, partnerId) ||
+        hasEmbargoBy(state, partnerId, countryId)) {
+      return true;
+    }
+    return state.sanctions.any(
+      (sanction) =>
+          sanction.isActiveOn(state.day) &&
+          ((sanction.senderId == countryId && sanction.targetId == partnerId) ||
+              (sanction.senderId == partnerId &&
+                  sanction.targetId == countryId)),
+    );
+  }
+
+  for (final treaty in state.treaties) {
+    if (!treaty.isActiveOn(state.day) || !treaty.involves(countryId)) continue;
+    if (treaty.type != TreatyType.tradeAgreement &&
+        treaty.type != TreatyType.economicUnion) {
+      continue;
+    }
+    final partnerId = treaty.other(countryId);
+    final partner = state.countries[partnerId];
+    if (partner == null || blocked(partnerId)) continue;
+    final volume = math.min(country.gdp, partner.gdp) / 365;
+    income += volume * 0.00002 * resourceComplementarity(countryId, partnerId);
+  }
+
+  for (final alliance in state.alliances) {
+    if (alliance.type != AllianceType.trade || !alliance.involves(countryId)) {
+      continue;
+    }
+    for (final partnerId in alliance.members) {
+      if (partnerId == countryId) continue;
+      final partner = state.countries[partnerId];
+      if (partner == null || blocked(partnerId)) continue;
+      final volume = math.min(country.gdp, partner.gdp) / 365;
+      income +=
+          volume * 0.000008 * resourceComplementarity(countryId, partnerId);
+    }
+  }
+  return income;
 }
 
 /// Вклад дипломатии в технологии (экономический союз).

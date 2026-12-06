@@ -156,6 +156,7 @@ void main() {
       expect(state.day, 365);
       expect(state.date, DateTime.utc(2028, 1, 1));
       expect(state.news, isNotEmpty);
+      expect(state.history, hasLength(365));
       for (final country in state.countries.values) {
         expect(country.gdp.isFinite, isTrue);
         expect(country.gdp, greaterThan(0));
@@ -165,7 +166,7 @@ void main() {
     });
 
     test('сохранение и загрузка не теряют состояние', () {
-      var state = world();
+      var state = world().copyWith(seenHints: ['war', 'intel']);
       for (var day = 0; day < 30; day += 1) {
         state = advanceDay(state).state;
       }
@@ -181,6 +182,8 @@ void main() {
       );
       expect(decoded.regions.length, state.regions.length);
       expect(decoded.news.length, state.news.length);
+      expect(decoded.history.length, state.history.length);
+      expect(decoded.seenHints, containsAll(['war', 'intel']));
     });
 
     test('несовместимая схема сохранения отклоняется', () {

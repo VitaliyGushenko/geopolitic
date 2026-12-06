@@ -164,6 +164,106 @@ WorldState occupiedWorld({
 }
 
 void main() {
+  group('цели войны', () {
+    test('война получает цель из причины и географии', () {
+      final state = warWorld(relations: {relationKey('AAA', 'BBB'): -80});
+      final result = declareWar(state, 'BBB');
+
+      expect(result.ok, isTrue);
+      expect(result.state.wars.first.goal, isNotNull);
+      expect(result.state.wars.first.goal!.type, WarGoalType.territory);
+      expect(result.state.wars.first.goal!.regionId, isNotEmpty);
+    });
+
+    test('передача региона повышает реваншизм прежнего владельца', () {
+      final state = warWorld();
+      final next = transferRegion(state, 'BBB-1', 'AAA');
+
+      expect(next.countries['BBB']!.revanchism, greaterThan(0));
+      expect(next.regions['BBB-1']!.ownerId, 'AAA');
+    });
+
+    test('цель войны сохраняется и имеет прогресс', () {
+      final state = declaredWorld();
+      final war = state.wars.first;
+      final decoded = SaveCodec.decode(SaveCodec.encode(state));
+
+      expect(decoded.wars.first.goal?.type, war.goal?.type);
+      expect(warGoalProgress(state, war, 'AAA'), inInclusiveRange(0, 100));
+    });
+  });
+
+  group('переговоры', () {
+    test('союзник может заблокировать мир', () {
+      final base = warWorld();
+      final war = War.start(
+        attackerId: 'AAA',
+        defenderId: 'BBB',
+        startDay: 0,
+      ).copyWith(attackerAllies: ['CCC']);
+      final state = base.copyWith(
+        wars: [war],
+        relations: {relationKey('AAA', 'CCC'): -30},
+      );
+
+      expect(peaceAllyBlock(state, war, 'AAA'), isNotNull);
+    });
+
+    test('игрок может выбрать занятые регионы для обмена', () {
+      final state = occupiedWorld(both: true);
+      final regions = exchangeableRegions(state, state.wars.first);
+
+      expect(regions, isNotEmpty);
+      expect(
+        regions.every((region) => region.controllerId == state.playerCountryId),
+        isTrue,
+      );
+    });
+
+    test('переговоры ограничены числом раундов', () {
+      final base = declaredWorld();
+      final state = base.copyWith(
+        pendingPeace: PendingPeace(
+          warId: base.wars.first.id,
+          fromCountryId: 'BBB',
+          day: 0,
+          offer: PeaceOffer.whitePeace,
+          round: 3,
+          maxRounds: 3,
+          text: 'Последний раунд.',
+        ),
+      );
+
+      final result = counterPeaceOffer(state, PeaceOffer.whitePeace);
+
+      expect(result.accepted, isFalse);
+      expect(result.state.pendingPeace, isNull);
+    });
+
+    test('игрок принимает требование демилитаризации', () {
+      final base = declaredWorld();
+      final state = base.copyWith(
+        pendingPeace: PendingPeace(
+          warId: base.wars.first.id,
+          fromCountryId: 'BBB',
+          day: 0,
+          offer: PeaceOffer.demilitarization,
+          affectedCountryId: 'AAA',
+          text: 'Требуем демилитаризации.',
+        ),
+      );
+
+      final result = acceptAiPeaceOffer(state);
+
+      expect(result.ok, isTrue);
+      expect(result.state.wars, isEmpty);
+      expect(
+        result.state.player.militaryShare,
+        lessThan(base.player.militaryShare),
+      );
+    });
+  });
+
   group('объявление войны', () {
     test('без общей границы войну объявить нельзя', () {
       final state = warWorld(border: false);

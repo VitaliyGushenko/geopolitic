@@ -326,7 +326,17 @@ WorldState _changeRelationBetween(
 WorldState advanceTension(WorldState state) {
   var next = state;
   final picture = borderPicture(state);
-  final ids = state.countries.keys.toList()..sort();
+  final active = activeCountryIds(state);
+  final ids =
+      state.countries.keys
+          .where(
+            (id) =>
+                state.countries[id]?.sovereign == true &&
+                state.countries[id]?.collapsed != true &&
+                active.contains(id),
+          )
+          .toList()
+        ..sort();
   final offset = state.day % 3;
   final alerted = <String>{};
   for (final id in ids) {

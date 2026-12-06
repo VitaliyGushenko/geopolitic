@@ -137,7 +137,16 @@ double _penalty(WorldState state, String countryId) {
 }
 
 WorldRanking buildWorldRanking(WorldState state) {
-  final countries = state.countries.values.toList(growable: false);
+  final active = activeCountryIds(state);
+  final countries = state.countries.values
+      .where(
+        (country) =>
+            country.id == state.playerCountryId ||
+            (country.sovereign &&
+                !country.collapsed &&
+                active.contains(country.id)),
+      )
+      .toList(growable: false);
   if (countries.isEmpty) return const WorldRanking([]);
 
   final economyValues = [for (final c in countries) c.gdpPerCapita];
@@ -349,6 +358,124 @@ WorldState updateGameEnd(WorldState state) {
   }
   if (next.day >= 1825) {
     return endGame(next, GameEndReason.timeLimit);
+  }
+  return next;
+}
+
+/// Помечает страны, потерявшие все регионы, и убирает их из активной
+/// мировой политики. Нужно, чтобы после аннексии не оставались «призраки»
+/// в союзах, войнах и голосованиях.
+WorldState markCollapsedCountries(WorldState state) {
+  final active = activeCountryIds(state);
+  final collapsed = state.countries.keys
+      .where(
+        (id) =>
+            id != state.playerCountryId &&
+            !active.contains(id) &&
+            state.countries[id]?.collapsed != true,
+      )
+      .toSet();
+  if (collapsed.isEmpty) return state;
+
+  final countries = <String, CountryState>{...state.countries};
+  for (final id in collapsed) {
+    final country = countries[id];
+    if (country == null) continue;
+    countries[id] = country.copyWith(
+      collapsed: true,
+      gdp: 0,
+      army: 0,
+      manpower: 0,
+      mobilization: MobilizationLevel.none,
+      mobilizationRaised: 0,
+    );
+  }
+
+  final alliances = <Alliance>[];
+  for (final alliance in state.alliances) {
+    final members = alliance.members
+        .where((id) => !collapsed.contains(id))
+        .toList(growable: false);
+    if (members.length < 2) continue;
+    final requests = alliance.requests
+        .where(
+          (request) =>
+              !collapsed.contains(request.countryId) &&
+              !collapsed.contains(request.initiatorId),
+        )
+        .toList(growable: false);
+    alliances.add(
+      alliance.copyWith(
+        members: members,
+        founderId: collapsed.contains(alliance.founderId)
+            ? members.first
+            : alliance.founderId,
+        requests: requests,
+      ),
+    );
+  }
+
+  final wars = <War>[];
+  for (final war in state.wars) {
+    if (collapsed.contains(war.attackerId) ||
+        collapsed.contains(war.defenderId)) {
+      continue;
+    }
+    wars.add(
+      war.copyWith(
+        attackerAllies: war.attackerAllies
+            .where((id) => !collapsed.contains(id))
+            .toList(growable: false),
+        defenderAllies: war.defenderAllies
+            .where((id) => !collapsed.contains(id))
+            .toList(growable: false),
+      ),
+    );
+  }
+
+  final regions = <String, RegionState>{...state.regions};
+  for (final entry in state.regions.entries) {
+    if (!collapsed.contains(entry.value.controllerId)) continue;
+    regions[entry.key] = entry.value.copyWith(
+      occupierId: '',
+      troops: 0,
+      unrest: 50,
+    );
+  }
+
+  final treaties = state.treaties
+      .where(
+        (treaty) =>
+            !collapsed.contains(treaty.a) && !collapsed.contains(treaty.b),
+      )
+      .toList(growable: false);
+  final sanctions = state.sanctions
+      .where(
+        (sanction) =>
+            !collapsed.contains(sanction.senderId) &&
+            !collapsed.contains(sanction.targetId),
+      )
+      .toList(growable: false);
+
+  var next = state.copyWith(
+    countries: countries,
+    regions: regions,
+    alliances: alliances,
+    wars: wars,
+    treaties: treaties,
+    sanctions: sanctions,
+  );
+  final peace = next.pendingPeace;
+  if (peace != null && collapsed.contains(peace.fromCountryId)) {
+    next = next.copyWith(clearPendingPeace: true);
+  }
+  final note = next.pendingNote;
+  if (note != null && collapsed.contains(note.fromCountryId)) {
+    next = next.copyWith(clearPendingNote: true);
+  }
+  final event = next.pendingEvent;
+  if (event != null && collapsed.contains(event.targetCountryId)) {
+    next = next.copyWith(clearPendingEvent: true);
   }
   return next;
 }

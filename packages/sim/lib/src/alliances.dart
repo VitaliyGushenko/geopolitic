@@ -168,7 +168,14 @@ String? allianceJoinBlock(
 }) {
   final alliance = allianceById(state, allianceId);
   if (alliance == null) return 'Союз не найден';
-  if (!state.countries.containsKey(countryId)) return 'Страна не найдена';
+  final country = state.countries[countryId];
+  if (country == null) return 'Страна не найдена';
+  if (!country.sovereign) {
+    return 'Несуверенная территория не вступает в союзы';
+  }
+  if (country.collapsed || !isCountryActive(state, countryId)) {
+    return 'Страна потеряла все регионы';
+  }
   if (alliance.involves(countryId)) return 'Страна уже в союзе';
   if (_hasActiveRequest(
     state,
@@ -768,6 +775,12 @@ WorldState _autoVoteAiMembers(
   var next = state;
   for (final member in alliance.members) {
     if (member == state.playerCountryId) continue;
+    final memberCountry = state.countries[member];
+    if (memberCountry == null ||
+        !memberCountry.sovereign ||
+        !isCountryActive(state, member)) {
+      continue;
+    }
     final currentAlliance = allianceById(next, allianceId);
     final request = currentAlliance == null
         ? null
@@ -951,6 +964,7 @@ WorldState _autoVotePending(WorldState state) {
 WorldState _aiAllianceActions(WorldState state, Set<String> threatenedIds) {
   var next = state;
   if (next.alliances.length >= maxWorldAlliances) return next;
+  final active = activeCountryIds(next);
   final countries = next.countries.values.toList()
     ..sort((a, b) => a.id.compareTo(b.id));
   final offset = next.day % 3;
@@ -958,7 +972,11 @@ WorldState _aiAllianceActions(WorldState state, Set<String> threatenedIds) {
     final country = countries[index];
     if (country.id == next.playerCountryId) continue;
     final current = next.countries[country.id];
-    if (current == null || current.aiProfile == AiProfile.isolationist) {
+    if (current == null ||
+        current.collapsed ||
+        !current.sovereign ||
+        !active.contains(current.id) ||
+        current.aiProfile == AiProfile.isolationist) {
       continue;
     }
     // Страна, у границ которой стоят чужие войска, ищет защиты в союзах.

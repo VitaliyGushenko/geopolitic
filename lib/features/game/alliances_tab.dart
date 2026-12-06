@@ -108,7 +108,7 @@ class WorldAlliancesTab extends StatelessWidget {
             ),
             child: Text(
               'Вы пока не состоите в союзах. Создайте свой союз или '
-              'подайте заявку в мировой bloc из списка ниже.',
+              'подайте заявку в мировой блок из списка ниже.',
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.5),
                 fontSize: 11,

@@ -1,15 +1,44 @@
 import 'package:flutter/foundation.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 
+/// Верхнеуровневая функция для расчёта дня в отдельном isolate.
+sim.WorldTickResult _advanceWorld(sim.WorldState state) =>
+    sim.advanceDay(state);
+
 class GameController extends ChangeNotifier {
   GameController(this._state);
 
   sim.WorldState _state;
   sim.DaySummary? _lastSummary;
+  bool _advancing = false;
 
   sim.WorldState get state => _state;
 
+  bool get isAdvancing => _advancing;
+
   sim.CountryState get country => _state.player;
+
+  sim.GovernmentType get government => _state.player.government;
+
+  double get eliteSupport => _state.player.eliteSupport;
+
+  int? get daysToElection {
+    final country = _state.player;
+    if (country.government != sim.GovernmentType.democracy) return null;
+    return (country.lastElectionDay + 365 - _state.day).clamp(0, 365);
+  }
+
+  double politicalActionCost(sim.PoliticalAction action) =>
+      sim.politicalActionCost(_state, action);
+
+  sim.PoliticalActionOutcome performPoliticalAction(
+    sim.PoliticalAction action,
+  ) {
+    final outcome = sim.performPoliticalAction(_state, action);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
 
   sim.DaySummary? get lastSummary => _lastSummary;
 
@@ -19,13 +48,20 @@ class GameController extends ChangeNotifier {
     day: _state.day + 1,
     growthBonus:
         sim.diplomacyGrowthBonus(_state, _state.playerCountryId) -
-        sim.intelGrowthPenalty(_state, _state.playerCountryId),
+        sim.intelGrowthPenalty(_state, _state.playerCountryId) +
+        sim.resourceGrowthBonus(_state, _state.playerCountryId),
     techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
     stabilityBonus:
         -sim.intelStabilityPenalty(_state, _state.playerCountryId) -
-        sim.warWeariness(_state, _state.playerCountryId),
-    extraRevenue: sim.occupationIncome(_state, _state.playerCountryId),
+        sim.warWeariness(_state, _state.playerCountryId) -
+        sim.regionalUnrestPenalty(_state, _state.playerCountryId),
+    extraRevenue:
+        sim.occupationIncome(_state, _state.playerCountryId) +
+        sim.tradeIncome(_state, _state.playerCountryId),
     extraSpending: sim.occupationLoss(_state, _state.playerCountryId),
+    armyShareCap: _state.wars.any((war) => war.involves(_state.playerCountryId))
+        ? sim.wartimeArmyShare
+        : sim.peacetimeArmyShare,
   );
 
   void setTaxRate(double value) {
@@ -48,6 +84,12 @@ class GameController extends ChangeNotifier {
 
   void setInfraShare(double value) {
     _updatePlayer(_state.player.copyWith(infraShare: value.clamp(0.01, 0.08)));
+  }
+
+  void setResearchShare(double value) {
+    _updatePlayer(
+      _state.player.copyWith(researchShare: value.clamp(0.002, 0.03)),
+    );
   }
 
   int get influence => _state.influence;
@@ -219,6 +261,36 @@ class GameController extends ChangeNotifier {
   sim.PeaceOutcome acceptPeaceOffer() =>
       _applyPeace(sim.acceptAiPeaceOffer(_state));
 
+  sim.PeaceOutcome counterPeaceOffer(
+    sim.PeaceOffer offer, {
+    List<String>? regionIds,
+    List<String>? giveRegionIds,
+  }) => _applyPeace(
+    sim.counterPeaceOffer(
+      _state,
+      offer,
+      selectedRegionIds: regionIds,
+      giveRegionIds: giveRegionIds,
+    ),
+  );
+
+  List<sim.RegionState> exchangeableOwnRegions(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return const [];
+    return sim.exchangeableOwnRegions(_state, war);
+  }
+
+  List<sim.RegionState> exchangeableRegions(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return const [];
+    return sim.exchangeableRegions(_state, war);
+  }
+
+  sim.PeaceOutcome proposeRegionExchange(
+    String warId,
+    List<String> regionIds,
+  ) => _applyPeace(sim.proposeRegionExchange(_state, warId, regionIds));
+
   void rejectPeaceOffer() {
     _state = sim.rejectAiPeaceOffer(_state);
     notifyListeners();
@@ -230,8 +302,22 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool hasSeenHint(String id) => _state.seenHints.contains(id);
+
+  void markHintSeen(String id) {
+    if (_state.seenHints.contains(id)) return;
+    _state = _state.copyWith(seenHints: [..._state.seenHints, id]);
+    notifyListeners();
+  }
+
   int relationWith(String other) =>
       sim.relationBetween(_state, _state.playerCountryId, other);
+
+  sim.DiplomacyOutcome acceptTreatyOffer() =>
+      _applyDiplomacy(sim.acceptTreatyOffer(_state));
+
+  sim.DiplomacyOutcome declineTreatyOffer() =>
+      _applyDiplomacy(sim.declineTreatyOffer(_state));
 
   sim.DiplomacyOutcome improveRelations(String other) =>
       _applyDiplomacy(sim.improveRelations(_state, other));
@@ -250,6 +336,53 @@ class GameController extends ChangeNotifier {
 
   sim.DiplomacyOutcome liftSanctions(String other) =>
       _applyDiplomacy(sim.liftSanctions(_state, other));
+
+  sim.DiplomacyOutcome imposeEmbargo(String other) =>
+      _applyDiplomacy(sim.imposeEmbargo(_state, other));
+
+  sim.DiplomacyOutcome liftEmbargo(String other) =>
+      _applyDiplomacy(sim.liftEmbargo(_state, other));
+
+  bool hasEmbargoOn(String other) =>
+      sim.hasEmbargoBy(_state, _state.playerCountryId, other);
+
+  bool isEmbargoedBy(String other) =>
+      sim.hasEmbargoBy(_state, other, _state.playerCountryId);
+
+  List<sim.Embargo> get myEmbargoes =>
+      sim.activeEmbargoesBy(_state, _state.playerCountryId);
+
+  List<sim.Embargo> get embargoesAgainstPlayer =>
+      sim.activeEmbargoesAgainst(_state, _state.playerCountryId);
+
+  List<sim.Embargo> embargoesBy(String other) =>
+      sim.activeEmbargoesBy(_state, other);
+
+  List<sim.ResourceKind> get exportResources =>
+      sim.resourceExports(_state.playerCountryId).toList(growable: false);
+
+  double resourceSecurityOf(String countryId) =>
+      sim.resourceSecurity(_state, countryId);
+
+  double resourceSupplyOf(String countryId, sim.ResourceKind kind) =>
+      sim.resourceSupply(_state, countryId, kind);
+
+  List<sim.ResourceSupplySource> resourceSourcesOf(
+    String countryId,
+    sim.ResourceKind kind,
+  ) => sim.resourceSupplySources(_state, countryId, kind);
+
+  sim.BlockadeInfo? blockadeAgainst(String countryId) =>
+      sim.blockadeAgainst(_state, countryId);
+
+  sim.PoliticalCrisis? politicalCrisisOf(String countryId) =>
+      sim.politicalCrisisOf(_state, countryId);
+
+  double politicalCrisisSeverity(String countryId) =>
+      sim.politicalCrisisSeverity(_state, countryId);
+
+  sim.EventChainState? eventChainOf(String countryId) =>
+      sim.activeChainFor(_state, countryId);
 
   List<sim.Treaty> treatiesWith(String other) =>
       sim.treatiesBetween(_state, _state.playerCountryId, other);
@@ -281,6 +414,9 @@ class GameController extends ChangeNotifier {
     String other,
     sim.IntelOperationType type,
   ) => _applyIntel(sim.runIntelOperation(_state, other, type));
+
+  sim.IntelOutcome runCounterintelligence() =>
+      _applyIntel(sim.runCounterintelligence(_state));
 
   int intelChance(String other, sim.IntelOperationType type) =>
       sim.intelSuccessChance(_state, other, type);
@@ -496,6 +632,32 @@ class GameController extends ChangeNotifier {
     return outcome;
   }
 
+  double regionalInvestmentCost(String regionId, {double amount = 5}) =>
+      sim.regionalInvestmentCost(_state, regionId, amount: amount);
+
+  sim.RegionInvestmentOutcome investInRegion(
+    String regionId, {
+    double amount = 5,
+  }) {
+    final outcome = sim.investInRegion(_state, regionId, amount: amount);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  double fortificationCost(String regionId, {double amount = 2}) =>
+      sim.fortificationCost(_state, regionId, amount: amount);
+
+  sim.FortificationOutcome buildFortification(
+    String regionId, {
+    double amount = 2,
+  }) {
+    final outcome = sim.buildFortification(_state, regionId, amount: amount);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
   List<sim.RegionState> attackableRegions(String warId) {
     final war = sim.warById(_state, warId);
     if (war == null) return const [];
@@ -532,6 +694,12 @@ class GameController extends ChangeNotifier {
     final war = sim.warById(_state, warId);
     if (war == null) return 0;
     return sim.warScoreFor(_state, war, _state.playerCountryId);
+  }
+
+  int warGoalProgress(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return 0;
+    return sim.warGoalProgress(_state, war, _state.playerCountryId);
   }
 
   int peaceChance(String warId, sim.PeaceOffer offer) {
@@ -611,11 +779,33 @@ class GameController extends ChangeNotifier {
     ];
   }
 
+  /// Синхронный расчёт дня. Используется тестами и небольшими мирами.
   void advanceDay() {
     final result = sim.advanceDay(_state);
     _state = result.state;
     _lastSummary = result.summary;
     notifyListeners();
+  }
+
+  /// Асинхронный расчёт дня.
+  ///
+  /// Большой мир (2 000+ регионов) считается в отдельном isolate, чтобы
+  /// не блокировать UI. Маленькие тестовые миры считаются синхронно:
+  /// это сохраняет поведение виджет-тестов и убирает лишний спавн isolate.
+  Future<void> advanceDayAsync() async {
+    if (_advancing) return;
+    _advancing = true;
+    notifyListeners();
+    try {
+      final result = _state.regions.length < 500
+          ? _advanceWorld(_state)
+          : await compute(_advanceWorld, _state);
+      _state = result.state;
+      _lastSummary = result.summary;
+    } finally {
+      _advancing = false;
+      notifyListeners();
+    }
   }
 
   void replace(sim.WorldState state) {

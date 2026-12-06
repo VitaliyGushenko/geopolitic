@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
+import 'region_exchange_dialog.dart';
 
 bool _peaceDialogShowing = false;
 
@@ -82,6 +83,10 @@ Future<String?> showPendingPeaceDialog(
                   Text(description, style: const TextStyle(height: 1.4)),
                   const SizedBox(height: 12),
                   _InfoRow(
+                    label: 'Раунд переговоров',
+                    value: '${pending.round} / ${pending.maxRounds}',
+                  ),
+                  _InfoRow(
                     label: 'Военный счёт',
                     value: score > 0 ? '+$score' : '$score',
                   ),
@@ -109,6 +114,12 @@ Future<String?> showPendingPeaceDialog(
             ),
           ),
           actions: [
+            TextButton(
+              onPressed: pending.round >= pending.maxRounds
+                  ? null
+                  : () => _counterPeace(context, controller, pending, score),
+              child: const Text('Торговаться'),
+            ),
             TextButton(
               onPressed: () {
                 controller.rejectPeaceOffer();
@@ -138,6 +149,63 @@ Future<String?> showPendingPeaceDialog(
   } finally {
     _peaceDialogShowing = false;
   }
+}
+
+Future<void> _counterPeace(
+  BuildContext context,
+  GameController controller,
+  sim.PendingPeace pending,
+  int score,
+) async {
+  final war = controller.warById(pending.warId);
+  if (war == null) return;
+  final playerIsAttacker = war.isAttackerSide(controller.state.playerCountryId);
+  final options = <sim.PeaceOffer>[
+    sim.PeaceOffer.whitePeace,
+    if (score > 0) sim.PeaceOffer.reparations,
+    if (playerIsAttacker && score >= 50 && pending.cededRegionIds.isNotEmpty)
+      sim.PeaceOffer.annexOccupied,
+    if (score > 0 &&
+        (controller.exchangeableRegions(pending.warId).isNotEmpty ||
+            controller.exchangeableOwnRegions(pending.warId).isNotEmpty))
+      sim.PeaceOffer.regionExchange,
+    if (playerIsAttacker && score > 20) sim.PeaceOffer.demilitarization,
+    if (playerIsAttacker && score >= 55) sim.PeaceOffer.regimeChange,
+    if (score <= 0) sim.PeaceOffer.capitulate,
+  ];
+  final offer = await showDialog<sim.PeaceOffer>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Контрпредложение'),
+      children: [
+        for (final option in options)
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop(option),
+            child: Text(option.label),
+          ),
+      ],
+    ),
+  );
+  if (offer == null || !context.mounted) return;
+  List<String>? regionIds;
+  List<String>? giveRegionIds;
+  if (offer == sim.PeaceOffer.regionExchange) {
+    final selection = await pickRegionExchange(
+      context,
+      demandRegions: controller.exchangeableRegions(pending.warId),
+      giveRegions: controller.exchangeableOwnRegions(pending.warId),
+    );
+    if (selection == null || !context.mounted) return;
+    regionIds = selection.demand;
+    giveRegionIds = selection.give;
+    if (regionIds.isEmpty && giveRegionIds.isEmpty) return;
+  }
+  final outcome = controller.counterPeaceOffer(
+    offer,
+    regionIds: regionIds,
+    giveRegionIds: giveRegionIds,
+  );
+  Navigator.of(context).pop(outcome.message);
 }
 
 String _sweetenerLabel(String sweetener) {

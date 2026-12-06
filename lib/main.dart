@@ -3,9 +3,11 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import 'features/map/map_screen.dart';
+import 'features/settings/settings_dialog.dart';
 import 'features/tutorial/tutorial_dialog.dart';
 import 'features/updates/update_page.dart';
 import 'services/game/save_repository.dart';
+import 'services/game/world_factory.dart';
 import 'services/update/update_models.dart';
 import 'services/update/update_service.dart';
 
@@ -56,6 +58,7 @@ class _HomePageState extends State<HomePage> {
   AppVersion? _version;
   bool _hasAutosave = false;
   sim.AiDifficulty _difficulty = sim.AiDifficulty.normal;
+  WorldScenario _scenario = WorldScenario.standard;
 
   @override
   void initState() {
@@ -80,7 +83,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openMap() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => MapScreen(aiDifficulty: _difficulty),
+        builder: (_) =>
+            MapScreen(aiDifficulty: _difficulty, scenario: _scenario),
       ),
     );
     await _refreshAutosave();
@@ -128,7 +132,7 @@ class _HomePageState extends State<HomePage> {
                       Expanded(
                         child: _InfoCard(
                           icon: Icons.diversity_3,
-                          title: 'M12 · Союзы и газета',
+                          title: 'Союзы и газета',
                           text: 'Торговые и военные блоки, заявки, голосования, карта союзов и газета событий.',
                         ),
                       ),
@@ -165,7 +169,7 @@ class _HomePageState extends State<HomePage> {
                         TextButton.icon(
                           onPressed: _showPlan,
                           icon: const Icon(Icons.menu_book_outlined, size: 18),
-                          label: const Text('Как устроена версия 0.1'),
+                          label: const Text('Как устроена игра'),
                         ),
                       ],
                     ),
@@ -299,6 +303,23 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<WorldScenario>(
+            initialValue: _scenario,
+            decoration: const InputDecoration(
+              labelText: 'Сценарий мира',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(14)),
+              ),
+            ),
+            items: [
+              for (final scenario in WorldScenario.values)
+                DropdownMenuItem(value: scenario, child: Text(scenario.label)),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _scenario = value);
+            },
+          ),
           const SizedBox(height: 20),
           if (_hasAutosave) ...[
             FilledButton.icon(
@@ -337,6 +358,18 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => showSettingsDialog(context),
+            icon: const Icon(Icons.tune),
+            label: const Text('Настройки'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -354,7 +387,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Версия 0.18.0'),
+        title: Text('Версия ${_version?.name ?? '…'}'),
         content: const SingleChildScrollView(
           child: Text(
             'Сейчас карта — основной игровой экран:\n\n'

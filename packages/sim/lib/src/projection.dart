@@ -227,6 +227,7 @@ StrategicAttackEstimate strategicAttackEstimate(
       (0.8 + (defender?.stability ?? 50) / 250) *
       (1 + (defender?.tech ?? 5) * 0.03) *
       (1 + region.fortification * 0.15) *
+      (1 + region.development / 100 * 0.05) *
       1.1 *
       allyBonus;
   final ratio = defensePower <= 0 ? 2.0 : attackPower / (defensePower * 1.2);

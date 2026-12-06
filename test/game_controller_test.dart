@@ -46,4 +46,22 @@ void main() {
     expect(controller.relationWith('BBB'), 8);
     expect(controller.influence, 0);
   });
+
+  test('асинхронный ход обновляет день и снимает флаг расчёта', () async {
+    final state = sim.WorldState(
+      seed: 1,
+      day: 0,
+      playerCountryId: 'AAA',
+      countries: {'AAA': country('AAA'), 'BBB': country('BBB')},
+      regions: const {},
+      news: const [],
+      config: sim.EconomyConfig.defaults,
+    );
+    final controller = GameController(state);
+
+    await controller.advanceDayAsync();
+
+    expect(controller.state.day, 1);
+    expect(controller.isAdvancing, isFalse);
+  });
 }

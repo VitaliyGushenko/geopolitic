@@ -29,6 +29,8 @@ class DiplomacyOverviewSheet extends StatelessWidget {
               final treaties = sim.activeTreatiesOf(state, playerId);
               final mySanctions = sim.sanctionsBy(state, playerId);
               final against = sim.sanctionsAgainst(state, playerId);
+              final myEmbargoes = controller.myEmbargoes;
+              final embargoesAgainst = controller.embargoesAgainstPlayer;
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
@@ -120,6 +122,44 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                             'От ${state.countries[sanction.senderId]?.name ?? sanction.senderId}',
                         subtitle:
                             '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
+                        color: const Color(0xFFFF9A9A),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  const SizedBox(height: 8),
+                  _SectionTitle('Ваши эмбарго'),
+                  const SizedBox(height: 8),
+                  if (myEmbargoes.isEmpty)
+                    const _EmptyRow('Вы не вводили эмбарго.')
+                  else
+                    for (final embargo in myEmbargoes) ...[
+                      _DiplomacyRow(
+                        icon: Icons.block,
+                        flagCountryId: embargo.targetId,
+                        title:
+                            'Против ${state.countries[embargo.targetId]?.name ?? embargo.targetId}',
+                        subtitle:
+                            '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
+                            '${_expiry(embargo.expiresDay)}',
+                        color: const Color(0xFFFFD166),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  const SizedBox(height: 8),
+                  _SectionTitle('Эмбарго против вас'),
+                  const SizedBox(height: 8),
+                  if (embargoesAgainst.isEmpty)
+                    const _EmptyRow('Вас не ограничивают эмбарго.')
+                  else
+                    for (final embargo in embargoesAgainst) ...[
+                      _DiplomacyRow(
+                        icon: Icons.report_gmailerrorred,
+                        flagCountryId: embargo.senderId,
+                        title:
+                            'От ${state.countries[embargo.senderId]?.name ?? embargo.senderId}',
+                        subtitle:
+                            '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
+                            '${_expiry(embargo.expiresDay)}',
                         color: const Color(0xFFFF9A9A),
                       ),
                       const SizedBox(height: 8),

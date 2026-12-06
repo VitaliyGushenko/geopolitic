@@ -104,6 +104,36 @@ IntelOutcome runUntil(
 
 void main() {
   group('шанс успеха', () {
+    test('контрразведка создаёт защитный эффект', () {
+      WorldState? result;
+      for (var seed = 0; seed < 500; seed += 1) {
+        final state = world(seed: seed);
+        final outcome = runCounterintelligence(state);
+        if (outcome.ok && outcome.success) {
+          result = outcome.state;
+          break;
+        }
+      }
+
+      expect(result, isNotNull);
+      expect(
+        result!.intelEffects.any(
+          (effect) =>
+              effect.type == IntelEffectType.counterintelligence &&
+              effect.targetId == 'AAA',
+        ),
+        isTrue,
+      );
+    });
+
+    test('провал операции вызывает политический скандал', () {
+      final outcome = runUntil(IntelOperationType.sabotage, success: false);
+
+      expect(outcome.ok, isTrue);
+      expect(outcome.state.player.legitimacy, lessThan(60));
+      expect(outcome.state.player.eliteSupport, lessThan(50));
+    });
+
     test('растёт от бюджета разведки и падает от контрразведки', () {
       final weak = intelSuccessChance(
         world(playerIntel: 0.002, targetIntel: 0.02),
@@ -365,6 +395,122 @@ void main() {
       expect(decoded.intelMissions, isEmpty);
       expect(decoded.intelReveals, isEmpty);
       expect(decoded.intelEffects, isEmpty);
+    });
+  });
+
+  group('контрразведка ИИ', () {
+    test('активная контрразведка цели снижает шанс операции игрока', () {
+      final base = world();
+      final protected = base.copyWith(
+        intelEffects: [
+          const IntelEffect(
+            type: IntelEffectType.counterintelligence,
+            actorId: 'BBB',
+            targetId: 'BBB',
+            startDay: 0,
+            expiresDay: 30,
+            magnitude: 0.5,
+          ),
+        ],
+      );
+
+      expect(
+        intelSuccessChance(protected, 'BBB', IntelOperationType.reconnaissance),
+        lessThan(
+          intelSuccessChance(base, 'BBB', IntelOperationType.reconnaissance),
+        ),
+      );
+    });
+
+    test('ИИ проводит контрразведку и тратит казну', () {
+      WorldState? result;
+      for (var seed = 0; seed < 500; seed += 1) {
+        final state = world(seed: seed);
+        final next = runAiCounterintelligence(state, 'BBB');
+        if (hasActiveCounterintel(next, 'BBB')) {
+          result = next;
+          break;
+        }
+      }
+
+      expect(result, isNotNull);
+      expect(result!.countries['BBB']!.treasury, lessThan(20));
+      final effect = result.intelEffects.firstWhere(
+        (item) =>
+            item.type == IntelEffectType.counterintelligence &&
+            item.targetId == 'BBB',
+      );
+      expect(effect.actorId, 'BBB');
+      expect(effect.magnitude, greaterThan(0));
+    });
+
+    test('ИИ раскрывает недавнюю проваленную операцию игрока', () {
+      WorldState? result;
+      for (var seed = 0; seed < 500; seed += 1) {
+        final base = world(seed: seed).copyWith(
+          intelMissions: [
+            const IntelMission(
+              actorId: 'AAA',
+              targetId: 'BBB',
+              type: IntelOperationType.sabotage,
+              day: 0,
+              success: false,
+              exposed: true,
+            ),
+          ],
+        );
+        final next = runAiCounterintelligence(base, 'BBB');
+        if (hasActiveCounterintel(next, 'BBB')) {
+          result = next;
+          break;
+        }
+      }
+
+      expect(result, isNotNull);
+      expect(relationBetween(result!, 'AAA', 'BBB'), -10);
+      expect(
+        result.news.any(
+          (item) =>
+              item.title == 'Контрразведка' &&
+              item.body.contains('раскрыла вашу операцию'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('без денег контрразведка ИИ не запускается', () {
+      final state = world().copyWith(
+        countries: {
+          'AAA': country('AAA', gdp: 1200, population: 60),
+          'BBB': country('BBB', gdp: 300, population: 20, treasury: 0),
+        },
+      );
+
+      final next = runAiCounterintelligence(state, 'BBB');
+
+      expect(hasActiveCounterintel(next, 'BBB'), isFalse);
+      expect(next.countries['BBB']!.treasury, 0);
+    });
+
+    test('истёкшая контрразведка не снижает шанс', () {
+      final state = world().copyWith(
+        intelEffects: [
+          const IntelEffect(
+            type: IntelEffectType.counterintelligence,
+            actorId: 'BBB',
+            targetId: 'BBB',
+            startDay: 0,
+            expiresDay: 5,
+            magnitude: 0.5,
+          ),
+        ],
+        day: 10,
+      );
+
+      expect(
+        intelSuccessChance(state, 'BBB', IntelOperationType.reconnaissance),
+        intelSuccessChance(world(), 'BBB', IntelOperationType.reconnaissance),
+      );
     });
   });
 }

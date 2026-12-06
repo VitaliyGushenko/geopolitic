@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/settings/feedback_service.dart';
 
 Future<void> showNewspaperDialog(
   BuildContext context,
@@ -9,6 +10,7 @@ Future<void> showNewspaperDialog(
 ) async {
   final issue = controller.newspaperIssue;
   if (issue == null) return;
+  FeedbackService.newspaper();
   await showDialog<void>(
     context: context,
     barrierDismissible: false,

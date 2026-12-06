@@ -43,6 +43,13 @@ class CountryDayResult {
   final DaySummary summary;
 }
 
+/// Доля населения, до которой армия пополняется автоматически в мирное время.
+/// Ручной призыв по-прежнему доступен до 2% населения.
+const double peacetimeArmyShare = 0.004;
+
+/// Доля населения, до которой армия может пополняться автоматически на войне.
+const double wartimeArmyShare = 0.02;
+
 CountryDayResult applyCountryDay(
   CountryState country,
   EconomyConfig config, {
@@ -52,12 +59,21 @@ CountryDayResult applyCountryDay(
   double stabilityBonus = 0,
   double extraRevenue = 0,
   double extraSpending = 0,
+  double armyShareCap = peacetimeArmyShare,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
+  final legitimacyFactor = 0.85 + country.legitimacy / 100 * 0.15;
+  final corruptionFactor = 1 - country.corruption / 500;
   final mobilizationSpending =
       country.gdp * country.mobilization.spendingShare / 365;
   final revenue =
-      country.gdp * country.taxRate / 365 * stabilityFactor + extraRevenue;
+      country.gdp *
+          country.taxRate /
+          365 *
+          stabilityFactor *
+          legitimacyFactor *
+          corruptionFactor +
+      extraRevenue;
   final spending =
       country.gdp * country.totalSpendingShare / 365 +
       mobilizationSpending +
@@ -83,9 +99,14 @@ CountryDayResult applyCountryDay(
 
   final debtRatio = country.gdp > 0 ? debt / country.gdp : 0.0;
 
+  // Наличие инфраструктуры даёт от −1% до +1% годового роста, а её
+  // финансирование — отдельный вклад через infraShare.
+  final infrastructureEffect = (country.infrastructure / 100 - 0.5) * 0.02;
   final rawGrowth =
       config.baseGrowth +
+      infrastructureEffect +
       config.infraGrowthFactor * (country.infraShare - 0.02) +
+      (country.tech - 5) * 0.002 +
       0.2 * ((country.stability - 50) / 100) -
       (debtRatio > config.maxDebtRatioForPenalty ? 0.01 : 0.0) +
       growthBonus -
@@ -103,7 +124,37 @@ CountryDayResult applyCountryDay(
   if (growthAnnual > 0.02) stability += 0.01;
   if (stability > 80) stability -= 0.01;
   stability += stabilityBonus;
+  if (country.legitimacy < 25) stability -= 0.02;
+  if (country.legitimacy > 75) stability += 0.005;
   stability = stability.clamp(0.0, 100.0);
+
+  var legitimacy = country.legitimacy;
+  if (stability < 35) legitimacy -= 0.02;
+  if (stability > 70) legitimacy += 0.01;
+  if (country.socialShare < 0.08) legitimacy -= 0.02;
+  if (country.taxRate > 0.35) legitimacy -= 0.015;
+  if (debtRatio > config.maxDebtRatioForPenalty) legitimacy -= 0.01;
+  if (rawBalance >= 0) legitimacy += 0.002;
+  legitimacy -= country.corruption / 100 * 0.01;
+  legitimacy = legitimacy.clamp(0.0, 100.0);
+
+  var corruption = country.corruption;
+  if (legitimacy > 70) corruption -= 0.005;
+  if (legitimacy < 40) corruption += 0.01;
+  if (country.taxRate > 0.35) corruption += 0.005;
+  if (country.socialShare < 0.08) corruption += 0.005;
+  if (rawBalance >= 0) corruption -= 0.003;
+  corruption = corruption.clamp(0.0, 100.0);
+
+  // Население растёт или сокращается вслед за стабильностью и уровнем жизни.
+  final populationGrowth = (0.005 + (stability - 50) * 0.0001).clamp(
+    -0.005,
+    0.012,
+  );
+  final population = math.max(
+    0.01,
+    country.population * (1 + populationGrowth / 365),
+  );
 
   final infrastructure =
       (country.infrastructure + (country.infraShare - 0.02) * 0.5).clamp(
@@ -121,7 +172,11 @@ CountryDayResult applyCountryDay(
   final recruitBudget = militaryDaily * 0.20;
   final costPerThousand = math.max(0.0005, country.gdp * 0.00002);
   final maxByManpower = manpower * 1000;
-  final maxByArmy = math.max(0.0, country.population * 20 - country.army);
+  // Армия не должна сама расти до мобилизационного максимума в мирное время.
+  final maxByArmy = math.max(
+    0.0,
+    country.population * armyShareCap * 1000 - country.army,
+  );
   final armyRecruited = math.max(
     0.0,
     math.min(
@@ -131,13 +186,19 @@ CountryDayResult applyCountryDay(
   );
   manpower = math.max(0.0, manpower - armyRecruited / 1000);
 
-  final tech = (country.tech + techBonus).clamp(1.0, 10.0);
+  // Наука даёт небольшой ежедневный прирост технологий.
+  final researchEffect = ((country.researchShare - 0.005) / 0.01) * 0.0003;
+  final tech = (country.tech + techBonus + researchEffect).clamp(1.0, 10.0);
 
   final updated = country.copyWith(
+    population: population,
     gdp: gdp,
     debt: debt,
     treasury: treasury,
     stability: stability,
+    legitimacy: legitimacy,
+    corruption: corruption,
+    revanchism: (country.revanchism - 0.02).clamp(0.0, 100.0),
     infrastructure: infrastructure,
     tech: tech,
     manpower: manpower,
@@ -165,6 +226,60 @@ CountryDayResult applyCountryDay(
   return CountryDayResult(country: updated, summary: summary);
 }
 
+/// Средний уровень недовольства даёт штраф к стабильности.
+double regionalUnrestPenalty(WorldState state, String countryId) {
+  var total = 0.0;
+  var count = 0;
+  for (final region in state.regions.values) {
+    if (region.ownerId != countryId) continue;
+    total += region.unrest;
+    count += 1;
+  }
+  if (count == 0) return 0;
+  return -(total / count) / 100 * 0.01;
+}
+
+/// Ежедневная динамика недовольства в мирных регионах.
+///
+/// Оккупированные регионы обрабатываются в `advanceWarDay`, потому что
+/// там важен ещё и гарнизон оккупанта.
+WorldState advanceRegionalUnrest(WorldState state) {
+  final regions = <String, RegionState>{...state.regions};
+  var changed = false;
+  for (final entry in state.regions.entries) {
+    final region = entry.value;
+    if (region.isOccupied) continue;
+    final owner = state.countries[region.ownerId];
+    if (owner == null || owner.collapsed) continue;
+
+    final atWar = state.wars.any((war) => war.involves(owner.id));
+    final double delta;
+    if (atWar) {
+      delta = 0.08;
+    } else if (owner.socialShare < 0.08 || owner.stability < 40) {
+      delta = 0.04;
+    } else if (owner.taxRate > 0.35) {
+      delta = 0.02;
+    } else if (owner.socialShare >= 0.12 && owner.stability >= 60) {
+      delta = -0.02;
+    } else {
+      delta = -0.01;
+    }
+
+    final developmentRelief = (region.development - 50) / 100 * 0.01;
+    final corruptionPressure = (owner.corruption - 25) / 100 * 0.01;
+    final unrest =
+        (region.unrest + delta - developmentRelief + corruptionPressure).clamp(
+          0.0,
+          100.0,
+        );
+    if ((unrest - region.unrest).abs() < 1e-9) continue;
+    regions[entry.key] = region.copyWith(unrest: unrest);
+    changed = true;
+  }
+  return changed ? state.copyWith(regions: regions) : state;
+}
+
 DaySummary previewCountryDay(
   CountryState country,
   EconomyConfig config, {
@@ -174,6 +289,7 @@ DaySummary previewCountryDay(
   double stabilityBonus = 0,
   double extraRevenue = 0,
   double extraSpending = 0,
+  double armyShareCap = peacetimeArmyShare,
 }) {
   return applyCountryDay(
     country,
@@ -184,6 +300,7 @@ DaySummary previewCountryDay(
     stabilityBonus: stabilityBonus,
     extraRevenue: extraRevenue,
     extraSpending: extraSpending,
+    armyShareCap: armyShareCap,
   ).summary;
 }
 
@@ -256,6 +373,116 @@ WorldState recruitArmy(WorldState state, String countryId, double thousands) {
     treasury: math.max(0.0, country.treasury - cost),
   );
   return state.copyWith(countries: {...state.countries, countryId: updated});
+}
+
+/// Приводит ВВП регионов к ВВП владельца.
+///
+/// Нужен для старых сохранений и для случаев, когда страна и её регионы
+/// разошлись из-за событий или миграции схемы. Сумма ВВП регионов каждой
+/// страны после вызова равна ВВП страны.
+WorldState reconcileRegionalEconomy(WorldState state) {
+  final regions = <String, RegionState>{...state.regions};
+  final byOwner = <String, List<RegionState>>{};
+  for (final region in state.regions.values) {
+    byOwner.putIfAbsent(region.ownerId, () => []).add(region);
+  }
+
+  for (final entry in byOwner.entries) {
+    final country = state.countries[entry.key];
+    if (country == null || entry.value.isEmpty) continue;
+    final target = math.max(0.0, country.gdp);
+    final current = entry.value.fold<double>(0, (sum, r) => sum + r.gdp);
+    for (final region in entry.value) {
+      final share = current > 0 ? region.gdp / current : 1 / entry.value.length;
+      regions[region.id] = region.copyWith(gdp: target * share);
+    }
+  }
+  return state.copyWith(regions: regions);
+}
+
+/// Вес региона при распределении ВВП страны.
+double regionalEconomicWeight(RegionState region) {
+  final development = 0.8 + region.development / 100 * 0.4;
+  final unrest = 1 - region.unrest / 100 * 0.15;
+  return math.max(0.0001, region.gdp * development * unrest);
+}
+
+class RegionInvestmentOutcome {
+  const RegionInvestmentOutcome({
+    required this.state,
+    required this.ok,
+    required this.message,
+  });
+
+  final WorldState state;
+  final bool ok;
+  final String message;
+}
+
+double regionalInvestmentCost(
+  WorldState state,
+  String regionId, {
+  double amount = 5,
+}) {
+  final country = state.player;
+  final share = (amount / 5).clamp(0.5, 5.0);
+  return math.max(0.001, country.gdp * 0.0005 * share);
+}
+
+/// Вкладывает средства в развитие своего региона.
+RegionInvestmentOutcome investInRegion(
+  WorldState state,
+  String regionId, {
+  double amount = 5,
+}) {
+  final region = state.regions[regionId];
+  if (region == null || region.controllerId != state.playerCountryId) {
+    return RegionInvestmentOutcome(
+      state: state,
+      ok: false,
+      message: 'Развивать можно только свой регион',
+    );
+  }
+  final cost = regionalInvestmentCost(state, regionId, amount: amount);
+  if (state.player.treasury < cost) {
+    return RegionInvestmentOutcome(
+      state: state,
+      ok: false,
+      message: 'В казне недостаточно средств',
+    );
+  }
+
+  final nextRegion = region.copyWith(
+    development: (region.development + amount).clamp(0.0, 100.0),
+  );
+  var next = state.copyWith(regions: {...state.regions, regionId: nextRegion});
+  next = next.copyWith(
+    countries: {
+      ...next.countries,
+      state.playerCountryId: next.player.copyWith(
+        treasury: next.player.treasury - cost,
+      ),
+    },
+    news: [
+      NewsItem(
+        day: state.day,
+        title: 'Развитие региона',
+        body:
+            '${region.name}: развитие +${amount.toStringAsFixed(0)} '
+            'за ${cost.toStringAsFixed(2)} млрд.',
+        type: 'economy',
+        importance: NewsImportance.normal,
+      ),
+      ...next.news,
+    ].take(80).toList(growable: false),
+  );
+  return RegionInvestmentOutcome(
+    state: next,
+    ok: true,
+    message:
+        '${region.name}: развитие +${amount.toStringAsFixed(0)} '
+        'за ${cost.toStringAsFixed(2)} млрд.',
+  );
 }
 
 WorldState recruitArmyWithNews(

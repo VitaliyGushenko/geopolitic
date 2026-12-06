@@ -2,12 +2,16 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/settings/feedback_service.dart';
 import '../common/format.dart';
 import '../diplomacy/official_letter_dialog.dart';
 import '../map/map_focus.dart';
+import '../war/region_exchange_dialog.dart';
 import '../war/strategic_attack_dialog.dart';
 import 'alliances_tab.dart';
 import 'world_conflicts_tab.dart';
+import 'world_dashboard_tab.dart';
+import 'world_ranking_tab.dart';
 
 class WarSheet extends StatefulWidget {
   const WarSheet({
@@ -50,7 +54,7 @@ class _WarSheetState extends State<WarSheet> {
         child: SafeArea(
           top: false,
           child: DefaultTabController(
-            length: 3,
+            length: 5,
             child: ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
@@ -103,6 +107,8 @@ class _WarSheetState extends State<WarSheet> {
                         Tab(text: 'Мои войны'),
                         Tab(text: 'Мировые конфликты'),
                         Tab(text: 'Союзы'),
+                        Tab(text: 'Рейтинг'),
+                        Tab(text: 'Мир'),
                       ],
                     ),
                     Expanded(
@@ -120,6 +126,8 @@ class _WarSheetState extends State<WarSheet> {
                                 ? _showAllianceOnMap
                                 : null,
                           ),
+                          WorldRankingTab(controller: controller),
+                          WorldDashboardTab(controller: controller),
                         ],
                       ),
                     ),
@@ -270,6 +278,30 @@ class _WarSheetState extends State<WarSheet> {
               ),
             ),
           ],
+          if (war.goal != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Цель: ${war.goal!.text} · '
+              'прогресс ${controller.warGoalProgress(war.id)}%',
+              style: const TextStyle(
+                color: Color(0xFFFFD166),
+                fontSize: 11,
+                height: 1.3,
+              ),
+            ),
+          ],
+          if (controller.blockadeAgainst(playerId)?.enemyId == enemyId) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Морская блокада противника: снабжение −'
+              '${controller.blockadeAgainst(playerId)!.supplyLossPercent}%.',
+              style: const TextStyle(
+                color: Color(0xFFFF9A9A),
+                fontSize: 11,
+                height: 1.3,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 18,
@@ -376,12 +408,51 @@ class _WarSheetState extends State<WarSheet> {
                   '${controller.peaceChance(war.id, sim.PeaceOffer.annexOccupied)}%',
                 ),
               ),
+              FilledButton.tonal(
+                onPressed:
+                    score > 20 &&
+                        war.isAttackerSide(controller.state.playerCountryId)
+                    ? () => _runPeace(
+                        controller.proposePeace(
+                          war.id,
+                          sim.PeaceOffer.demilitarization,
+                        ),
+                      )
+                    : null,
+                child: Text(
+                  'Демилитаризация · '
+                  '${controller.peaceChance(war.id, sim.PeaceOffer.demilitarization)}%',
+                ),
+              ),
+              FilledButton.tonal(
+                onPressed:
+                    score >= 55 &&
+                        war.isAttackerSide(controller.state.playerCountryId)
+                    ? () => _runPeace(
+                        controller.proposePeace(
+                          war.id,
+                          sim.PeaceOffer.regimeChange,
+                        ),
+                      )
+                    : null,
+                child: Text(
+                  'Смена режима · '
+                  '${controller.peaceChance(war.id, sim.PeaceOffer.regimeChange)}%',
+                ),
+              ),
               if (score <= 0)
                 TextButton(
                   onPressed: () => _runPeace(
                     controller.proposePeace(war.id, sim.PeaceOffer.capitulate),
                   ),
                   child: const Text('Капитулировать'),
+                ),
+              if (controller.exchangeableRegions(war.id).isNotEmpty)
+                TextButton.icon(
+                  onPressed: () =>
+                      showRegionExchangeDialog(context, controller, war),
+                  icon: const Icon(Icons.swap_horiz, size: 16),
+                  label: const Text('Обмен регионами'),
                 ),
             ],
           ),
@@ -578,10 +649,20 @@ class _WarSheetState extends State<WarSheet> {
           StrategicAttackDialog(controller: controller, war: war, mode: mode),
     );
     if (outcome == null || !mounted) return;
+    if (outcome.ok && outcome.accepted) {
+      FeedbackService.war();
+    } else {
+      FeedbackService.warning();
+    }
     _showMessage(outcome.message, outcome.ok && outcome.accepted);
   }
 
   void _runPeace(sim.PeaceOutcome outcome) {
+    if (outcome.ok && outcome.accepted) {
+      FeedbackService.success();
+    } else {
+      FeedbackService.warning();
+    }
     _showMessage(outcome.message, outcome.ok && outcome.accepted);
   }
 

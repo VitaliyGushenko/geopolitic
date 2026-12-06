@@ -103,6 +103,65 @@ void main() {
   });
 
   group('договоры', () {
+    test('страны ИИ могут заключать торговые соглашения между собой', () {
+      final base = world(extra: {'CCC': country('CCC', gdp: 500)});
+      final state = base.copyWith(relations: {relationKey('BBB', 'CCC'): 60});
+
+      final result = proposeTreatyBetween(
+        state,
+        'BBB',
+        'CCC',
+        TreatyType.tradeAgreement,
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.accepted, isTrue);
+      expect(
+        hasTreaty(result.state, 'BBB', 'CCC', TreatyType.tradeAgreement),
+        isTrue,
+      );
+    });
+
+    test('игрок принимает входящее предложение договора', () {
+      final state = world().copyWith(
+        pendingNote: const PendingNote(
+          id: 'treaty|BBB|1',
+          kind: NoteKind.treatyOffer,
+          fromCountryId: 'BBB',
+          day: 1,
+          treatyCode: 'trade',
+        ),
+      );
+
+      final result = acceptTreatyOffer(state);
+
+      expect(result.ok, isTrue);
+      expect(result.state.pendingNote, isNull);
+      expect(
+        hasTreaty(result.state, 'BBB', 'AAA', TreatyType.tradeAgreement),
+        isTrue,
+      );
+    });
+
+    test('игрок отклоняет входящее предложение договора', () {
+      final state = world().copyWith(
+        pendingNote: const PendingNote(
+          id: 'treaty|BBB|1',
+          kind: NoteKind.treatyOffer,
+          fromCountryId: 'BBB',
+          day: 1,
+          treatyCode: 'trade',
+        ),
+      );
+
+      final result = declineTreatyOffer(state);
+
+      expect(result.ok, isTrue);
+      expect(result.accepted, isFalse);
+      expect(result.state.pendingNote, isNull);
+      expect(result.state.treaties, isEmpty);
+    });
+
     test('предложение ниже порога отклоняется без траты влияния', () {
       final result = proposeTreaty(
         withRelation(world(), 9),
@@ -142,6 +201,38 @@ void main() {
       expect(result.state.treaties, isEmpty);
       expect(result.state.influence, 10);
     });
+
+    test(
+      'торговое соглашение приносит ежедневный доход, санкции его обрывают',
+      () {
+        final base = world();
+        final withTrade = base.copyWith(
+          treaties: [
+            Treaty.between(
+              TreatyType.tradeAgreement,
+              'AAA',
+              'BBB',
+              startDay: 0,
+            ),
+          ],
+        );
+
+        expect(tradeIncome(withTrade, 'AAA'), greaterThan(0));
+
+        final sanctioned = withTrade.copyWith(
+          sanctions: [
+            Sanction(
+              senderId: 'AAA',
+              targetId: 'BBB',
+              startDay: 0,
+              expiresDay: 180,
+              severity: 1,
+            ),
+          ],
+        );
+        expect(tradeIncome(sanctioned, 'AAA'), 0);
+      },
+    );
 
     test('торговое соглашение ускоряет рост обеих стран', () {
       final base = advanceDay(world()).state;

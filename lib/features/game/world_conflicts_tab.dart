@@ -399,6 +399,18 @@ class _ConflictDetailsDialog extends StatelessWidget {
               ),
             ),
           ],
+          if (war.goal != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Цель нападавшего: ${war.goal!.text} · '
+              'прогресс ${sim.warGoalProgress(state, war, war.attackerId)}%',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.55),
+                fontSize: 11,
+                height: 1.35,
+              ),
+            ),
+          ],
           if (war.fullOccupationSince != null) ...[
             const SizedBox(height: 6),
             Text(
