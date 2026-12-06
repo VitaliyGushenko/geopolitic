@@ -4,6 +4,7 @@ import 'dart:ui' show Offset;
 import 'package:geopolitica_sim/geopolitica_sim.dart';
 
 import '../../features/map/map_data.dart';
+import 'capital_coordinates.dart';
 
 enum WorldScenario {
   standard('Стандарт', 'Обычный мир без модификаторов.'),
@@ -43,19 +44,8 @@ class WorldFactory {
     for (final country in map.countries.values) {
       final owned = regionsByCountry[country.id];
       if (owned == null || owned.isEmpty) continue;
-      final label = country.label == Offset.zero ? country.centroid : country.label;
-      MapRegion? best;
-      var bestDistance = double.infinity;
-      for (final region in owned) {
-        final dx = region.centroid.dx - label.dx;
-        final dy = region.centroid.dy - label.dy;
-        final distance = dx * dx + dy * dy;
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = region;
-        }
-      }
-      if (best != null) capitals[country.id] = best.id;
+      final capitalId = _capitalFor(country, owned);
+      if (capitalId != null) capitals[country.id] = capitalId;
     }
     final regionWeights = <String, double>{};
     final countryWeights = <String, double>{};
@@ -145,11 +135,12 @@ class WorldFactory {
       final coastal = !isLandlockedCountryId(region.country);
       final port =
           portRegionsByCountry[region.country]?.contains(region.id) ?? false;
-      final development = (country.infrastructure +
-              (capital ? 18 : 0) +
-              (port ? 5 : 0) -
-              (region.index % 7 == 0 ? 4 : 0))
-          .clamp(0.0, 100.0);
+      final development =
+          (country.infrastructure +
+                  (capital ? 18 : 0) +
+                  (port ? 5 : 0) -
+                  (region.index % 7 == 0 ? 4 : 0))
+              .clamp(0.0, 100.0);
       regions[region.id] = RegionState(
         id: region.id,
         name: region.name,
@@ -185,6 +176,96 @@ class WorldFactory {
     );
     final seeded = seedInitialAlliances(state);
     return _applyScenario(seeded, scenario);
+  }
+
+  /// Точка столицы на карте. Проекция совпадает с world.json:
+  /// x — долгота, y — Mercator с обрезкой по широте.
+  static Offset? _capitalPointFor(String countryId) {
+    final coords = capitalCoordinates[countryId];
+    if (coords == null || coords.length < 2) return null;
+    final lat = coords[0];
+    final lon = coords[1];
+    final x = ((lon + 180) / 360).clamp(0.0, 1.0);
+    final mercator = math.log(math.tan(math.pi / 4 + lat * math.pi / 360));
+    final y = (0.5004 - 0.1601 * mercator).clamp(0.0, 0.7);
+    return Offset(x, y);
+  }
+
+  /// Столица — ближайший к реальной точке столицы регион.
+  ///
+  /// Если ближайший регион далеко (например, столица на границе),
+  /// выбирается регион, в чей контур попала точка. Старое поведение
+  /// (ближайший к label) остаётся только как резерв.
+  static String? _capitalFor(MapCountry country, List<MapRegion> owned) {
+    if (owned.isEmpty) return null;
+    final point = _capitalPointFor(country.id);
+    if (point != null) {
+      MapRegion? nearest;
+      var nearestDistance = double.infinity;
+      for (final region in owned) {
+        final dx = region.centroid.dx - point.dx;
+        final dy = region.centroid.dy - point.dy;
+        final distance = dx * dx + dy * dy;
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = region;
+        }
+      }
+      if (nearest != null) {
+        final nearestArea = nearest.bounds.width * nearest.bounds.height;
+        // Если рядом есть заметно меньший регион (город внутри области),
+        // предпочитаем его: Москва, Берлин, Дели.
+        MapRegion? smaller;
+        var smallerArea = double.infinity;
+        for (final region in owned) {
+          if (identical(region, nearest)) continue;
+          final dx = region.centroid.dx - point.dx;
+          final dy = region.centroid.dy - point.dy;
+          final distance = dx * dx + dy * dy;
+          if (distance > nearestDistance * 3.24) continue;
+          final area = region.bounds.width * region.bounds.height;
+          if (area > nearestArea * 0.3) continue;
+          if (area < smallerArea) {
+            smallerArea = area;
+            smaller = region;
+          }
+        }
+        if (smaller != null) return smaller.id;
+        if (nearestDistance <= 0.006 * 0.006) return nearest.id;
+      }
+      MapRegion? contained;
+      var bestArea = double.infinity;
+      for (final region in owned) {
+        if (!region.bounds.contains(point)) continue;
+        if (!region.path.contains(point)) continue;
+        final area = region.bounds.width * region.bounds.height;
+        if (area < bestArea) {
+          contained = region;
+          bestArea = area;
+        }
+      }
+      if (contained != null) return contained.id;
+      if (nearest != null) return nearest.id;
+    }
+    final label = country.label == Offset.zero
+        ? country.centroid
+        : country.label;
+    return _nearestCentroid(owned, label)?.id;
+  }
+
+  static MapRegion? _nearestCentroid(List<MapRegion> owned, Offset point) {
+    MapRegion? best;
+    var bestDistance = double.infinity;
+    for (final region in owned) {
+      final dx = region.centroid.dx - point.dx;
+      final dy = region.centroid.dy - point.dy;
+      final distance = dx * dx + dy * dy;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = region;
+      }
+    }
+    return best;
   }
 
   static Set<String> _portRegions(
@@ -306,15 +387,20 @@ class WorldFactory {
           country = country.copyWith(capitalRegionId: owned.first.id);
           changed = true;
         }
+      } else {
+        final owned = map.regionsOf(entry.key);
+        final capitalId = owned.isEmpty ? null : _capitalFor(meta, owned);
+        if (capitalId != null && capitalId != country.capitalRegionId) {
+          country = country.copyWith(capitalRegionId: capitalId);
+          changed = true;
+        }
       }
       // Старые сохранения начинали все выборы в один день. Разносим их
       // при загрузке, чтобы лента новостей не превращалась в спам.
       if (country.government == GovernmentType.democracy &&
           country.lastElectionDay == 0) {
-        final offset = entry.key.codeUnits.fold<int>(
-              0,
-              (sum, code) => sum * 31 + code,
-            ) %
+        final offset =
+            entry.key.codeUnits.fold<int>(0, (sum, code) => sum * 31 + code) %
             365;
         country = country.copyWith(lastElectionDay: -offset);
         changed = true;
@@ -423,10 +509,11 @@ class WorldFactory {
     for (final country in countries.values) {
       final exports = resourceExports(country.id).toList(growable: false);
       if (exports.isEmpty) continue;
-      final owned = regions.values
-          .where((region) => region.ownerId == country.id)
-          .toList(growable: false)
-        ..sort((a, b) => a.id.compareTo(b.id));
+      final owned =
+          regions.values
+              .where((region) => region.ownerId == country.id)
+              .toList(growable: false)
+            ..sort((a, b) => a.id.compareTo(b.id));
       if (owned.isEmpty) continue;
       final used = <String>{};
       for (var index = 0; index < exports.length; index += 1) {
