@@ -1368,6 +1368,7 @@ BattleEstimate battleEstimate(
       (0.8 + defender.stability / 250) *
       (1 + defender.tech * 0.03) *
       (1 + region.fortification * 0.15) *
+      (1 + region.terrain.defenseBonus) *
       (1 + region.development / 100 * 0.05) *
       (0.70 + defenseSupply / 100 * 0.30) *
       (0.75 + defenseMorale / 100 * 0.25) *
@@ -1634,17 +1635,11 @@ int warScoreFor(WorldState state, War war, String countryId) {
   var enemyOccupiedPop = 0.0;
   var ownGdp = 0.0;
   var ownOccupiedGdp = 0.0;
-  RegionState? enemyCore;
-  var coreGdp = -1.0;
 
   for (final region in state.regions.values) {
     if (enemy.contains(region.ownerId)) {
       enemyGdp += region.gdp;
       enemyPop += region.population;
-      if (region.gdp > coreGdp) {
-        coreGdp = region.gdp;
-        enemyCore = region;
-      }
       if (friendly.contains(region.controllerId)) {
         enemyOccupiedGdp += region.gdp;
         enemyOccupiedPop += region.population;
@@ -1660,8 +1655,12 @@ int warScoreFor(WorldState state, War war, String countryId) {
   final gdpShare = enemyGdp > 0 ? enemyOccupiedGdp / enemyGdp : 0.0;
   final popShare = enemyPop > 0 ? enemyOccupiedPop / enemyPop : 0.0;
   final ownLoss = ownGdp > 0 ? ownOccupiedGdp / ownGdp : 0.0;
-  final capital = enemyCore != null && friendly.contains(enemyCore.controllerId)
-      ? 10
+  final capitalRegionId =
+      state.countries[enemyLeader]?.capitalRegionId ?? '';
+  final capitalRegion = state.regions[capitalRegionId];
+  final capital = capitalRegion != null &&
+          friendly.contains(capitalRegion.controllerId)
+      ? 12
       : 0;
   final victories = war.isAttackerSide(countryId)
       ? war.attackerVictories - war.defenderVictories
@@ -1701,6 +1700,17 @@ double warSupplyFor(WorldState state, War war, String countryId) {
   supply += (resourceSecurity(state, countryId) - 0.7) * 24;
   final blockade = blockadeAgainst(state, countryId);
   if (blockade != null) supply -= blockade.pressure * 28;
+  final capital = state.regions[country.capitalRegionId];
+  if (capital != null && capital.controllerId != countryId) supply -= 15;
+  if (!isLandlockedCountry(state, countryId)) {
+    final ports = state.regions.values.where(
+      (region) =>
+          region.ownerId == countryId &&
+          region.isPort &&
+          region.controllerId == countryId,
+    );
+    if (ports.isEmpty) supply -= 8;
+  }
   return supply.clamp(5.0, 100.0).toDouble();
 }
 
@@ -3200,6 +3210,7 @@ WorldState advanceWarDay(WorldState state, int day) {
     final increase = (0.2 + math.max(0.0, 0.03 - controller.militaryShare) * 30)
         .clamp(0.1, 1.0);
     final unrest = math.min(100.0, region.unrest + increase);
+    final development = (region.development - 0.04).clamp(0.0, 100.0);
     if (unrest >= 100) {
       final wasPlayer =
           region.ownerId == playerId || region.occupierId == playerId;
@@ -3228,7 +3239,7 @@ WorldState advanceWarDay(WorldState state, int day) {
         region.id,
         (current) => current.copyWith(
           unrest: unrest,
-          development: math.max(0, current.development - 0.025),
+          development: development,
         ),
       );
     }

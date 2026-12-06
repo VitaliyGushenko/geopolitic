@@ -523,6 +523,19 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   : null,
               child: Text('Предложить · ${type.influenceCost}'),
             ),
+          if (active == null) ...[
+            const SizedBox(width: 4),
+            IconButton.filledTonal(
+              tooltip: 'Договор с пакетом помощи',
+              onPressed: blocked == null && influence >= type.influenceCost
+                  ? () => _run(
+                      context,
+                      game.proposeTreatyPackage(countryId, type),
+                    )
+                  : null,
+              icon: const Icon(Icons.volunteer_activism, size: 18),
+            ),
+          ],
         ],
       ),
     );

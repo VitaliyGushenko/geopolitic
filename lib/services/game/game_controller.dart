@@ -400,6 +400,11 @@ class GameController extends ChangeNotifier {
   sim.DiplomacyOutcome proposeTreaty(String other, sim.TreatyType type) =>
       _applyDiplomacy(sim.proposeTreaty(_state, other, type));
 
+  sim.DiplomacyOutcome proposeTreatyPackage(
+    String other,
+    sim.TreatyType type,
+  ) => _applyDiplomacy(sim.proposeTreatyPackage(_state, other, type));
+
   sim.DiplomacyOutcome imposeSanctions(String other) =>
       _applyDiplomacy(sim.imposeSanctions(_state, other));
 

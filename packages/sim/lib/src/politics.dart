@@ -421,6 +421,12 @@ double politicalCrisisPressure(WorldState state, CountryState country) {
       .length;
   pressure += activeSanctions * 4;
   if (country.treasury <= 0 && country.debtRatio > 0.5) pressure += 8;
+  var maxUnrest = 0.0;
+  for (final region in state.regions.values) {
+    if (region.ownerId != country.id) continue;
+    if (region.unrest > maxUnrest) maxUnrest = region.unrest;
+  }
+  if (maxUnrest > 60) pressure += (maxUnrest - 60) * 0.8;
   return pressure.clamp(0.0, 100.0).toDouble();
 }
 
@@ -434,6 +440,11 @@ PoliticalCrisisCause politicalCrisisCauseFor(
   if (country.corruption >= 60) return PoliticalCrisisCause.corruption;
   if (country.eliteSupport < 30) return PoliticalCrisisCause.repression;
   if (country.legitimacy < 30) return PoliticalCrisisCause.legitimacy;
+  for (final region in state.regions.values) {
+    if (region.ownerId == country.id && region.unrest >= 70) {
+      return PoliticalCrisisCause.separatism;
+    }
+  }
   return PoliticalCrisisCause.inequality;
 }
 

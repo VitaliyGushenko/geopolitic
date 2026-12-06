@@ -158,6 +158,23 @@ class _RegionInspectorSheet extends StatelessWidget {
                         accent: region.resource != null,
                       ),
                       _Metric(
+                        label: 'Статус',
+                        value: [
+                          if (region.isCapital) 'Столица',
+                          if (region.isPort) 'Порт',
+                        ].isEmpty
+                            ? 'обычный'
+                            : [
+                                if (region.isCapital) 'Столица',
+                                if (region.isPort) 'Порт',
+                              ].join(', '),
+                        accent: region.isCapital || region.isPort,
+                      ),
+                      _Metric(
+                        label: 'Рельеф',
+                        value: region.terrain.label,
+                      ),
+                      _Metric(
                         label: 'Контроль',
                         value: controllerCountry?.name ?? region.controllerId,
                         danger: !isPlayer && region.isOccupied,

@@ -533,6 +533,43 @@ DiplomacyOutcome proposeTreaty(
   );
 }
 
+/// Предложение договора с пакетом помощи.
+///
+/// Игрок платит небольшую долю ВВП, чтобы повысить шансы: помощь идёт
+/// адресату, отношения растут, после чего рассматривается сам договор.
+DiplomacyOutcome proposeTreatyPackage(
+  WorldState state,
+  String other,
+  TreatyType type, {
+  double aidShare = 0.001,
+}) {
+  final target = state.countries[other];
+  if (target == null) return _failure(state, 'Страна не найдена');
+  final amount = (state.player.gdp * aidShare).clamp(0.001, double.infinity);
+  if (state.player.treasury < amount) {
+    return _failure(state, 'В казне недостаточно средств для пакета');
+  }
+  var next = state.copyWith(
+    countries: {
+      ...state.countries,
+      state.playerCountryId: state.player.copyWith(
+        treasury: state.player.treasury - amount,
+      ),
+      other: target.copyWith(treasury: target.treasury + amount),
+    },
+  );
+  next = _changeRelation(next, other, 8);
+  next = _withNews(
+    next,
+    title: 'Пакетное предложение',
+    body:
+        '${_countryName(next, state.playerCountryId)} направила '
+        '${amount.toStringAsFixed(2)} млрд помощи в рамках предложения '
+        '«${type.label.toLowerCase()}».',
+  );
+  return proposeTreaty(next, other, type);
+}
+
 /// Предложение договора между двумя странами ИИ.
 ///
 /// Игрок по-прежнему использует `proposeTreaty`, чтобы тратить влияние;

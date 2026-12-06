@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Offset;
 
 import 'package:geopolitica_sim/geopolitica_sim.dart';
 
@@ -34,6 +35,49 @@ class WorldFactory {
     WorldScenario scenario = WorldScenario.standard,
   }) {
     final countries = <String, CountryState>{};
+    final regionsByCountry = <String, List<MapRegion>>{};
+    for (final region in map.regions) {
+      regionsByCountry.putIfAbsent(region.country, () => []).add(region);
+    }
+    final capitals = <String, String>{};
+    for (final country in map.countries.values) {
+      final owned = regionsByCountry[country.id];
+      if (owned == null || owned.isEmpty) continue;
+      final label = country.label == Offset.zero ? country.centroid : country.label;
+      MapRegion? best;
+      var bestDistance = double.infinity;
+      for (final region in owned) {
+        final dx = region.centroid.dx - label.dx;
+        final dy = region.centroid.dy - label.dy;
+        final distance = dx * dx + dy * dy;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = region;
+        }
+      }
+      if (best != null) capitals[country.id] = best.id;
+    }
+    final regionWeights = <String, double>{};
+    final countryWeights = <String, double>{};
+    final portRegionsByCountry = <String, Set<String>>{};
+    for (final entry in regionsByCountry.entries) {
+      final coastal = !isLandlockedCountryId(entry.key);
+      final capitalId = capitals[entry.key] ?? '';
+      final ports = _portRegions(entry.value, coastal, capitalId);
+      portRegionsByCountry[entry.key] = ports;
+      var total = 0.0;
+      for (final region in entry.value) {
+        final capital = region.id == capitalId;
+        final port = ports.contains(region.id);
+        final weight =
+            (capital ? 4.0 : 1.0) *
+            (port ? 1.35 : 1.0) *
+            (1.0 + (region.index % 5) * 0.08);
+        regionWeights[region.id] = weight;
+        total += weight;
+      }
+      countryWeights[entry.key] = total;
+    }
 
     for (final country in map.countries.values) {
       final gdpBn = math.max(0.1, country.gdp / 1000);
@@ -77,6 +121,7 @@ class WorldFactory {
         army: populationM * 2,
         sovereign: country.sovereign,
         parentId: parentCountryFor(country.id),
+        capitalRegionId: capitals[country.id] ?? '',
         aiProfile: aiProfileFor(20271231, country.id),
       );
       countries[country.id] = base.copyWith(
@@ -89,22 +134,37 @@ class WorldFactory {
     for (final region in map.regions) {
       final country = countries[region.country];
       if (country == null) continue;
-      final count = math.max(1, map.regionsOf(region.country).length);
       final neighbors = <String>[
         for (final index in region.neighbors)
           if (index >= 0 && index < map.regions.length) map.regions[index].id,
       ];
+      final totalWeight = countryWeights[region.country] ?? 1;
+      final weight = regionWeights[region.id] ?? 1;
+      final capitalId = capitals[region.country] ?? '';
+      final capital = region.id == capitalId;
+      final coastal = !isLandlockedCountryId(region.country);
+      final port =
+          portRegionsByCountry[region.country]?.contains(region.id) ?? false;
+      final development = (country.infrastructure +
+              (capital ? 18 : 0) +
+              (port ? 5 : 0) -
+              (region.index % 7 == 0 ? 4 : 0))
+          .clamp(0.0, 100.0);
       regions[region.id] = RegionState(
         id: region.id,
         name: region.name,
         countryId: region.country,
         ownerId: region.country,
         neighbors: neighbors,
-        population: country.population / count,
-        gdp: country.gdp / count,
+        population: country.population * weight / totalWeight,
+        gdp: country.gdp * weight / totalWeight,
         unrest: 0,
         fortification: 0,
-        development: country.infrastructure,
+        development: development,
+        isCapital: capital,
+        isPort: port,
+        isCoastal: coastal,
+        terrain: capital ? TerrainType.urban : _terrainFor(region),
       );
     }
 
@@ -125,6 +185,38 @@ class WorldFactory {
     );
     final seeded = seedInitialAlliances(state);
     return _applyScenario(seeded, scenario);
+  }
+
+  static Set<String> _portRegions(
+    List<MapRegion> regions,
+    bool coastal,
+    String capitalId,
+  ) {
+    if (!coastal) return const {};
+    final sorted = [...regions]
+      ..sort((a, b) {
+        final areaA = a.bounds.width * a.bounds.height;
+        final areaB = b.bounds.width * b.bounds.height;
+        return areaB.compareTo(areaA);
+      });
+    return {
+      if (capitalId.isNotEmpty) capitalId,
+      ...sorted.take(2).map((region) => region.id),
+    };
+  }
+
+  static TerrainType _terrainFor(MapRegion region) {
+    var hash = 0;
+    for (final code in region.id.codeUnits) {
+      hash = (hash * 31 + code) & 0x7fffffff;
+    }
+    return switch (hash % 20) {
+      0 || 1 => TerrainType.mountains,
+      2 || 3 || 4 => TerrainType.hills,
+      5 => TerrainType.desert,
+      6 => TerrainType.jungle,
+      _ => TerrainType.plains,
+    };
   }
 
   static WorldState _applyScenario(WorldState state, WorldScenario scenario) {
@@ -208,6 +300,13 @@ class WorldFactory {
         country = country.copyWith(sovereign: meta.sovereign);
         changed = true;
       }
+      if (country.capitalRegionId.isEmpty) {
+        final owned = map.regionsOf(entry.key);
+        if (owned.isNotEmpty) {
+          country = country.copyWith(capitalRegionId: owned.first.id);
+          changed = true;
+        }
+      }
       // Старые сохранения начинали все выборы в один день. Разносим их
       // при загрузке, чтобы лента новостей не превращалась в спам.
       if (country.government == GovernmentType.democracy &&
@@ -234,7 +333,32 @@ class WorldFactory {
         countries[entry.key] = country;
       }
     }
-    return changed ? state.copyWith(countries: countries) : state;
+    final regions = <String, RegionState>{...state.regions};
+    var regionsChanged = false;
+    for (final entry in state.regions.entries) {
+      final country = countries[entry.value.ownerId];
+      if (country == null) continue;
+      final capital = country.capitalRegionId == entry.key;
+      final coastal = !isLandlockedCountryId(country.id);
+      final port = capital && coastal;
+      final region = entry.value;
+      if (region.isCapital != capital ||
+          region.isCoastal != coastal ||
+          (port && !region.isPort)) {
+        regions[entry.key] = region.copyWith(
+          isCapital: capital,
+          isCoastal: coastal,
+          isPort: port || region.isPort,
+        );
+        regionsChanged = true;
+      }
+    }
+    return changed || regionsChanged
+        ? state.copyWith(
+            countries: countries,
+            regions: regionsChanged ? regions : null,
+          )
+        : state;
   }
 
   /// Восстанавливает соседство регионов для старых сейвов без поля neighbors.

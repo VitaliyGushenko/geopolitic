@@ -351,9 +351,12 @@ WorldState _condemnAttacker(
 
       // Коалиционные санкции: союзники санкционера с враждебным
       // отношением к агрессору присоединяются к ограничениям.
+      var coalitionAdded = 0;
       for (final alliance in state.alliances) {
+        if (coalitionAdded >= 5) break;
         if (!alliance.involves(country.id)) continue;
         for (final memberId in alliance.members) {
+          if (coalitionAdded >= 5) break;
           if (memberId == country.id || memberId == war.attackerId) continue;
           final member = next.countries[memberId];
           if (member == null ||
@@ -377,6 +380,7 @@ WorldState _condemnAttacker(
             ],
           );
           sanctioners.add(member.name);
+          coalitionAdded += 1;
         }
       }
     }

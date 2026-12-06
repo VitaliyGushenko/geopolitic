@@ -1285,6 +1285,7 @@ WorldState seedInitialAlliances(WorldState state) {
         founderId: founder,
         createdDay: 0,
         colorSeed: bloc.code.codeUnits.fold(0, (a, b) => a + b),
+        institution: bloc.code,
       ),
     );
   }
@@ -1359,6 +1360,20 @@ WorldState migrateLegacyTreaties(WorldState state) {
   alliances.addAll(build(militaryPairs, AllianceType.military));
   alliances.addAll(build(tradePairs, AllianceType.trade));
   return next.copyWith(alliances: alliances);
+}
+
+/// Название института/блока для интерфейса.
+String institutionLabel(String code) {
+  return switch (code) {
+    'nato' => 'НАТО',
+    'eu' => 'Европейский союз',
+    'csto' => 'ОДКБ',
+    'gcc' => 'Совет сотрудничества арабских государств',
+    'asean' => 'АСЕАН',
+    'mercosur' => 'МЕРКОСУР',
+    'au' => 'Африканский союз',
+    _ => '',
+  };
 }
 
 double allianceGrowthBonus(WorldState state, String countryId) {

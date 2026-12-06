@@ -44,7 +44,10 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
             listenable: widget.controller,
             builder: (context, _) {
               final state = widget.controller.state;
-              final items = state.news
+              final source = state.chronicle.isEmpty
+                  ? state.news
+                  : state.chronicle;
+              final items = source
                   .where(
                     (item) =>
                         (!_onlyMajor ||

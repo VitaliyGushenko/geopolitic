@@ -153,10 +153,32 @@ WorldTickResult advanceDay(WorldState state) {
     );
   }
   next = updateGameEnd(next);
+  next = _archiveChronicle(next);
   next = markCollapsedCountries(next);
   next = _recordWorldHistory(next);
 
   return WorldTickResult(state: next, summary: summary);
+}
+
+/// Сохраняет важные события дня в долгую хронику, не обрезая её до 80.
+WorldState _archiveChronicle(WorldState state) {
+  final keys = {
+    for (final item in state.chronicle) '${item.day}|${item.title}|${item.body}',
+  };
+  final additions = state.news
+      .where(
+        (item) =>
+            item.day == state.day &&
+            item.importance.weight >= NewsImportance.major.weight &&
+            !keys.contains('${item.day}|${item.title}|${item.body}'),
+      )
+      .toList(growable: false);
+  if (additions.isEmpty) return state;
+  return state.copyWith(
+    chronicle: [...additions, ...state.chronicle].take(400).toList(
+      growable: false,
+    ),
+  );
 }
 
 WorldState _recordWorldHistory(WorldState state) {

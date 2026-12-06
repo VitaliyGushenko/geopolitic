@@ -500,7 +500,11 @@ class _AllianceDetailsDialog extends StatelessWidget {
                   children: [
                     Text(alliance.name),
                     Text(
-                      alliance.type.label,
+                      [
+                        alliance.type.label,
+                        if (sim.institutionLabel(alliance.institution).isNotEmpty)
+                          sim.institutionLabel(alliance.institution),
+                      ].join(' · '),
                       style: TextStyle(
                         color: color,
                         fontSize: 11,

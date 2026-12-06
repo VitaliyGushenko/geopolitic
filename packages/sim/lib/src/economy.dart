@@ -402,9 +402,15 @@ WorldState reconcileRegionalEconomy(WorldState state) {
 
 /// Вес региона при распределении ВВП страны.
 double regionalEconomicWeight(RegionState region) {
-  final development = 0.8 + region.development / 100 * 0.4;
+  final development = 0.8 + region.development / 100 * 0.6;
   final unrest = 1 - region.unrest / 100 * 0.15;
-  return math.max(0.0001, region.gdp * development * unrest);
+  final capital = region.isCapital ? 1.35 : 1.0;
+  final port = region.isPort ? 1.15 : 1.0;
+  final resource = region.resource != null ? 1.10 : 1.0;
+  return math.max(
+    0.0001,
+    region.gdp * development * unrest * capital * port * resource,
+  );
 }
 
 class RegionInvestmentOutcome {

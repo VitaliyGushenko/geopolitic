@@ -1,6 +1,6 @@
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 22;
+const int currentSaveSchemaVersion = 23;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -208,7 +208,8 @@ enum PoliticalCrisisCause {
   war('war', 'Война'),
   inequality('inequality', 'Неравенство'),
   repression('repression', 'Репрессии'),
-  legitimacy('legitimacy', 'Потеря доверия');
+  legitimacy('legitimacy', 'Потеря доверия'),
+  separatism('separatism', 'Сепаратизм');
 
   const PoliticalCrisisCause(this.code, this.label);
 
@@ -565,6 +566,7 @@ class CountryState {
     this.army = 0,
     this.sovereign = true,
     this.parentId = '',
+    this.capitalRegionId = '',
     this.collapsed = false,
     this.aiProfile = AiProfile.opportunist,
     this.armyMovementUsed = 0,
@@ -645,6 +647,9 @@ class CountryState {
   /// Суверенная страна-опекун для зависимой территории; пусто — нет.
   final String parentId;
 
+  /// Регион-столица; пусто — не определена.
+  final String capitalRegionId;
+
   /// Страна потеряла все регионы и больше не участвует в мировой политике.
   final bool collapsed;
 
@@ -717,6 +722,7 @@ class CountryState {
     double? army,
     bool? sovereign,
     String? parentId,
+    String? capitalRegionId,
     bool? collapsed,
     AiProfile? aiProfile,
     double? armyMovementUsed,
@@ -756,6 +762,7 @@ class CountryState {
       army: army ?? this.army,
       sovereign: sovereign ?? this.sovereign,
       parentId: parentId ?? this.parentId,
+      capitalRegionId: capitalRegionId ?? this.capitalRegionId,
       collapsed: collapsed ?? this.collapsed,
       aiProfile: aiProfile ?? this.aiProfile,
       armyMovementUsed: armyMovementUsed ?? this.armyMovementUsed,
@@ -797,6 +804,7 @@ class CountryState {
     'army': army,
     'sovereign': sovereign,
     'parentId': parentId,
+    'capitalRegionId': capitalRegionId,
     'collapsed': collapsed,
     'aiProfile': aiProfile.code,
     'armyMovementUsed': armyMovementUsed,
@@ -845,6 +853,7 @@ class CountryState {
       army: json['army'] is num ? _asDouble(json['army']) : population * 2,
       sovereign: json['sovereign'] != false,
       parentId: json['parentId']?.toString() ?? '',
+      capitalRegionId: json['capitalRegionId']?.toString() ?? '',
       collapsed: json['collapsed'] == true,
       aiProfile:
           AiProfile.fromCode(json['aiProfile']?.toString()) ??
@@ -857,6 +866,30 @@ class CountryState {
       mobilizationRaised: _asDouble(json['mobilizationRaised']),
       lastThreatDay: _asInt(json['lastThreatDay'], neverThreatenedDay),
     );
+  }
+}
+
+enum TerrainType {
+  plains('plains', 'Равнина', 0),
+  hills('hills', 'Холмы', 0.10),
+  mountains('mountains', 'Горы', 0.25),
+  desert('desert', 'Пустыня', 0.08),
+  jungle('jungle', 'Джунгли', 0.15),
+  urban('urban', 'Город', 0.12);
+
+  const TerrainType(this.code, this.label, this.defenseBonus);
+
+  final String code;
+  final String label;
+
+  /// Бонус к обороне региона.
+  final double defenseBonus;
+
+  static TerrainType fromCode(String? code) {
+    for (final terrain in values) {
+      if (terrain.code == code) return terrain;
+    }
+    return TerrainType.plains;
   }
 }
 
@@ -875,6 +908,10 @@ class RegionState {
     this.neighbors = const [],
     this.troops = 0,
     this.resource,
+    this.isCapital = false,
+    this.isPort = false,
+    this.isCoastal = false,
+    this.terrain = TerrainType.plains,
   });
 
   final String id;
@@ -907,6 +944,17 @@ class RegionState {
   /// Ресурсная специализация региона. При захвате переходит вместе с землёй.
   final ResourceKind? resource;
 
+  /// Столица страны.
+  final bool isCapital;
+
+  /// Морской порт: через него возможна высадка и снабжение.
+  final bool isPort;
+
+  /// Регион имеет выход к морю.
+  final bool isCoastal;
+
+  final TerrainType terrain;
+
   bool get isOccupied => occupierId.isNotEmpty && occupierId != ownerId;
 
   String get controllerId => occupierId.isEmpty ? ownerId : occupierId;
@@ -923,6 +971,10 @@ class RegionState {
     double? development,
     ResourceKind? resource,
     bool clearResource = false,
+    bool? isCapital,
+    bool? isPort,
+    bool? isCoastal,
+    TerrainType? terrain,
   }) {
     return RegionState(
       id: id,
@@ -938,6 +990,10 @@ class RegionState {
       fortification: fortification ?? this.fortification,
       development: development ?? this.development,
       resource: clearResource ? null : resource ?? this.resource,
+      isCapital: isCapital ?? this.isCapital,
+      isPort: isPort ?? this.isPort,
+      isCoastal: isCoastal ?? this.isCoastal,
+      terrain: terrain ?? this.terrain,
     );
   }
 
@@ -955,6 +1011,10 @@ class RegionState {
     'fortification': fortification,
     'development': development,
     'resource': resource?.code,
+    'isCapital': isCapital,
+    'isPort': isPort,
+    'isCoastal': isCoastal,
+    'terrain': terrain.code,
   };
 
   factory RegionState.fromJson(Map<String, dynamic> json) {
@@ -977,6 +1037,10 @@ class RegionState {
       fortification: _asDouble(json['fortification']),
       development: _asDouble(json['development'], 50).clamp(0.0, 100.0),
       resource: ResourceKind.fromCode(json['resource']?.toString()),
+      isCapital: json['isCapital'] == true,
+      isPort: json['isPort'] == true,
+      isCoastal: json['isCoastal'] == true,
+      terrain: TerrainType.fromCode(json['terrain']?.toString()),
     );
   }
 }
@@ -1382,6 +1446,7 @@ class Alliance {
     required this.createdDay,
     this.colorSeed = 0,
     this.requests = const [],
+    this.institution = '',
   });
 
   final String id;
@@ -1392,6 +1457,9 @@ class Alliance {
   final int createdDay;
   final int colorSeed;
   final List<AllianceRequest> requests;
+
+  /// Код института/блока: NATO, EU, CSTO, GCC, ASEAN, MERCOSUR, AU.
+  final String institution;
 
   bool involves(String countryId) => members.contains(countryId);
 
@@ -1407,6 +1475,7 @@ class Alliance {
     List<String>? members,
     String? founderId,
     List<AllianceRequest>? requests,
+    String? institution,
   }) {
     return Alliance(
       id: id,
@@ -1417,6 +1486,7 @@ class Alliance {
       createdDay: createdDay,
       colorSeed: colorSeed,
       requests: requests ?? this.requests,
+      institution: institution ?? this.institution,
     );
   }
 
@@ -1429,6 +1499,7 @@ class Alliance {
     'createdDay': createdDay,
     'colorSeed': colorSeed,
     'requests': [for (final request in requests) request.toJson()],
+    'institution': institution,
   };
 
   factory Alliance.fromJson(Map<String, dynamic> json) {
@@ -1472,6 +1543,7 @@ class Alliance {
       createdDay: _asInt(json['createdDay']),
       colorSeed: _asInt(json['colorSeed']),
       requests: requests,
+      institution: json['institution']?.toString() ?? '',
     );
   }
 }
@@ -2685,6 +2757,7 @@ class WorldState {
     required this.countries,
     required this.regions,
     required this.news,
+    this.chronicle = const [],
     this.history = const [],
     this.worldHistory = const [],
     required this.config,
@@ -2726,6 +2799,10 @@ class WorldState {
   final Map<String, CountryState> countries;
   final Map<String, RegionState> regions;
   final List<NewsItem> news;
+
+  /// Долгая хроника важных событий; в отличие от `news`, не обрезается
+  /// каждым днём до 80 записей.
+  final List<NewsItem> chronicle;
 
   /// История показателей страны игрока для графиков.
   final List<HistoryPoint> history;
@@ -2832,6 +2909,7 @@ class WorldState {
     Map<String, CountryState>? countries,
     Map<String, RegionState>? regions,
     List<NewsItem>? news,
+    List<NewsItem>? chronicle,
     List<HistoryPoint>? history,
     List<WorldHistoryPoint>? worldHistory,
     EconomyConfig? config,
@@ -2874,6 +2952,7 @@ class WorldState {
       countries: countries ?? this.countries,
       regions: regions ?? this.regions,
       news: news ?? this.news,
+      chronicle: chronicle ?? this.chronicle,
       history: history ?? this.history,
       worldHistory: worldHistory ?? this.worldHistory,
       config: config ?? this.config,
@@ -2924,6 +3003,7 @@ class WorldState {
       for (final entry in regions.entries) entry.key: entry.value.toJson(),
     },
     'news': [for (final item in news) item.toJson()],
+    'chronicle': [for (final item in chronicle) item.toJson()],
     'history': [for (final point in history) point.toJson()],
     'worldHistory': [for (final point in worldHistory) point.toJson()],
     'relations': relations,
@@ -2989,6 +3069,17 @@ class WorldState {
           news.add(NewsItem.fromJson(item));
         }
       }
+    }
+    final chronicle = <NewsItem>[];
+    final rawChronicle = json['chronicle'];
+    if (rawChronicle is List) {
+      for (final item in rawChronicle) {
+        if (item is Map<String, dynamic>) {
+          chronicle.add(NewsItem.fromJson(item));
+        }
+      }
+    } else {
+      chronicle.addAll(news);
     }
 
     final history = <HistoryPoint>[];
@@ -3258,6 +3349,7 @@ class WorldState {
       countries: countries,
       regions: regions,
       news: news,
+      chronicle: chronicle,
       history: history,
       worldHistory: worldHistory,
       config: rawConfig is Map<String, dynamic>

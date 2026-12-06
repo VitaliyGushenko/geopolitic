@@ -1767,8 +1767,10 @@ _AiAttack? _bestAiAttack(WorldState state, War war, String aiLeader) {
       continue;
     }
     if (isLandlockedCountry(state, source.controllerId)) continue;
+    final hasPorts = state.regions.values.any((region) => region.isPort);
     for (final target in state.regions.values) {
       if (!enemy.contains(target.controllerId)) continue;
+      if (hasPorts && !target.isPort) continue;
       if (isLandlockedCountry(state, target.controllerId)) continue;
       final estimated = aiArmyEstimate(
         state,
@@ -1816,6 +1818,7 @@ WorldState _resolveAiBattle(
       (0.8 + defender.stability / 250) *
       (1 + defender.tech * 0.03) *
       (1 + attack.target.fortification * 0.15) *
+      (1 + attack.target.terrain.defenseBonus) *
       (1 + attack.target.development / 100 * 0.05) *
       (0.70 + warSupplyFor(state, war, defender.id) / 100 * 0.30) *
       (0.75 + warMoraleFor(state, war, defender.id) / 100 * 0.25) *
