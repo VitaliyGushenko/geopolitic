@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
-import 'garrison_dialog.dart';
 import 'map_data.dart';
 
 /// Карточка региона на карте: локальные показатели и действия.
@@ -91,11 +90,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                   Row(
                     children: [
                       if (owner != null)
-                        CountryFlag(
-                          countryId: owner.id,
-                          width: 40,
-                          height: 26,
-                        ),
+                        CountryFlag(countryId: owner.id, width: 40, height: 26),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -133,7 +128,8 @@ class _RegionInspectorSheet extends StatelessWidget {
                       _Metric(label: 'ВВП', value: formatMoney(region.gdp)),
                       _Metric(
                         label: 'Население',
-                        value: '${formatNumber(region.population, digits: 1)} млн',
+                        value:
+                            '${formatNumber(region.population, digits: 1)} млн',
                       ),
                       _Metric(
                         label: 'Развитие',
@@ -159,10 +155,11 @@ class _RegionInspectorSheet extends StatelessWidget {
                       ),
                       _Metric(
                         label: 'Статус',
-                        value: [
-                          if (region.isCapital) 'Столица',
-                          if (region.isPort) 'Порт',
-                        ].isEmpty
+                        value:
+                            [
+                              if (region.isCapital) 'Столица',
+                              if (region.isPort) 'Порт',
+                            ].isEmpty
                             ? 'обычный'
                             : [
                                 if (region.isCapital) 'Столица',
@@ -170,10 +167,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                               ].join(', '),
                         accent: region.isCapital || region.isPort,
                       ),
-                      _Metric(
-                        label: 'Рельеф',
-                        value: region.terrain.label,
-                      ),
+                      _Metric(label: 'Рельеф', value: region.terrain.label),
                       _Metric(
                         label: 'Контроль',
                         value: controllerCountry?.name ?? region.controllerId,
@@ -187,25 +181,17 @@ class _RegionInspectorSheet extends StatelessWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        FilledButton.icon(
-                          onPressed: () => showGarrisonDialog(
-                            context,
-                            controller: controller,
-                            regionId: region.id,
-                          ),
-                          icon: const Icon(Icons.groups_outlined, size: 18),
-                          label: Text(
-                            'Гарнизон · '
-                            '${formatNumber(region.troops, digits: 1)} тыс.',
-                          ),
-                        ),
                         FilledButton.tonalIcon(
                           onPressed: () {
-                            final outcome = controller.investInRegion(region.id);
+                            final outcome = controller.investInRegion(
+                              region.id,
+                            );
                             _showMessage(context, outcome.message);
                           },
                           icon: const Icon(Icons.trending_up, size: 18),
-                          label: Text('Инвестировать · ${formatMoney(investCost)}'),
+                          label: Text(
+                            'Инвестировать · ${formatMoney(investCost)}',
+                          ),
                         ),
                         FilledButton.tonalIcon(
                           onPressed: () {
@@ -223,7 +209,10 @@ class _RegionInspectorSheet extends StatelessWidget {
                               Navigator.of(context).pop();
                               onOpenEconomy!();
                             },
-                            icon: const Icon(Icons.account_balance_outlined, size: 18),
+                            icon: const Icon(
+                              Icons.account_balance_outlined,
+                              size: 18,
+                            ),
                             label: const Text('Экономика страны'),
                           ),
                       ],

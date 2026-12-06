@@ -6,8 +6,8 @@ import '../../services/game/game_controller.dart';
 import '../common/format.dart';
 
 enum GarrisonMode {
-  replenish('Пополнить гарнизон'),
-  withdraw('Забрать из гарнизона');
+  replenish('Пополнить'),
+  withdraw('Забрать');
 
   const GarrisonMode(this.label);
 
@@ -21,10 +21,8 @@ Future<void> showGarrisonDialog(
 }) {
   return showDialog<void>(
     context: context,
-    builder: (context) => _GarrisonDialog(
-      controller: controller,
-      regionId: regionId,
-    ),
+    builder: (context) =>
+        _GarrisonDialog(controller: controller, regionId: regionId),
   );
 }
 
@@ -50,51 +48,80 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
     }
     final reserve = widget.controller.armyReserve;
     final movement = widget.controller.armyMovementRemaining;
-    final maxAmount = (_mode == GarrisonMode.replenish
-            ? math.min(reserve, movement)
-            : math.min(region.troops, movement))
-        .toDouble();
-    final safeAmount =
-        _amount.clamp(0.0, math.max(0.0, maxAmount)).toDouble();
+    final maxAmount =
+        (_mode == GarrisonMode.replenish
+                ? math.min(reserve, movement)
+                : math.min(region.troops, movement))
+            .toDouble();
+    final safeAmount = _amount.clamp(0.0, math.max(0.0, maxAmount)).toDouble();
     final after = _mode == GarrisonMode.replenish
         ? region.troops + safeAmount
         : region.troops - safeAmount;
 
     return AlertDialog(
-      title: const Text('Гарнизон'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      scrollable: true,
+      titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      title: Row(
+        children: [
+          const Expanded(child: Text('Гарнизон')),
+          Text(
+            region.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: 460),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              region.name,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            SegmentedButton<GarrisonMode>(
-              segments: [
-                for (final mode in GarrisonMode.values)
-                  ButtonSegment(value: mode, label: Text(mode.label)),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (values) {
-                setState(() {
-                  _mode = values.first;
-                  _amount = 0;
-                });
-              },
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<GarrisonMode>(
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                segments: [
+                  for (final mode in GarrisonMode.values)
+                    ButtonSegment(value: mode, label: Text(mode.label)),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (values) {
+                  setState(() {
+                    _mode = values.first;
+                    _amount = 0;
+                  });
+                },
+              ),
             ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
+            Row(
               children: [
-                _Info(label: 'Сейчас', value: '${_num(region.troops)} тыс.'),
-                _Info(label: 'Резерв', value: '${_num(reserve)} тыс.'),
-                _Info(label: 'Лимит перемещения', value: '${_num(movement)} тыс.'),
-                _Info(label: 'После', value: '${_num(after)} тыс.'),
+                Expanded(
+                  child: _Info(
+                    label: 'Сейчас',
+                    value: '${_num(region.troops)} тыс.',
+                  ),
+                ),
+                Expanded(
+                  child: _Info(label: 'Резерв', value: '${_num(reserve)} тыс.'),
+                ),
+                Expanded(
+                  child: _Info(label: 'Лимит', value: '${_num(movement)} тыс.'),
+                ),
+                Expanded(
+                  child: _Info(label: 'После', value: '${_num(after)} тыс.'),
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -106,6 +133,13 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                 style: const TextStyle(color: Color(0xFFFFB4A9), fontSize: 12),
               )
             else ...[
+              Text(
+                'Доступно: ${_num(maxAmount)} тыс.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.5),
+                  fontSize: 11,
+                ),
+              ),
               Slider(
                 value: safeAmount,
                 min: 0,
@@ -114,15 +148,22 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                 label: '${_num(safeAmount)} тыс.',
                 onChanged: (value) => setState(() => _amount = value),
               ),
-              Wrap(
-                spacing: 6,
+              Row(
                 children: [
-                  for (final share in const [0.25, 0.5, 1.0])
-                    OutlinedButton(
-                      onPressed: () =>
-                          setState(() => _amount = maxAmount * share),
-                      child: Text(share == 1 ? 'Все' : '${(share * 100).round()}%'),
+                  for (final share in const [0.25, 0.5, 1.0]) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () =>
+                            setState(() => _amount = maxAmount * share),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: EdgeInsets.zero,
+                        ),
+                        child: Text('${(share * 100).round()}%'),
+                      ),
                     ),
+                    if (share != 1.0) const SizedBox(width: 8),
+                  ],
                 ],
               ),
             ],
@@ -170,12 +211,19 @@ class _Info extends StatelessWidget {
       children: [
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.45),
             fontSize: 10,
           ),
         ),
-        Text(value, style: const TextStyle(fontSize: 13)),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
       ],
     );
   }

@@ -25,6 +25,7 @@ import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
 import '../tutorial/tutorial_dialog.dart';
 import 'diplomacy_sheet.dart';
+import 'garrison_dialog.dart';
 import 'map_data.dart';
 import 'map_effects_painter.dart';
 import 'map_focus.dart';
@@ -100,8 +101,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   String? _redeployTargetId;
   _WarAction _warAction = _WarAction.attack;
   double _redeployAmount = 0;
-  String? _garrisonRegionId;
-  double? _garrisonDraft;
 
   Set<String> _conflictCountryIds = const {};
   Map<String, Color> _conflictSideColors = const {};
@@ -2586,9 +2585,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     final remaining = game.armyMovementRemaining;
     final capacity = game.armyMovementCapacity;
-    final maxTroops = source.troops + math.min(reserve, remaining);
-    final minTroops = math.max(0.0, source.troops - remaining);
-    final sliderMax = math.max(maxTroops, minTroops + 0.001);
     final attackable = game.attackOptionsFrom(source.id).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2611,35 +2607,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             fontSize: 10,
           ),
         ),
-        Slider(
-          value:
-              (_garrisonRegionId == source.id
-                      ? _garrisonDraft ?? source.troops
-                      : source.troops)
-                  .clamp(minTroops, sliderMax),
-          min: minTroops,
-          max: sliderMax,
-          divisions: maxTroops <= minTroops ? null : 30,
-          label:
-              '${_num(_garrisonRegionId == source.id ? _garrisonDraft ?? source.troops : source.troops, 1)} тыс.',
-          onChanged: remaining > 0 && maxTroops > minTroops
-              ? (value) {
-                  setState(() {
-                    _garrisonRegionId = source.id;
-                    _garrisonDraft = value;
-                  });
-                }
-              : null,
-          onChangeEnd: remaining > 0 && maxTroops > minTroops
-              ? (value) {
-                  game.setRegionTroops(source.id, value);
-                  setState(() {
-                    _garrisonRegionId = null;
-                    _garrisonDraft = null;
-                  });
-                }
-              : null,
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: () => showGarrisonDialog(
+            context,
+            controller: game,
+            regionId: source.id,
+          ),
+          icon: const Icon(Icons.groups_outlined, size: 18),
+          label: Text('Гарнизон · ${_num(source.troops, 1)} тыс.'),
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
         ),
+        const SizedBox(height: 2),
         Row(
           children: [
             Expanded(

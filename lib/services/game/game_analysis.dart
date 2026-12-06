@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 
 /// Приоритет входящего сообщения. Чем выше, тем раньше оно показывается.
@@ -100,7 +102,7 @@ List<BudgetForecast> forecastBudget(
   var candidate = country;
   final result = <BudgetForecast>[];
   for (var year = 1; year <= upToYears; year += 1) {
-    sim.DaySummary summary = sim.previewCountryDay(
+    final summary = sim.previewCountryDay(
       candidate,
       config,
       day: startDay,
@@ -111,21 +113,29 @@ List<BudgetForecast> forecastBudget(
       extraSpending: extraSpending,
       armyShareCap: armyShareCap,
     );
-    for (var day = 0; day < 365; day += 1) {
-      final step = sim.applyCountryDay(
-        candidate,
-        config,
-        day: startDay + day,
-        growthBonus: growthBonus,
-        techBonus: techBonus,
-        stabilityBonus: stabilityBonus,
-        extraRevenue: extraRevenue,
-        extraSpending: extraSpending,
-        armyShareCap: armyShareCap,
-      );
-      candidate = step.country;
-      summary = step.summary;
+
+    // Годовой шаг вместо 365 дневных вызовов: прогноз нужен для интерфейса,
+    // а не для точного повторения симуляции. Это убирает лаг слайдеров.
+    final annualBalance = summary.balance * 365;
+    var treasury = candidate.treasury;
+    var debt = candidate.debt;
+    if (annualBalance >= 0) {
+      final repay = math.min(annualBalance * 0.5, debt);
+      debt -= repay;
+      treasury += annualBalance - repay;
+    } else {
+      final deficit = -annualBalance;
+      final fromTreasury = math.min(deficit, treasury);
+      treasury -= fromTreasury;
+      debt += deficit - fromTreasury;
     }
+    final gdp = candidate.gdp * (1 + summary.growthAnnual);
+    candidate = candidate.copyWith(
+      gdp: math.max(0, gdp),
+      treasury: math.max(0, treasury),
+      debt: math.max(0, debt),
+    );
+
     result.add(
       BudgetForecast(
         years: year,

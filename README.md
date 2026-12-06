@@ -2,7 +2,7 @@
 
 Мобильная геополитическая стратегия для Android: любая страна, регионы вместо неделимых государств, экономика, дипломатия, разведка и войны.
 
-Сейчас готовы **M0–M13**, игровой финал M9, **P0 «Честный и умный ИИ»**, **P1 «Живой мир»** и **P2 «UI 2.0 и читаемость»** (0.30.0):
+Сейчас готовы **M0–M13**, игровой финал M9, **P0 «Честный и умный ИИ»**, **P1 «Живой мир»** и **P2 «UI 2.0 и читаемость»** (0.30.1):
 
 - карта мира из **2 089 регионов** и **249 стран** (199 суверенных в выборе страны);
 - малые страны и страны с сотнями мелких единиц агрегированы до удобного для захвата уровня;
@@ -215,7 +215,7 @@ $env:ANDROID_SDK_ROOT = 'D:\dev\android-sdk'
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --build-name=0.30.0 --build-number=3000
+flutter build apk --release --build-name=0.30.1 --build-number=3001
 ```
 
 Для подписи локальной release-сборки нужен `android/key.properties` (в репозиторий не попадает):
@@ -234,8 +234,8 @@ storeFile=D:/dev/keystore/geopolitica.jks
 Версия хранится в `pubspec.yaml`, но CI переопределяет её из тега:
 
 ```bash
-git tag game-v0.30.0
-git push origin game-v0.30.0
+git tag game-v0.30.1
+git push origin game-v0.30.1
 ```
 
 Workflow `Android release` соберёт APK, посчитает SHA-256, создаст `update.json`, опубликует GitHub Release и приложит APK, манифест и checksums. Предыдущая установленная версия увидит обновление при следующем запуске.
