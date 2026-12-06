@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:geopolitica/features/common/app_colors.dart';
 
 /// Один ряд данных для линейного графика.
 class ChartSeries {
@@ -59,7 +60,7 @@ class LineChartCard extends StatelessWidget {
             Text(
               'Нет данных',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.4),
+                color: AppColors.text.withValues(alpha: 0.4),
                 fontSize: 11,
               ),
             ),
@@ -150,7 +151,7 @@ class _MultiLinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final grid = Paint()
-      ..color = Colors.white.withValues(alpha: 0.08)
+      ..color = AppColors.text.withValues(alpha: 0.08)
       ..strokeWidth = 1;
     for (var i = 0; i <= 3; i += 1) {
       final y = size.height * i / 3;

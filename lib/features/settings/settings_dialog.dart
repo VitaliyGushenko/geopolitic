@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/settings/app_settings.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 Future<void> showSettingsDialog(BuildContext context) async {
   await showDialog<void>(
     context: context,
@@ -20,7 +22,7 @@ class SettingsDialog extends StatelessWidget {
       builder: (context, _) => AlertDialog(
         title: const Row(
           children: [
-            Icon(Icons.tune, color: Color(0xFF9DB8FF)),
+            Icon(Icons.tune, color: Color(0xFF3D5AFE)),
             SizedBox(width: 10),
             Text('Настройки'),
           ],
@@ -92,7 +94,7 @@ class SettingsDialog extends StatelessWidget {
                   'Масштаб текста берётся из системных настроек Android. '
                   'Интерфейс проверен на 640×360 и text scale 1,3.',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.45),
                     fontSize: 11,
                     height: 1.35,
                   ),

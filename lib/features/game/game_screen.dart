@@ -25,6 +25,8 @@ import 'politics_dialog.dart';
 import 'resources_dialog.dart';
 import 'war_sheet.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 class GameScreen extends StatefulWidget {
   const GameScreen({
     super.key,
@@ -211,7 +213,7 @@ class _GameScreenState extends State<GameScreen> {
                     'Доступно людей: ${_num(plan.manpowerThousands, 0)} тыс. · '
                     'казна: ${_money(controller.country.treasury)}',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
+                      color: AppColors.text.withValues(alpha: 0.55),
                       fontSize: 11,
                     ),
                   ),
@@ -235,7 +237,7 @@ class _GameScreenState extends State<GameScreen> {
                     'Набор пополняет армию сразу. Ежедневно часть военного '
                     'бюджета также автоматически восстанавливает потери.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.4),
+                      color: AppColors.text.withValues(alpha: 0.4),
                       fontSize: 10,
                       height: 1.35,
                     ),
@@ -411,13 +413,17 @@ class _GameScreenState extends State<GameScreen> {
     final controller = _controller;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B1020),
+      backgroundColor: AppColors.background,
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF0B1020), Color(0xFF111A33), Color(0xFF0B1020)],
+            colors: [
+              AppColors.background,
+              AppColors.surfaceAlt,
+              AppColors.background,
+            ],
           ),
         ),
         child: SafeArea(
@@ -439,12 +445,16 @@ class _GameScreenState extends State<GameScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, size: 48, color: Colors.white54),
+          Icon(
+            Icons.error_outline,
+            size: 48,
+            color: AppColors.text.withValues(alpha: 0.54),
+          ),
           const SizedBox(height: 12),
           Text(
             _error ?? 'Не удалось открыть игру',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70),
+            style: TextStyle(color: AppColors.text.withValues(alpha: 0.7)),
           ),
           const SizedBox(height: 16),
           FilledButton(
@@ -488,7 +498,7 @@ class _GameScreenState extends State<GameScreen> {
           Positioned.fill(
             child: AbsorbPointer(
               child: Container(
-                color: const Color(0x880B1020),
+                color: AppColors.background.withValues(alpha: 0.85),
                 child: const Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -544,7 +554,7 @@ class _GameScreenState extends State<GameScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.55),
+                        color: AppColors.text.withValues(alpha: 0.55),
                         fontSize: 11,
                       ),
                     ),
@@ -648,7 +658,7 @@ class _GameScreenState extends State<GameScreen> {
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.45),
                     fontSize: 10,
                   ),
                 ),
@@ -667,7 +677,7 @@ class _GameScreenState extends State<GameScreen> {
                         Text(
                           '${point.years} год',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.45),
+                            color: AppColors.text.withValues(alpha: 0.45),
                             fontSize: 10,
                           ),
                         ),
@@ -683,8 +693,8 @@ class _GameScreenState extends State<GameScreen> {
                           'долг ${(point.debtRatio * 100).toStringAsFixed(0)}% ВВП',
                           style: TextStyle(
                             color: point.debtRatio > 0.8
-                                ? const Color(0xFFFFB4A9)
-                                : Colors.white.withValues(alpha: 0.55),
+                                ? const Color(0xFFC0392B)
+                                : AppColors.text.withValues(alpha: 0.55),
                             fontSize: 10,
                           ),
                         ),
@@ -699,7 +709,7 @@ class _GameScreenState extends State<GameScreen> {
             '${_money(country.gdp)}, долг '
             '${(country.debtRatio * 100).toStringAsFixed(0)}% ВВП.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.35),
+              color: AppColors.text.withValues(alpha: 0.35),
               fontSize: 9,
               height: 1.35,
             ),
@@ -811,7 +821,7 @@ class _GameScreenState extends State<GameScreen> {
               'Цель: ${controller.state.ambition.label} · '
               '${ambition.success ? 'выполнена' : 'в процессе'}',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.45),
                 fontSize: 11,
               ),
             ),
@@ -903,7 +913,7 @@ class _GameScreenState extends State<GameScreen> {
                   'Половина профицита остаётся в казне, половина идёт '
                   'на погашение долга.',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.38),
+                    color: AppColors.text.withValues(alpha: 0.38),
                     fontSize: 10,
                     height: 1.35,
                   ),
@@ -937,7 +947,7 @@ class _GameScreenState extends State<GameScreen> {
             Text(
               'Бюджет',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
+                color: AppColors.text.withValues(alpha: 0.6),
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
@@ -998,7 +1008,7 @@ class _GameScreenState extends State<GameScreen> {
             Text(
               'Развитие и безопасность',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
+                color: AppColors.text.withValues(alpha: 0.6),
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
@@ -1058,7 +1068,7 @@ class _GameScreenState extends State<GameScreen> {
             Text(
               'Всего расходов: ${_pct(country.totalSpendingShare)} ВВП',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.5),
                 fontSize: 11,
               ),
             ),
@@ -1089,7 +1099,7 @@ class _GameScreenState extends State<GameScreen> {
                   Text(
                     '${filtered.length}/${state.news.length}',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.45),
+                      color: AppColors.text.withValues(alpha: 0.45),
                       fontSize: 12,
                     ),
                   ),
@@ -1137,7 +1147,7 @@ class _GameScreenState extends State<GameScreen> {
                           'В этой категории пока тихо.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.45),
+                            color: AppColors.text.withValues(alpha: 0.45),
                             fontSize: 12,
                           ),
                         ),
@@ -1230,9 +1240,9 @@ class _Panel extends StatelessWidget {
       height: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xCC151B2E),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.06)),
       ),
       child: child,
     );
@@ -1255,7 +1265,7 @@ class _Metric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),
@@ -1291,7 +1301,7 @@ class _InfoRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.5),
                 fontSize: 11,
               ),
             ),
@@ -1301,7 +1311,7 @@ class _InfoRow extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: accent ? const Color(0xFF9FE3B0) : Colors.white,
+              color: accent ? const Color(0xFF1E8E5A) : AppColors.text,
             ),
           ),
         ],
@@ -1366,7 +1376,7 @@ class _SliderRowState extends State<_SliderRow> {
             Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
+                color: AppColors.text.withValues(alpha: 0.6),
                 fontSize: 11,
               ),
             ),
@@ -1394,7 +1404,7 @@ class _SliderRowState extends State<_SliderRow> {
             child: Text(
               widget.hint!,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.35),
+                color: AppColors.text.withValues(alpha: 0.35),
                 fontSize: 9,
               ),
             ),
@@ -1405,7 +1415,7 @@ class _SliderRowState extends State<_SliderRow> {
             child: Text(
               'Шаг вверх: ${widget.impact}',
               style: TextStyle(
-                color: const Color(0xFF9FE3B0).withValues(alpha: 0.75),
+                color: const Color(0xFF1E8E5A).withValues(alpha: 0.75),
                 fontSize: 9,
               ),
             ),
@@ -1445,7 +1455,7 @@ class _NewsCard extends StatelessWidget {
               Text(
                 _formatDay(item.day),
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.38),
+                  color: AppColors.text.withValues(alpha: 0.38),
                   fontSize: 10,
                 ),
               ),
@@ -1455,7 +1465,7 @@ class _NewsCard extends StatelessWidget {
           Text(
             item.body,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.62),
+              color: AppColors.text.withValues(alpha: 0.62),
               fontSize: 11,
               height: 1.35,
             ),
@@ -1639,7 +1649,7 @@ class _SaveSlotsSheetState extends State<_SaveSlotsSheet> {
       heightFactor: 0.86,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -1651,7 +1661,7 @@ class _SaveSlotsSheetState extends State<_SaveSlotsSheet> {
                 width: 44,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  color: AppColors.text.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -1738,7 +1748,7 @@ class _SaveSlotsSheetState extends State<_SaveSlotsSheet> {
       action = Text(
         'авто',
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.4),
+          color: AppColors.text.withValues(alpha: 0.4),
           fontSize: 11,
         ),
       );

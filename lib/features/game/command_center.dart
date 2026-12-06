@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:geopolitica/features/common/app_colors.dart';
 
 /// Разделы командного центра. Один и тот же набор используется на карте
 /// и на экране экономики, чтобы ключевое действие всегда было в одном месте.
@@ -36,9 +37,9 @@ class CommandCenterBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xF2161E33),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
         boxShadow: const [
           BoxShadow(
             color: Color(0x66000000),
@@ -80,7 +81,9 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? const Color(0xFFBFD0FF) : Colors.white70;
+    final color = selected
+        ? const Color(0xFF3D5AFE)
+        : AppColors.text.withValues(alpha: 0.7);
     return Semantics(
       button: true,
       selected: selected,
@@ -88,7 +91,7 @@ class _NavItem extends StatelessWidget {
       child: Material(
         color: selected
             ? const Color(0x339DB8FF)
-            : Colors.white.withValues(alpha: 0.03),
+            : AppColors.text.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(13),
         child: InkWell(
           onTap: onTap,

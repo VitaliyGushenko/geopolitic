@@ -33,6 +33,8 @@ import 'map_layers.dart';
 import 'map_painter.dart';
 import 'region_inspector_sheet.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 class MapScreen extends StatefulWidget {
   const MapScreen({
     super.key,
@@ -868,7 +870,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         if (game.state.countries.containsKey(id))
           id: id == alliance.founderId
               ? base
-              : Color.lerp(base, Colors.white, 0.35)!,
+              : Color.lerp(base, AppColors.text, 0.35)!,
     };
     if (colors.isEmpty) return;
 
@@ -1243,7 +1245,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final game = _game;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF08111F),
+      backgroundColor: AppColors.background,
       body: LayoutBuilder(
         builder: (context, constraints) {
           _viewport = constraints.biggest;
@@ -1282,7 +1284,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   Positioned.fill(
                     child: AbsorbPointer(
                       child: Container(
-                        color: const Color(0x7708111F),
+                        color: AppColors.surfaceAlt,
                         child: const Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -1473,9 +1475,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
       decoration: BoxDecoration(
-        color: const Color(0xB308111F),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1488,7 +1490,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 width: 80,
                 height: 3,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.75),
+                  color: AppColors.text.withValues(alpha: 0.75),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -1698,7 +1700,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
               decoration: BoxDecoration(
-                color: const Color(0x6608111F),
+                color: AppColors.surfaceAlt,
                 borderRadius: BorderRadius.circular(4),
               ),
               child: ConstrainedBox(
@@ -1708,7 +1710,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.text,
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
                     height: 1.1,
@@ -1790,18 +1792,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: own ? const Color(0xDD1F4D3D) : const Color(0xDD4D1F1F),
+                color: own ? const Color(0xFFE2F6EC) : const Color(0xFFFDE8E8),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
                   color: own
-                      ? const Color(0xFF66D9A8)
-                      : const Color(0xFFFF7B7B),
+                      ? const Color(0xFF1E8E5A)
+                      : const Color(0xFFC0392B),
                 ),
               ),
               child: Text(
                 entry.value,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: AppColors.text,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   height: 1.0,
@@ -1818,7 +1820,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Widget _buildLoading() {
     return Container(
-      color: const Color(0xFF08111F),
+      color: AppColors.background,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1826,12 +1828,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             if (_error == null)
               const CircularProgressIndicator()
             else
-              const Icon(Icons.public_off, size: 48, color: Colors.white54),
+              Icon(
+                Icons.public_off,
+                size: 48,
+                color: AppColors.text.withValues(alpha: 0.54),
+              ),
             const SizedBox(height: 18),
             Text(
               _error ?? 'Загружаю карту регионов…',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70),
+              style: TextStyle(color: AppColors.text.withValues(alpha: 0.7)),
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
@@ -1858,7 +1864,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xF208111F), Color(0x0008111F)],
+              colors: [AppColors.surface, Color(0x00FFFFFF)],
             ),
           ),
           child: Column(
@@ -1894,7 +1900,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.55),
+                            color: AppColors.text.withValues(alpha: 0.55),
                             fontSize: 11,
                           ),
                         ),
@@ -1951,9 +1957,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             constraints: const BoxConstraints(maxWidth: 520),
             padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
             decoration: BoxDecoration(
-              color: const Color(0xF2161E33),
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+              border: Border.all(color: AppColors.text.withValues(alpha: 0.1)),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x66000000),
@@ -1984,7 +1990,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       Text(
                         _focusSubtitle,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: AppColors.text.withValues(alpha: 0.45),
                           fontSize: 10,
                         ),
                       ),
@@ -2011,15 +2017,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             ),
                             Text(
                               'основатель: $_focusFounderName',
-                              style: const TextStyle(
-                                color: Colors.white38,
+                              style: TextStyle(
+                                color: AppColors.text.withValues(alpha: 0.38),
                                 fontSize: 10,
                               ),
                             ),
                           ],
                         )
                       else
-                        const Wrap(
+                        Wrap(
                           spacing: 12,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
@@ -2034,7 +2040,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             Text(
                               'остальные приглушены',
                               style: TextStyle(
-                                color: Colors.white38,
+                                color: AppColors.text.withValues(alpha: 0.38),
                                 fontSize: 10,
                               ),
                             ),
@@ -2070,9 +2076,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
           decoration: BoxDecoration(
-            color: const Color(0xCC111A2D),
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2104,7 +2110,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       Text(
                         item.label,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.65),
+                          color: AppColors.text.withValues(alpha: 0.65),
                           fontSize: 10,
                         ),
                       ),
@@ -2127,7 +2133,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openLayerPicker() async {
     final selected = await showModalBottomSheet<MapLayer>(
       context: context,
-      backgroundColor: const Color(0xFF111A2D),
+      backgroundColor: AppColors.surface,
       showDragHandle: true,
       builder: (context) => SafeArea(
         top: false,
@@ -2149,19 +2155,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 leading: Icon(
                   layer.icon,
                   color: _mapLayer == layer
-                      ? const Color(0xFF9DB8FF)
-                      : Colors.white.withValues(alpha: 0.6),
+                      ? const Color(0xFF3D5AFE)
+                      : AppColors.text.withValues(alpha: 0.6),
                 ),
                 title: Text(layer.label),
                 subtitle: Text(
                   layer.description,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.45),
                     fontSize: 11,
                   ),
                 ),
                 trailing: _mapLayer == layer
-                    ? const Icon(Icons.check, color: Color(0xFF9DB8FF))
+                    ? const Icon(Icons.check, color: Color(0xFF3D5AFE))
                     : null,
                 onTap: () => Navigator.of(context).pop(layer),
               ),
@@ -2173,7 +2179,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               subtitle: Text(
                 'Цветобезопасная карта и уменьшение движения',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
+                  color: AppColors.text.withValues(alpha: 0.45),
                   fontSize: 11,
                 ),
               ),
@@ -2245,8 +2251,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           child: FloatingActionButton.small(
             heroTag: 'war-help',
             onPressed: () => setState(() => _warHelpCollapsed = false),
-            backgroundColor: const Color(0xFF1B2A46),
-            foregroundColor: Colors.white,
+            backgroundColor: AppColors.surfaceAlt,
+            foregroundColor: AppColors.text,
             child: const Icon(Icons.info_outline, size: 20),
           ),
         ),
@@ -2280,7 +2286,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           constraints: BoxConstraints(maxHeight: maxHeight),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xF2161E33),
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: _warAction == _WarAction.redeploy
@@ -2378,8 +2384,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             'Доступно за день: ${_num(game.armyMovementRemaining, 1)} тыс.',
             style: TextStyle(
               color: game.armyMovementRemaining > 0
-                  ? Colors.white.withValues(alpha: 0.45)
-                  : const Color(0xFFFFB4A9),
+                  ? AppColors.text.withValues(alpha: 0.45)
+                  : const Color(0xFFC0392B),
               fontSize: 10,
             ),
           ),
@@ -2463,7 +2469,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           Text(
             targetName,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.5),
               fontSize: 11,
             ),
           ),
@@ -2485,7 +2491,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             Text(
               'Точные силы врага скрыты. Разведка покажет их точно.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.4),
+                color: AppColors.text.withValues(alpha: 0.4),
                 fontSize: 10,
               ),
             ),
@@ -2493,7 +2499,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             const SizedBox(height: 4),
             Text(
               estimate!.reason!,
-              style: const TextStyle(color: Color(0xFFFFB4A9), fontSize: 11),
+              style: const TextStyle(color: Color(0xFFC0392B), fontSize: 11),
             ),
           ],
           const SizedBox(height: 8),
@@ -2556,8 +2562,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           'недовольство: ${source.unrest.toStringAsFixed(0)}%',
           style: TextStyle(
             color: remaining > 0
-                ? Colors.white.withValues(alpha: 0.55)
-                : const Color(0xFFFFB4A9),
+                ? AppColors.text.withValues(alpha: 0.55)
+                : const Color(0xFFC0392B),
             fontSize: 10,
           ),
         ),
@@ -2641,7 +2647,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 'Укрепления: ${source.fortification.toStringAsFixed(0)} / '
                 '${sim.maxFortification.toStringAsFixed(0)}',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: AppColors.text.withValues(alpha: 0.5),
                   fontSize: 10,
                 ),
               ),
@@ -2669,7 +2675,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               child: Text(
                 'Развитие: ${source.development.toStringAsFixed(0)} / 100',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: AppColors.text.withValues(alpha: 0.5),
                   fontSize: 10,
                 ),
               ),
@@ -2707,7 +2713,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 ? 'Целей рядом: $attackable. Выбери область врага.'
                 : 'Рядом нет целей: нужна общая граница и война.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.5),
               fontSize: 11,
               height: 1.25,
             ),
@@ -2734,7 +2740,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xF208111F), Color(0x0008111F)],
+              colors: [AppColors.surface, Color(0x00FFFFFF)],
             ),
           ),
           child: Row(
@@ -2764,7 +2770,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     Text(
                       country?.nameRu ?? 'Выбери страну или регион',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.6),
+                        color: AppColors.text.withValues(alpha: 0.6),
                         fontSize: 12,
                       ),
                     ),
@@ -2810,9 +2816,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         child: Container(
           padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
           decoration: BoxDecoration(
-            color: const Color(0xF2161E33),
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
             boxShadow: const [
               BoxShadow(
                 color: Color(0x66000000),
@@ -2851,7 +2857,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     Text(
                       '${country?.nameRu ?? region.country} · соседей: ${region.neighbors.length}',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.6),
+                        color: AppColors.text.withValues(alpha: 0.6),
                         fontSize: 12,
                       ),
                     ),
@@ -2926,7 +2932,7 @@ class _WarInfoRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.5),
                 fontSize: 11,
               ),
             ),
@@ -2957,13 +2963,13 @@ class _MapControlButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xE6161E33),
+      color: AppColors.surface,
       shape: const CircleBorder(),
       child: IconButton(
         onPressed: onPressed,
         icon: Icon(icon),
         tooltip: tooltip,
-        color: Colors.white,
+        color: AppColors.text,
       ),
     );
   }
@@ -2995,7 +3001,13 @@ class _LegendDot extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 5),
-        Text(text, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        Text(
+          text,
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.54),
+            fontSize: 10,
+          ),
+        ),
       ],
     );
   }
@@ -3100,10 +3112,10 @@ class _CountryPickerState extends State<_CountryPicker> {
               width: 170,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFF1B2440),
+                color: AppColors.surfaceAlt,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: const Color(0xFF9DB8FF).withValues(alpha: 0.25),
+                  color: const Color(0xFF3D5AFE).withValues(alpha: 0.25),
                 ),
               ),
               child: Row(
@@ -3134,7 +3146,7 @@ class _CountryPickerState extends State<_CountryPicker> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.5),
+                            color: AppColors.text.withValues(alpha: 0.5),
                             fontSize: 9,
                           ),
                         ),
@@ -3158,7 +3170,7 @@ class _CountryPickerState extends State<_CountryPicker> {
       heightFactor: 0.9,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -3170,7 +3182,7 @@ class _CountryPickerState extends State<_CountryPicker> {
                 width: 44,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  color: AppColors.text.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),

@@ -10,6 +10,8 @@ import 'command_center.dart';
 import 'politics_dialog.dart';
 import 'war_sheet.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Единый инбокс: события, письма, мир, кризисы, выборы и войны.
 ///
 /// Приоритеты показывают, что действительно требует решения, а что можно
@@ -41,7 +43,7 @@ class InboxSheet extends StatelessWidget {
       heightFactor: 0.86,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -57,7 +59,7 @@ class InboxSheet extends StatelessWidget {
                     width: 44,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
+                      color: AppColors.text.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -67,7 +69,7 @@ class InboxSheet extends StatelessWidget {
                       children: [
                         const Icon(
                           Icons.inbox_outlined,
-                          color: Color(0xFF9DB8FF),
+                          color: Color(0xFF3D5AFE),
                         ),
                         const SizedBox(width: 10),
                         const Expanded(
@@ -83,7 +85,7 @@ class InboxSheet extends StatelessWidget {
                           '${items.where((item) => item.requiresAction).length} '
                           'требуют решения',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.55),
+                            color: AppColors.text.withValues(alpha: 0.55),
                             fontSize: 12,
                           ),
                         ),
@@ -176,13 +178,16 @@ class _InboxTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, icon) = switch (item.priority) {
-      InboxPriority.critical => (const Color(0xFFFF8A8A), Icons.priority_high),
+      InboxPriority.critical => (const Color(0xFFC0392B), Icons.priority_high),
       InboxPriority.high => (const Color(0xFFFFD166), Icons.error_outline),
-      InboxPriority.normal => (const Color(0xFF9DB8FF), Icons.info_outline),
-      InboxPriority.low => (Colors.white54, Icons.notes),
+      InboxPriority.normal => (const Color(0xFF3D5AFE), Icons.info_outline),
+      InboxPriority.low => (
+        AppColors.text.withValues(alpha: 0.54),
+        Icons.notes,
+      ),
     };
     return Material(
-      color: const Color(0xFF151B2E),
+      color: AppColors.surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -224,7 +229,7 @@ class _InboxTile extends StatelessWidget {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.55),
+                        color: AppColors.text.withValues(alpha: 0.55),
                         fontSize: 11,
                         height: 1.35,
                       ),
@@ -273,13 +278,13 @@ class _InboxEmpty extends StatelessWidget {
           Icon(
             Icons.mark_email_read_outlined,
             size: 44,
-            color: Colors.white.withValues(alpha: 0.35),
+            color: AppColors.text.withValues(alpha: 0.35),
           ),
           const SizedBox(height: 10),
           Text(
             'Входящие пусты. Мир спокоен — пока.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.5),
               fontSize: 13,
             ),
           ),

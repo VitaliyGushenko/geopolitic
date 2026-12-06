@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import 'format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Единый набор ключевых показателей страны для карты и экрана экономики.
 class GameStatChips extends StatelessWidget {
   const GameStatChips({
@@ -56,7 +58,7 @@ class GameStatChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: AppColors.text.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -65,7 +67,7 @@ class GameStatChip extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.55),
               fontSize: 11,
             ),
           ),

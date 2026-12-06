@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Блок разведывательных операций в карточке страны.
 class IntelSection extends StatelessWidget {
   const IntelSection({
@@ -40,7 +42,7 @@ class IntelSection extends StatelessWidget {
                 const Icon(
                   Icons.verified_user_outlined,
                   size: 18,
-                  color: Color(0xFF9FE3B0),
+                  color: Color(0xFF1E8E5A),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -48,7 +50,7 @@ class IntelSection extends StatelessWidget {
                     'Данные разведки актуальны до '
                     '${_formatDate(_dateForDay(reveal.expiresDay))}.',
                     style: const TextStyle(
-                      color: Color(0xFF9FE3B0),
+                      color: Color(0xFF1E8E5A),
                       fontSize: 11,
                     ),
                   ),
@@ -117,16 +119,16 @@ class IntelSection extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.05)),
       ),
       child: Row(
         children: [
           Icon(
             _operationIcon(type),
             size: 20,
-            color: Colors.white.withValues(alpha: 0.6),
+            color: AppColors.text.withValues(alpha: 0.6),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -148,7 +150,7 @@ class IntelSection extends StatelessWidget {
                     Text(
                       _money(cost),
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.45),
+                        color: AppColors.text.withValues(alpha: 0.45),
                         fontSize: 10,
                       ),
                     ),
@@ -161,8 +163,8 @@ class IntelSection extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: blocked != null
-                        ? const Color(0xFFFFB4A9)
-                        : Colors.white.withValues(alpha: 0.5),
+                        ? const Color(0xFFC0392B)
+                        : AppColors.text.withValues(alpha: 0.5),
                     fontSize: 11,
                     height: 1.3,
                   ),
@@ -194,7 +196,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,

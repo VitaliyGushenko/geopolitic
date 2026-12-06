@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Сводка разведывательных операций и активных эффектов.
 class IntelOverviewSheet extends StatelessWidget {
   const IntelOverviewSheet({super.key, required this.controller});
@@ -15,7 +17,7 @@ class IntelOverviewSheet extends StatelessWidget {
       heightFactor: 0.78,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -61,7 +63,7 @@ class IntelOverviewSheet extends StatelessWidget {
                       width: 44,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
+                        color: AppColors.text.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -81,7 +83,7 @@ class IntelOverviewSheet extends StatelessWidget {
                       Text(
                         'Бюджет: ${(state.player.intelShare * 100).toStringAsFixed(1)}% ВВП',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.55),
+                          color: AppColors.text.withValues(alpha: 0.55),
                           fontSize: 12,
                         ),
                       ),
@@ -99,7 +101,7 @@ class IntelOverviewSheet extends StatelessWidget {
                         'Контрразведка активна до дня '
                         '${counter.first.expiresDay + 1}.',
                         style: const TextStyle(
-                          color: Color(0xFF9FE3B0),
+                          color: Color(0xFF1E8E5A),
                           fontSize: 11,
                         ),
                       ),
@@ -135,7 +137,7 @@ class IntelOverviewSheet extends StatelessWidget {
                             state.countries[reveal.targetId]?.name ??
                             reveal.targetId,
                         subtitle: _expiry(reveal.expiresDay),
-                        color: const Color(0xFF9FE3B0),
+                        color: const Color(0xFF1E8E5A),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -173,7 +175,7 @@ class IntelOverviewSheet extends StatelessWidget {
                         title:
                             '${state.countries[effect.actorId]?.name ?? effect.actorId} · ${effect.type.label}',
                         subtitle: _expiry(effect.expiresDay),
-                        color: const Color(0xFFFF9A9A),
+                        color: const Color(0xFFC0392B),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -194,8 +196,8 @@ class IntelOverviewSheet extends StatelessWidget {
                             'День ${mission.day + 1} · '
                             '${mission.success ? 'успех' : 'провал и утечка'}',
                         color: mission.success
-                            ? const Color(0xFF9FE3B0)
-                            : const Color(0xFFFF9A9A),
+                            ? const Color(0xFF1E8E5A)
+                            : const Color(0xFFC0392B),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -227,7 +229,7 @@ class _IntelRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
@@ -251,7 +253,7 @@ class _IntelRow extends StatelessWidget {
                 Text(
                   subtitle,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.5),
                     fontSize: 11,
                   ),
                 ),
@@ -274,13 +276,13 @@ class _EmptyRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
+        color: AppColors.text.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
         text,
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.45),
+          color: AppColors.text.withValues(alpha: 0.45),
           fontSize: 12,
         ),
       ),
@@ -298,7 +300,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,

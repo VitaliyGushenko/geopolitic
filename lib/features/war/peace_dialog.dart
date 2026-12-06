@@ -5,6 +5,8 @@ import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import 'region_exchange_dialog.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 bool _peaceDialogShowing = false;
 
 /// Показывает предложение мира и возвращает текст результата.
@@ -233,7 +235,7 @@ class _InfoRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.55),
                 fontSize: 12,
               ),
             ),

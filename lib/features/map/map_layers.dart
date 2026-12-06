@@ -52,8 +52,8 @@ class MapLegendItem {
   final String label;
 }
 
-const Color mapPlayerColor = Color(0xFFFFD166);
-const Color mapNeutralColor = Color(0xFF5A6475);
+const Color mapPlayerColor = Color(0xFFF2B705);
+const Color mapNeutralColor = Color(0xFFB0BEC5);
 const Color mapPositiveColor = Color(0xFF66BB6A);
 const Color mapWarmColor = Color(0xFFFFD166);
 const Color mapNegativeColor = Color(0xFFEF5350);

@@ -1,5 +1,6 @@
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
+import 'package:geopolitica/features/common/app_colors.dart';
 
 Future<sim.NationalAmbition?> showAmbitionDialog(BuildContext context) {
   return showDialog<sim.NationalAmbition>(
@@ -48,9 +49,9 @@ class _AmbitionCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.05),
+          color: AppColors.text.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,7 +64,7 @@ class _AmbitionCard extends StatelessWidget {
             Text(
               ambition.description,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
+                color: AppColors.text.withValues(alpha: 0.6),
                 fontSize: 12,
                 height: 1.35,
               ),

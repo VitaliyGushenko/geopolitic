@@ -10,6 +10,8 @@ import '../diplomacy/negotiation_dialog.dart';
 import 'intel_section.dart';
 import 'map_data.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Карточка чужой страны: отношения, договоры и санкции.
 class ForeignCountrySheet extends StatefulWidget {
   const ForeignCountrySheet({
@@ -63,7 +65,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
       heightFactor: 0.9,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -88,10 +90,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       (a, b) => a.value >= b.value ? a : b,
                     );
               final relationColor = relation > 20
-                  ? const Color(0xFF9FE3B0)
+                  ? const Color(0xFF1E8E5A)
                   : relation < -20
-                  ? const Color(0xFFFF9A9A)
-                  : Colors.white70;
+                  ? const Color(0xFFC0392B)
+                  : AppColors.text.withValues(alpha: 0.7);
 
               return ListView(
                 controller: _scroll,
@@ -102,7 +104,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       width: 44,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
+                        color: AppColors.text.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -127,7 +129,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                             Text(
                               '${country.id} · ${meta?.continent ?? ''}',
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.5),
+                                color: AppColors.text.withValues(alpha: 0.5),
                                 fontSize: 11,
                               ),
                             ),
@@ -148,7 +150,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.42),
+                                  color: AppColors.text.withValues(alpha: 0.42),
                                   fontSize: 10,
                                 ),
                               ),
@@ -278,7 +280,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       'Точные данные об экономике и армии скрыты. '
                       'Запусти разведку ниже.',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.4),
+                        color: AppColors.text.withValues(alpha: 0.4),
                         fontSize: 11,
                       ),
                     ),
@@ -294,7 +296,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.04),
+                            color: AppColors.text.withValues(alpha: 0.04),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Column(
@@ -304,7 +306,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                 'День ${decision.day + 1} · '
                                 '${_decisionLabel(decision.action)}',
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.45),
+                                  color: AppColors.text.withValues(alpha: 0.45),
                                   fontSize: 10,
                                 ),
                               ),
@@ -327,8 +329,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                           '${factor.weight}',
                                           style: TextStyle(
                                             color: factor.weight >= 0
-                                                ? const Color(0xFF9FE3B0)
-                                                : const Color(0xFFFF9A9A),
+                                                ? const Color(0xFF1E8E5A)
+                                                : const Color(0xFFC0392B),
                                             fontSize: 10,
                                           ),
                                         ),
@@ -423,7 +425,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         : 'Очки влияния закончились. Заверши день, чтобы '
                               'восстановить их.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.4),
+                      color: AppColors.text.withValues(alpha: 0.4),
                       fontSize: 11,
                       height: 1.4,
                     ),
@@ -488,7 +490,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
       return Text(
         'Недостаточно данных о предпочтениях страны.',
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.5),
+          color: AppColors.text.withValues(alpha: 0.5),
           fontSize: 11,
         ),
       );
@@ -498,10 +500,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: const Color(0xFF9DB8FF).withValues(alpha: 0.25),
+          color: const Color(0xFF3D5AFE).withValues(alpha: 0.25),
         ),
       ),
       child: Column(
@@ -517,7 +519,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
             Text(
               'Страна нейтральна: решают отношения и сила.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.5),
                 fontSize: 11,
               ),
             )
@@ -530,7 +532,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   Text(
                     '+ ${factor.label} (${factor.weight})',
                     style: const TextStyle(
-                      color: Color(0xFF9FE3B0),
+                      color: Color(0xFF1E8E5A),
                       fontSize: 10,
                     ),
                   ),
@@ -538,7 +540,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   Text(
                     '− ${factor.label} (${factor.weight.abs()})',
                     style: const TextStyle(
-                      color: Color(0xFFFFB4A9),
+                      color: Color(0xFFC0392B),
                       fontSize: 10,
                     ),
                   ),
@@ -575,12 +577,12 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: active != null
               ? const Color(0x559FE3B0)
-              : Colors.white.withValues(alpha: 0.05),
+              : AppColors.text.withValues(alpha: 0.05),
         ),
       ),
       child: Row(
@@ -589,8 +591,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
             _treatyIcon(type),
             size: 20,
             color: active != null
-                ? const Color(0xFF9FE3B0)
-                : Colors.white.withValues(alpha: 0.55),
+                ? const Color(0xFF1E8E5A)
+                : AppColors.text.withValues(alpha: 0.55),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -612,8 +614,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: active != null
-                        ? const Color(0xFF9FE3B0)
-                        : Colors.white.withValues(alpha: 0.5),
+                        ? const Color(0xFF1E8E5A)
+                        : AppColors.text.withValues(alpha: 0.5),
                     fontSize: 11,
                     height: 1.3,
                   ),
@@ -632,7 +634,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               child: const Text(
                 'Действует',
                 style: TextStyle(
-                  color: Color(0xFF9FE3B0),
+                  color: Color(0xFF1E8E5A),
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
                 ),
@@ -693,7 +695,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           icon: Icons.report_gmailerrorred,
           title: 'Санкции против вас',
           subtitle: 'Страна ограничивает вашу торговлю и рост экономики.',
-          color: const Color(0xFFFF9A9A),
+          color: const Color(0xFFC0392B),
         ),
       );
       widgets.add(const SizedBox(height: 8));
@@ -787,7 +789,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           icon: Icons.report_gmailerrorred,
           title: 'Эмбарго против вас',
           subtitle: 'Страна ограничивает поставки ресурсов и рост экономики.',
-          color: const Color(0xFFFF9A9A),
+          color: const Color(0xFFC0392B),
         ),
       );
     }
@@ -840,12 +842,12 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: to.isAlert || (revealed && from.isAlert)
               ? const Color(0x55FFD166)
-              : Colors.white.withValues(alpha: 0.05),
+              : AppColors.text.withValues(alpha: 0.05),
         ),
       ),
       child: Column(
@@ -857,7 +859,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               child: Text(
                 line,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: AppColors.text.withValues(alpha: 0.6),
                   fontSize: 11,
                   height: 1.35,
                 ),
@@ -931,7 +933,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
             const Icon(
               Icons.military_tech_outlined,
               size: 20,
-              color: Color(0xFFFF9A9A),
+              color: Color(0xFFC0392B),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -948,7 +950,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                     'Военный счёт: ${score > 0 ? '+' : ''}$score. '
                     'Бои и мир — в штабе войны.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
+                      color: AppColors.text.withValues(alpha: 0.55),
                       fontSize: 11,
                     ),
                   ),
@@ -964,16 +966,16 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.05)),
       ),
       child: Row(
         children: [
           Icon(
             Icons.military_tech_outlined,
             size: 20,
-            color: Colors.white.withValues(alpha: 0.55),
+            color: AppColors.text.withValues(alpha: 0.55),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -992,8 +994,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: block != null
-                        ? const Color(0xFFFFB4A9)
-                        : Colors.white.withValues(alpha: 0.5),
+                        ? const Color(0xFFC0392B)
+                        : AppColors.text.withValues(alpha: 0.5),
                     fontSize: 11,
                     height: 1.3,
                   ),
@@ -1072,8 +1074,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: ratio != null && ratio < 0.9
-                        ? const Color(0xFFFF9A9A)
-                        : const Color(0xFF9FE3B0),
+                        ? const Color(0xFFC0392B)
+                        : const Color(0xFF1E8E5A),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1146,7 +1148,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   'Война ухудшит отношения, снизит стабильность и начнёт '
                   'бои за регионы. Союзники противника могут вступить.',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: AppColors.text.withValues(alpha: 0.6),
                     fontSize: 12,
                     height: 1.35,
                   ),
@@ -1208,8 +1210,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
 
   Widget _buildMessage() {
     final color = _messageOk
-        ? const Color(0xFF9FE3B0)
-        : const Color(0xFFFFB4A9);
+        ? const Color(0xFF1E8E5A)
+        : const Color(0xFFC0392B);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -1318,13 +1320,13 @@ class _SanctionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = color ?? Colors.white.withValues(alpha: 0.55);
+    final accent = color ?? AppColors.text.withValues(alpha: 0.55);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.05)),
       ),
       child: Row(
         children: [
@@ -1346,7 +1348,7 @@ class _SanctionCard extends StatelessWidget {
                 Text(
                   subtitle,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.5),
                     fontSize: 11,
                     height: 1.3,
                   ),
@@ -1371,7 +1373,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,
@@ -1396,7 +1398,7 @@ class _SheetMetric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),

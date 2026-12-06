@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 bool _eventDialogShowing = false;
 
 Future<void> showPendingEventDialog(
@@ -63,7 +65,7 @@ class _EventDialog extends StatelessWidget {
           Icon(
             _eventIcon(event.type),
             size: 22,
-            color: const Color(0xFF9DB8FF),
+            color: const Color(0xFF3D5AFE),
           ),
           const SizedBox(width: 10),
           Expanded(child: Text(event.title)),
@@ -92,7 +94,7 @@ class _EventDialog extends StatelessWidget {
               Text(
                 'Связанная страна: ${target.name}',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: AppColors.text.withValues(alpha: 0.5),
                   fontSize: 11,
                 ),
               ),
@@ -137,9 +139,9 @@ class _ChoiceCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.05),
+          color: AppColors.text.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,7 +154,7 @@ class _ChoiceCard extends StatelessWidget {
             Text(
               choice.description,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
+                color: AppColors.text.withValues(alpha: 0.6),
                 fontSize: 12,
                 height: 1.35,
               ),

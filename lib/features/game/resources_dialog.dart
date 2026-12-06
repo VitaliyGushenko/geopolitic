@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 Future<void> showResourcesDialog(
   BuildContext context,
   GameController controller,
@@ -27,15 +29,12 @@ class _ResourcesDialog extends StatelessWidget {
         final security = controller.resourceSecurityOf(playerId);
         final blockade = controller.blockadeAgainst(playerId);
         final myEmbargoes = controller.myEmbargoes;
-        final against = sim.activeEmbargoesAgainst(
-          controller.state,
-          playerId,
-        );
+        final against = sim.activeEmbargoesAgainst(controller.state, playerId);
 
         return AlertDialog(
           title: const Row(
             children: [
-              Icon(Icons.inventory_2_outlined, color: Color(0xFF9DB8FF)),
+              Icon(Icons.inventory_2_outlined, color: Color(0xFF3D5AFE)),
               SizedBox(width: 10),
               Text('Ресурсы и снабжение'),
             ],
@@ -94,7 +93,7 @@ class _ResourcesDialog extends StatelessWidget {
                     'ресурсы с мирового рынка и от торговых партнёров. '
                     'Санкции, эмбарго и блокада снижают снабжение и годовой рост ВВП.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.42),
+                      color: AppColors.text.withValues(alpha: 0.42),
                       fontSize: 11,
                       height: 1.4,
                     ),
@@ -124,10 +123,10 @@ class _SupplyHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final percent = (security * 100).round();
     final color = security >= 0.8
-        ? const Color(0xFF9FE3B0)
+        ? const Color(0xFF1E8E5A)
         : security >= 0.55
         ? const Color(0xFFFFD166)
-        : const Color(0xFFFF9A9A);
+        : const Color(0xFFC0392B);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -155,7 +154,7 @@ class _SupplyHeader extends StatelessWidget {
                 Text(
                   sim.resourceSupplyLabel(security),
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
+                    color: AppColors.text.withValues(alpha: 0.55),
                     fontSize: 11,
                   ),
                 ),
@@ -181,15 +180,15 @@ class _ResourceCard extends StatelessWidget {
     final exports = controller.exportResources.contains(kind);
     final sources = controller.resourceSourcesOf(playerId, kind);
     final color = supply >= 0.8
-        ? const Color(0xFF9FE3B0)
+        ? const Color(0xFF1E8E5A)
         : supply >= 0.55
         ? const Color(0xFFFFD166)
-        : const Color(0xFFFF9A9A);
+        : const Color(0xFFC0392B);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -209,7 +208,7 @@ class _ResourceCard extends StatelessWidget {
               Text(
                 exports ? 'экспорт' : '${(supply * 100).round()}%',
                 style: TextStyle(
-                  color: exports ? const Color(0xFF9FE3B0) : color,
+                  color: exports ? const Color(0xFF1E8E5A) : color,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -222,7 +221,7 @@ class _ResourceCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: supply,
               minHeight: 5,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
+              backgroundColor: AppColors.text.withValues(alpha: 0.08),
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
@@ -233,7 +232,7 @@ class _ResourceCard extends StatelessWidget {
                 : '${sim.resourceSupplyLabel(supply)}; '
                       '${sources.length} источник(ов).',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.5),
               fontSize: 11,
               height: 1.3,
             ),
@@ -251,13 +250,13 @@ class _ResourceCard extends StatelessWidget {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.06),
+                      color: AppColors.text.withValues(alpha: 0.06),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       '${source.label} ${(source.share * 100).round()}%',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.65),
+                        color: AppColors.text.withValues(alpha: 0.65),
                         fontSize: 10,
                       ),
                     ),
@@ -297,14 +296,14 @@ class _EmbargoRow extends StatelessWidget {
           Icon(
             Icons.block,
             size: 16,
-            color: danger ? const Color(0xFFFF9A9A) : const Color(0xFFFFD166),
+            color: danger ? const Color(0xFFC0392B) : const Color(0xFFFFD166),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               '$title · $resources · ещё $days дн.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.65),
+                color: AppColors.text.withValues(alpha: 0.65),
                 fontSize: 11,
                 height: 1.3,
               ),
@@ -338,7 +337,7 @@ class _WarningCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: const Color(0xFFFF9A9A), size: 20),
+          Icon(icon, color: const Color(0xFFC0392B), size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -347,7 +346,7 @@ class _WarningCard extends StatelessWidget {
                 Text(
                   title,
                   style: const TextStyle(
-                    color: Color(0xFFFF9A9A),
+                    color: Color(0xFFC0392B),
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
@@ -356,7 +355,7 @@ class _WarningCard extends StatelessWidget {
                 Text(
                   body,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: AppColors.text.withValues(alpha: 0.6),
                     fontSize: 11,
                     height: 1.3,
                   ),
@@ -380,7 +379,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,

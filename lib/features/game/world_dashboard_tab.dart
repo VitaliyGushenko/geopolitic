@@ -5,6 +5,8 @@ import '../../services/game/game_controller.dart';
 import '../common/charts.dart';
 import '../common/format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Краткая сводка мира: экономика, войны, союзы, динамика и хроника.
 class WorldDashboardTab extends StatefulWidget {
   const WorldDashboardTab({super.key, required this.controller});
@@ -70,7 +72,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
             Text(
               'Мир в цифрах',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.65),
+                color: AppColors.text.withValues(alpha: 0.65),
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.4,
@@ -95,7 +97,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                   label: 'Войны',
                   value: '${state.wars.length}',
                   icon: Icons.local_fire_department_outlined,
-                  color: const Color(0xFFFF9A9A),
+                  color: const Color(0xFFC0392B),
                 ),
                 _StatCard(
                   label: 'Союзы',
@@ -153,7 +155,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
             Text(
               'Динамика мира',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.65),
+                color: AppColors.text.withValues(alpha: 0.65),
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.4,
@@ -179,7 +181,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
               Text(
                 'История мира начнёт накапливаться после первого дня.',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: AppColors.text.withValues(alpha: 0.4),
                   fontSize: 11,
                 ),
               )
@@ -189,7 +191,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                 series: [
                   ChartSeries(
                     label: 'ВВП',
-                    color: const Color(0xFF9DB8FF),
+                    color: const Color(0xFF3D5AFE),
                     values: [for (final point in history) point.worldGdp],
                   ),
                 ],
@@ -201,7 +203,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                 series: [
                   ChartSeries(
                     label: 'Стабильность',
-                    color: const Color(0xFF9FE3B0),
+                    color: const Color(0xFF1E8E5A),
                     values: [
                       for (final point in history) point.averageStability,
                     ],
@@ -217,7 +219,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                 series: [
                   ChartSeries(
                     label: 'Войны',
-                    color: const Color(0xFFFF9A9A),
+                    color: const Color(0xFFC0392B),
                     values: [
                       for (final point in history) point.wars.toDouble(),
                     ],
@@ -295,7 +297,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
               Text(
                 'Политические кризисы',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.65),
+                  color: AppColors.text.withValues(alpha: 0.65),
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.4,
@@ -311,7 +313,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                     '${crisis.severity.round()}% · '
                     '${crisis.cause.label.toLowerCase()}',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.6),
+                      color: AppColors.text.withValues(alpha: 0.6),
                       fontSize: 11,
                       height: 1.3,
                     ),
@@ -322,7 +324,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
             Text(
               'Хроника',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.65),
+                color: AppColors.text.withValues(alpha: 0.65),
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.4,
@@ -333,7 +335,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
               Text(
                 'Крупных событий пока нет.',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: AppColors.text.withValues(alpha: 0.4),
                   fontSize: 11,
                 ),
               )
@@ -347,7 +349,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                       Text(
                         '${item.day + 1} дн.',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.35),
+                          color: AppColors.text.withValues(alpha: 0.35),
                           fontSize: 10,
                         ),
                       ),
@@ -376,7 +378,7 @@ class _StatCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
-    this.color = const Color(0xFF9DB8FF),
+    this.color = const Color(0xFF3D5AFE),
   });
 
   final String label;
@@ -390,9 +392,9 @@ class _StatCard extends StatelessWidget {
       width: 150,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF151B2E),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.05)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -406,7 +408,7 @@ class _StatCard extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 9,
             ),
           ),
@@ -435,7 +437,7 @@ class _TopList extends StatelessWidget {
         Text(
           title,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.65),
+            color: AppColors.text.withValues(alpha: 0.65),
             fontSize: 12,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.4,
@@ -452,7 +454,7 @@ class _TopList extends StatelessWidget {
                   child: Text(
                     '${index + 1}',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.35),
+                      color: AppColors.text.withValues(alpha: 0.35),
                       fontSize: 11,
                     ),
                   ),

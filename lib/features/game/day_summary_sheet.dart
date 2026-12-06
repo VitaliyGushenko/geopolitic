@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Короткая сводка после хода: что изменилось дома и в мире.
 Future<void> showDaySummary(
   BuildContext context, {
@@ -14,10 +16,8 @@ Future<void> showDaySummary(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (context) => _DaySummarySheet(
-      controller: controller,
-      before: before,
-    ),
+    builder: (context) =>
+        _DaySummarySheet(controller: controller, before: before),
   );
 }
 
@@ -47,7 +47,7 @@ class _DaySummarySheet extends StatelessWidget {
       heightFactor: 0.62,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -60,7 +60,7 @@ class _DaySummarySheet extends StatelessWidget {
                   width: 44,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
+                    color: AppColors.text.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -80,7 +80,7 @@ class _DaySummarySheet extends StatelessWidget {
                   Text(
                     '${formatNumber(state.day + 1, digits: 0)}-й день',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.5),
+                      color: AppColors.text.withValues(alpha: 0.5),
                       fontSize: 11,
                     ),
                   ),
@@ -112,7 +112,8 @@ class _DaySummarySheet extends StatelessWidget {
                         ? player.stability.toStringAsFixed(0)
                         : _signed(player.stability - previous.stability),
                     positive:
-                        previous == null || player.stability >= previous.stability,
+                        previous == null ||
+                        player.stability >= previous.stability,
                   ),
                   _Delta(
                     label: 'Армия',
@@ -140,7 +141,7 @@ class _DaySummarySheet extends StatelessWidget {
                 'союзов: ${state.alliances.length} · '
                 'санкций: ${state.sanctions.length}',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: AppColors.text.withValues(alpha: 0.6),
                   fontSize: 12,
                 ),
               ),
@@ -173,7 +174,7 @@ class _DaySummarySheet extends StatelessWidget {
                     child: Text(
                       '• ${decision.summary}',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.65),
+                        color: AppColors.text.withValues(alpha: 0.65),
                         fontSize: 11,
                       ),
                     ),
@@ -225,7 +226,7 @@ class _Delta extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),
@@ -233,7 +234,9 @@ class _Delta extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              color: positive ? const Color(0xFF9FE3B0) : const Color(0xFFFF9A9A),
+              color: positive
+                  ? const Color(0xFF1E8E5A)
+                  : const Color(0xFFC0392B),
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),

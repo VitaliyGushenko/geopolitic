@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:geopolitica/features/common/app_colors.dart';
 
 /// Маленький флаг страны из локального набора low-res изображений.
 class CountryFlag extends StatelessWidget {
@@ -22,8 +23,8 @@ class CountryFlag extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-        color: const Color(0xFF223052),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.18)),
+        color: AppColors.surfaceAlt,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius - 0.5),
@@ -37,7 +38,7 @@ class CountryFlag extends StatelessWidget {
             child: Text(
               countryId,
               style: TextStyle(
-                color: Colors.white70,
+                color: AppColors.text.withValues(alpha: 0.7),
                 fontSize: height * 0.42,
                 fontWeight: FontWeight.w700,
               ),

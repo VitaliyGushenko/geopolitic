@@ -5,6 +5,8 @@ import '../common/country_flag.dart';
 import '../common/format.dart';
 import 'map_data.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Карточка региона на карте: локальные показатели и действия.
 Future<void> showRegionInspector(
   BuildContext context, {
@@ -45,7 +47,7 @@ class _RegionInspectorSheet extends StatelessWidget {
       heightFactor: 0.82,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -81,7 +83,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                       width: 44,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
+                        color: AppColors.text.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -107,7 +109,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                               '${meta?.country ?? region.ownerId} · '
                               '${owner?.name ?? region.ownerId}',
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.5),
+                                color: AppColors.text.withValues(alpha: 0.5),
                                 fontSize: 11,
                               ),
                             ),
@@ -208,7 +210,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                       'Регион контролируется другой страной. '
                       'Действия доступны через дипломатию или в войне.',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: AppColors.text.withValues(alpha: 0.5),
                         fontSize: 11,
                         height: 1.35,
                       ),
@@ -229,7 +231,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                         child: Text(
                           'День ${item.day + 1}: ${item.title}',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
+                            color: AppColors.text.withValues(alpha: 0.6),
                             fontSize: 11,
                           ),
                         ),
@@ -267,10 +269,10 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = danger
-        ? const Color(0xFFFF9A9A)
+        ? const Color(0xFFC0392B)
         : accent
         ? const Color(0xFFFFD166)
-        : Colors.white;
+        : AppColors.text;
     return SizedBox(
       width: 130,
       child: Column(
@@ -279,7 +281,7 @@ class _Metric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Сводка действующих договоров и санкций игрока.
 class DiplomacyOverviewSheet extends StatelessWidget {
   const DiplomacyOverviewSheet({super.key, required this.controller});
@@ -16,7 +18,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
       heightFactor: 0.72,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -40,7 +42,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                       width: 44,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
+                        color: AppColors.text.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -60,7 +62,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                       Text(
                         'Влияние: ${state.influence} / ${sim.WorldState.maxInfluence}',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.55),
+                          color: AppColors.text.withValues(alpha: 0.55),
                           fontSize: 12,
                         ),
                       ),
@@ -90,7 +92,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                         subtitle:
                             '${state.countries[treaty.other(playerId)]?.name ?? treaty.other(playerId)} · '
                             '${_expiry(treaty.expiresDay)}',
-                        color: const Color(0xFF9FE3B0),
+                        color: const Color(0xFF1E8E5A),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -126,7 +128,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                             'От ${state.countries[sanction.senderId]?.name ?? sanction.senderId}',
                         subtitle:
                             '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
-                        color: const Color(0xFFFF9A9A),
+                        color: const Color(0xFFC0392B),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -164,7 +166,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                         subtitle:
                             '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
                             '${_expiry(embargo.expiresDay)}',
-                        color: const Color(0xFFFF9A9A),
+                        color: const Color(0xFFC0392B),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -228,10 +230,10 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: ((entry.relation + 100) / 200).clamp(0, 1),
                         minHeight: 5,
-                        backgroundColor: Colors.white.withValues(alpha: 0.08),
+                        backgroundColor: AppColors.text.withValues(alpha: 0.08),
                         color: entry.relation >= 0
-                            ? const Color(0xFF9FE3B0)
-                            : const Color(0xFFFF8A8A),
+                            ? const Color(0xFF1E8E5A)
+                            : const Color(0xFFC0392B),
                       ),
                     ),
                   ),
@@ -243,8 +245,8 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         color: entry.relation >= 0
-                            ? const Color(0xFF9FE3B0)
-                            : const Color(0xFFFFB4A9),
+                            ? const Color(0xFF1E8E5A)
+                            : const Color(0xFFC0392B),
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -279,7 +281,7 @@ class _DiplomacyRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
@@ -311,7 +313,7 @@ class _DiplomacyRow extends StatelessWidget {
                 Text(
                   subtitle,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.5),
                     fontSize: 11,
                   ),
                 ),
@@ -334,13 +336,13 @@ class _EmptyRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
+        color: AppColors.text.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
         text,
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.45),
+          color: AppColors.text.withValues(alpha: 0.45),
           fontSize: 12,
         ),
       ),
@@ -358,7 +360,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,

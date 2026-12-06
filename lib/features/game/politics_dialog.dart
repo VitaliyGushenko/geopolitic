@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 Future<void> showPoliticsDialog(
   BuildContext context,
   GameController controller,
@@ -29,7 +31,7 @@ class _PoliticsDialog extends StatelessWidget {
         return AlertDialog(
           title: const Row(
             children: [
-              Icon(Icons.account_balance, color: Color(0xFF9DB8FF)),
+              Icon(Icons.account_balance, color: Color(0xFF3D5AFE)),
               SizedBox(width: 10),
               Text('Внутренняя политика'),
             ],
@@ -52,7 +54,7 @@ class _PoliticsDialog extends StatelessWidget {
                       '${country.leader.trait.label} · '
                       '«${country.leader.party}»',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.55),
+                        color: AppColors.text.withValues(alpha: 0.55),
                         fontSize: 11,
                       ),
                     ),
@@ -65,61 +67,61 @@ class _PoliticsDialog extends StatelessWidget {
                       _Metric(
                         label: 'Легитимность',
                         value: country.legitimacy.toStringAsFixed(0),
-                        color: const Color(0xFF9FE3B0),
+                        color: const Color(0xFF1E8E5A),
                       ),
                       _Metric(
                         label: 'Элиты',
                         value: country.eliteSupport.toStringAsFixed(0),
                         color: country.eliteSupport < 25
-                            ? const Color(0xFFFFB4A9)
+                            ? const Color(0xFFC0392B)
                             : const Color(0xFFFFD166),
                       ),
                       _Metric(
                         label: 'Коррупция',
                         value: country.corruption.toStringAsFixed(0),
                         color: country.corruption > 50
-                            ? const Color(0xFFFFB4A9)
-                            : const Color(0xFF9DB8FF),
+                            ? const Color(0xFFC0392B)
+                            : const Color(0xFF3D5AFE),
                       ),
                       _Metric(
                         label: 'Стабильность',
                         value: country.stability.toStringAsFixed(0),
-                        color: const Color(0xFF9DB8FF),
+                        color: const Color(0xFF3D5AFE),
                       ),
                       _Metric(
                         label: 'Реваншизм',
                         value: country.revanchism.toStringAsFixed(0),
                         color: country.revanchism > 50
-                            ? const Color(0xFFFFB4A9)
-                            : Colors.white70,
+                            ? const Color(0xFFC0392B)
+                            : AppColors.text.withValues(alpha: 0.7),
                       ),
                       _Metric(
                         label: 'Выборы',
                         value: election == null ? 'нет' : 'через $election дн.',
                         color: election != null && election <= 30
                             ? const Color(0xFFFFD166)
-                            : Colors.white70,
+                            : AppColors.text.withValues(alpha: 0.7),
                       ),
                       _Metric(
                         label: 'Армия',
                         value: sim
                             .factionSupport(country, 'army')
                             .toStringAsFixed(0),
-                        color: const Color(0xFFFFB4A9),
+                        color: const Color(0xFFC0392B),
                       ),
                       _Metric(
                         label: 'Бизнес',
                         value: sim
                             .factionSupport(country, 'business')
                             .toStringAsFixed(0),
-                        color: const Color(0xFF9FE3B0),
+                        color: const Color(0xFF1E8E5A),
                       ),
                       _Metric(
                         label: 'Общество',
                         value: sim
                             .factionSupport(country, 'society')
                             .toStringAsFixed(0),
-                        color: const Color(0xFF9DB8FF),
+                        color: const Color(0xFF3D5AFE),
                       ),
                       _Metric(
                         label: 'Регионы',
@@ -134,7 +136,7 @@ class _PoliticsDialog extends StatelessWidget {
                   Text(
                     _politicalHint(country),
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.5),
+                      color: AppColors.text.withValues(alpha: 0.5),
                       fontSize: 11,
                       height: 1.35,
                     ),
@@ -158,7 +160,7 @@ class _PoliticsDialog extends StatelessWidget {
                             '${controller.playerCrisis!.severity.round()}%',
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFFFFB4A9),
+                              color: Color(0xFFC0392B),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -167,7 +169,7 @@ class _PoliticsDialog extends StatelessWidget {
                             '${controller.playerCrisis!.cause.label.toLowerCase()}. '
                             'Нужно выбрать ответ.',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
+                              color: AppColors.text.withValues(alpha: 0.6),
                               fontSize: 11,
                             ),
                           ),
@@ -241,13 +243,13 @@ class _ActionCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.06)),
       ),
       child: Row(
         children: [
-          Icon(_iconFor(action), size: 20, color: const Color(0xFF9DB8FF)),
+          Icon(_iconFor(action), size: 20, color: const Color(0xFF3D5AFE)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -265,7 +267,7 @@ class _ActionCard extends StatelessWidget {
                 Text(
                   _descriptionFor(action),
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.45),
                     fontSize: 10,
                     height: 1.3,
                   ),
@@ -312,7 +314,7 @@ class _Metric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),

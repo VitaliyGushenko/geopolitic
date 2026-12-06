@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 Future<void> showHistoryDialog(
   BuildContext context,
   GameController controller,
@@ -44,7 +46,7 @@ class _HistoryDialogState extends State<_HistoryDialog> {
     return AlertDialog(
       title: Row(
         children: [
-          const Icon(Icons.show_chart, color: Color(0xFF9DB8FF)),
+          const Icon(Icons.show_chart, color: Color(0xFF3D5AFE)),
           const SizedBox(width: 10),
           const Expanded(child: Text('Динамика страны')),
           for (final range in const [30, 90, 365])
@@ -70,7 +72,7 @@ class _HistoryDialogState extends State<_HistoryDialog> {
                 'ВВП ${_signedPct(first.gdp, last.gdp)} · '
                 'армия ${_signedPct(first.army, last.army)}',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: AppColors.text.withValues(alpha: 0.6),
                   fontSize: 11,
                 ),
               ),
@@ -81,7 +83,7 @@ class _HistoryDialogState extends State<_HistoryDialog> {
                 title: 'ВВП',
                 value: (point) => point.gdp,
                 suffix: ' млрд',
-                color: const Color(0xFF9DB8FF),
+                color: const Color(0xFF3D5AFE),
                 points: shown,
               ),
               const SizedBox(height: 10),
@@ -89,7 +91,7 @@ class _HistoryDialogState extends State<_HistoryDialog> {
                 title: 'Стабильность',
                 value: (point) => point.stability,
                 suffix: '',
-                color: const Color(0xFF9FE3B0),
+                color: const Color(0xFF1E8E5A),
                 points: shown,
                 maxOverride: 100,
               ),
@@ -218,7 +220,7 @@ class _ComparisonMetric extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.45),
+            color: AppColors.text.withValues(alpha: 0.45),
             fontSize: 10,
           ),
         ),
@@ -227,7 +229,7 @@ class _ComparisonMetric extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: accent ? const Color(0xFF9DB8FF) : Colors.white,
+            color: accent ? const Color(0xFF3D5AFE) : AppColors.text,
           ),
         ),
       ],
@@ -295,8 +297,8 @@ class _ChartCard extends StatelessWidget {
                 '${delta >= 0 ? '+' : ''}${_format(delta)}',
                 style: TextStyle(
                   color: delta >= 0
-                      ? const Color(0xFF9FE3B0)
-                      : const Color(0xFFFFB4A9),
+                      ? const Color(0xFF1E8E5A)
+                      : const Color(0xFFC0392B),
                   fontSize: 10,
                 ),
               ),
@@ -315,7 +317,7 @@ class _ChartCard extends StatelessWidget {
                     Text(
                       _format(safeMax),
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.35),
+                        color: AppColors.text.withValues(alpha: 0.35),
                         fontSize: 8,
                       ),
                     ),
@@ -323,7 +325,7 @@ class _ChartCard extends StatelessWidget {
                     Text(
                       _format(safeMin),
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.35),
+                        color: AppColors.text.withValues(alpha: 0.35),
                         fontSize: 8,
                       ),
                     ),
@@ -387,7 +389,7 @@ class _LinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (values.length < 2) return;
     final grid = Paint()
-      ..color = Colors.white.withValues(alpha: 0.08)
+      ..color = AppColors.text.withValues(alpha: 0.08)
       ..strokeWidth = 1;
     for (var i = 0; i <= 3; i += 1) {
       final y = size.height * i / 3;

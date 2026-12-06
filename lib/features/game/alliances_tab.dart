@@ -5,8 +5,10 @@ import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import '../diplomacy/official_letter_dialog.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 const Color _tradeColor = Color(0xFF7FD1B9);
-const Color _militaryColor = Color(0xFFFF8A80);
+const Color _militaryColor = Color(0xFFC0392B);
 
 Color _allianceColor(sim.AllianceType type) =>
     type == sim.AllianceType.military ? _militaryColor : _tradeColor;
@@ -60,7 +62,7 @@ class WorldAlliancesTab extends StatelessWidget {
               child: Text(
                 'Союзы мира',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.65),
+                  color: AppColors.text.withValues(alpha: 0.65),
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.4,
@@ -103,14 +105,14 @@ class WorldAlliancesTab extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.03),
+              color: AppColors.text.withValues(alpha: 0.03),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
               'Вы пока не состоите в союзах. Создайте свой союз или '
               'подайте заявку в мировой блок из списка ниже.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.5),
                 fontSize: 11,
                 height: 1.4,
               ),
@@ -124,7 +126,7 @@ class WorldAlliancesTab extends StatelessWidget {
           Text(
             'Других союзов пока нет.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 11,
             ),
           )
@@ -220,7 +222,7 @@ class _AllianceCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFF151B2E),
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: color.withValues(alpha: 0.25)),
           ),
@@ -259,7 +261,10 @@ class _AllianceCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right, color: Colors.white38),
+                  Icon(
+                    Icons.chevron_right,
+                    color: AppColors.text.withValues(alpha: 0.38),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -267,7 +272,7 @@ class _AllianceCard extends StatelessWidget {
                 'Основатель: ${founder?.name ?? alliance.founderId} · '
                 'с ${_formatDate(_dateForDay(alliance.createdDay))}',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
+                  color: AppColors.text.withValues(alpha: 0.45),
                   fontSize: 11,
                 ),
               ),
@@ -318,7 +323,7 @@ class _PendingRequestCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF18213A),
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0x55FFD166)),
       ),
@@ -347,7 +352,7 @@ class _PendingRequestCard extends StatelessWidget {
                 : '${applicant?.name ?? request.countryId} просит приёма. '
                       'Голоса: $yes за, $no против.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.55),
               fontSize: 11,
             ),
           ),
@@ -423,7 +428,7 @@ class _PendingRequestCard extends StatelessWidget {
                 Text(
                   'Ожидаем остальные голоса.',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.45),
                     fontSize: 11,
                   ),
                 ),
@@ -502,7 +507,9 @@ class _AllianceDetailsDialog extends StatelessWidget {
                     Text(
                       [
                         alliance.type.label,
-                        if (sim.institutionLabel(alliance.institution).isNotEmpty)
+                        if (sim
+                            .institutionLabel(alliance.institution)
+                            .isNotEmpty)
                           sim.institutionLabel(alliance.institution),
                       ].join(' · '),
                       style: TextStyle(
@@ -592,7 +599,7 @@ class _AllianceDetailsDialog extends StatelessWidget {
                     Text(
                       block,
                       style: const TextStyle(
-                        color: Color(0xFFFFB4A9),
+                        color: Color(0xFFC0392B),
                         fontSize: 11,
                       ),
                     ),
@@ -741,7 +748,7 @@ class _RequestRow extends StatelessWidget {
       padding: const EdgeInsets.all(8),
       margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
@@ -761,7 +768,7 @@ class _RequestRow extends StatelessWidget {
             'Голоса: $yes за, $no против · до '
             '${_formatDate(_dateForDay(request.expiresDay))}',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),
@@ -921,7 +928,7 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      backgroundColor: const Color(0xFF1B2232),
+      backgroundColor: AppColors.surfaceAlt,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: SizedBox(
         width: dialogWidth,
@@ -1009,7 +1016,7 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                         child: Text(
                           'Ничего не найдено.',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.5),
+                            color: AppColors.text.withValues(alpha: 0.5),
                             fontSize: 12,
                           ),
                         ),
@@ -1048,13 +1055,15 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                             trailing: selected
                                 ? const Icon(
                                     Icons.check_circle,
-                                    color: Color(0xFF9FE3B0),
+                                    color: Color(0xFF1E8E5A),
                                   )
                                 : !enabled
-                                ? const Icon(
+                                ? Icon(
                                     Icons.lock_outline,
                                     size: 16,
-                                    color: Colors.white38,
+                                    color: AppColors.text.withValues(
+                                      alpha: 0.38,
+                                    ),
                                   )
                                 : null,
                             onTap: enabled
@@ -1178,7 +1187,7 @@ class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
                       child: Text(
                         'Подходящих стран нет.',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.5),
+                          color: AppColors.text.withValues(alpha: 0.5),
                           fontSize: 12,
                         ),
                       ),
@@ -1213,10 +1222,10 @@ class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
                           ),
                           trailing: enabled
                               ? null
-                              : const Icon(
+                              : Icon(
                                   Icons.lock_outline,
                                   size: 16,
-                                  color: Colors.white38,
+                                  color: AppColors.text.withValues(alpha: 0.38),
                                 ),
                           onTap: enabled
                               ? () => Navigator.of(context).pop(country.id)
@@ -1255,7 +1264,7 @@ class _InfoRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.45),
                 fontSize: 11,
               ),
             ),
@@ -1277,7 +1286,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,

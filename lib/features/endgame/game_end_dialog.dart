@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 bool _gameEndDialogShowing = false;
 
 /// Возвращает true, если игрок выбрал начать новую партию.
@@ -60,7 +62,7 @@ class _GameEndDialog extends StatelessWidget {
                 Text(
                   end.reason.label,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.5),
                     fontSize: 11,
                     fontWeight: FontWeight.w400,
                   ),
@@ -120,8 +122,8 @@ class _GameEndDialog extends StatelessWidget {
                           ? Icons.check_circle_outline
                           : Icons.cancel_outlined,
                       color: ambition.success
-                          ? const Color(0xFF9FE3B0)
-                          : const Color(0xFFFFB4A9),
+                          ? const Color(0xFF1E8E5A)
+                          : const Color(0xFFC0392B),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -137,7 +139,7 @@ class _GameEndDialog extends StatelessWidget {
                           Text(
                             ambition.detail,
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.55),
+                              color: AppColors.text.withValues(alpha: 0.55),
                               fontSize: 11,
                             ),
                           ),
@@ -166,7 +168,7 @@ class _GameEndDialog extends StatelessWidget {
                 Text(
                   'Штрафы: −${end.penalty.toStringAsFixed(1)}',
                   style: const TextStyle(
-                    color: Color(0xFFFFB4A9),
+                    color: Color(0xFFC0392B),
                     fontSize: 11,
                   ),
                 ),
@@ -232,7 +234,7 @@ class _BigStat extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.5),
+            color: AppColors.text.withValues(alpha: 0.5),
             fontSize: 10,
           ),
         ),
@@ -255,10 +257,10 @@ class _BreakdownRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = value >= 66
-        ? const Color(0xFF9FE3B0)
+        ? const Color(0xFF1E8E5A)
         : value >= 33
         ? const Color(0xFFFFD166)
-        : const Color(0xFFFF9A9A);
+        : const Color(0xFFC0392B);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -268,7 +270,7 @@ class _BreakdownRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
+                color: AppColors.text.withValues(alpha: 0.6),
                 fontSize: 11,
               ),
             ),
@@ -279,7 +281,7 @@ class _BreakdownRow extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: (value / 100).clamp(0.0, 1.0),
                 minHeight: 5,
-                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                backgroundColor: AppColors.text.withValues(alpha: 0.08),
                 valueColor: AlwaysStoppedAnimation(color),
               ),
             ),
@@ -315,7 +317,7 @@ class _Metric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),
@@ -340,7 +342,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,

@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 Future<void> showWorldChronicle(
   BuildContext context, {
   required GameController controller,
@@ -35,7 +37,7 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
       heightFactor: 0.88,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -75,7 +77,7 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                       width: 44,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
+                        color: AppColors.text.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -120,7 +122,7 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                     Text(
                       'Записей пока нет.',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: AppColors.text.withValues(alpha: 0.5),
                         fontSize: 12,
                       ),
                     ),
@@ -144,11 +146,14 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                         DropdownButton<String>(
                           value: _decisionFilter,
                           isDense: true,
-                          dropdownColor: const Color(0xFF1A2438),
+                          dropdownColor: AppColors.surface,
                           style: const TextStyle(fontSize: 11),
                           items: const [
                             DropdownMenuItem(value: 'all', child: Text('Все')),
-                            DropdownMenuItem(value: 'war', child: Text('Война')),
+                            DropdownMenuItem(
+                              value: 'war',
+                              child: Text('Война'),
+                            ),
                             DropdownMenuItem(
                               value: 'diplomacy',
                               child: Text('Дипломатия'),
@@ -178,7 +183,7 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                       Text(
                         'День ${decision.day + 1} · ${decision.action}',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: AppColors.text.withValues(alpha: 0.45),
                           fontSize: 10,
                         ),
                       ),
@@ -227,18 +232,15 @@ class _ChronicleEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final important =
-        item.importance.weight >= sim.NewsImportance.major.weight;
+    final important = item.importance.weight >= sim.NewsImportance.major.weight;
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: important
             ? const Color(0x22FFD166)
-            : Colors.white.withValues(alpha: 0.04),
+            : AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(10),
-        border: important
-            ? Border.all(color: const Color(0x44FFD166))
-            : null,
+        border: important ? Border.all(color: const Color(0x44FFD166)) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,7 +259,7 @@ class _ChronicleEntry extends StatelessWidget {
               Text(
                 'День ${item.day + 1}',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: AppColors.text.withValues(alpha: 0.4),
                   fontSize: 10,
                 ),
               ),
@@ -269,7 +271,7 @@ class _ChronicleEntry extends StatelessWidget {
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.6),
+              color: AppColors.text.withValues(alpha: 0.6),
               fontSize: 11,
               height: 1.35,
             ),

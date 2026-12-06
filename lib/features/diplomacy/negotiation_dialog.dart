@@ -111,8 +111,8 @@ class _NegotiationDialogState extends State<_NegotiationDialog> {
                         '${factor.label}',
                         style: TextStyle(
                           color: factor.weight >= 0
-                              ? const Color(0xFF9FE3B0)
-                              : const Color(0xFFFFB4A9),
+                              ? const Color(0xFF1E8E5A)
+                              : const Color(0xFFC0392B),
                           fontSize: 10,
                         ),
                       ),
@@ -125,7 +125,7 @@ class _NegotiationDialogState extends State<_NegotiationDialog> {
                   child: Text(
                     'Не хватает влияния: нужно ${_type.influenceCost}.',
                     style: const TextStyle(
-                      color: Color(0xFFFFB4A9),
+                      color: Color(0xFFC0392B),
                       fontSize: 11,
                     ),
                   ),
@@ -135,7 +135,7 @@ class _NegotiationDialogState extends State<_NegotiationDialog> {
                   padding: EdgeInsets.only(top: 8),
                   child: Text(
                     'В казне мало средств для пакета помощи.',
-                    style: TextStyle(color: Color(0xFFFFB4A9), fontSize: 11),
+                    style: TextStyle(color: Color(0xFFC0392B), fontSize: 11),
                   ),
                 ),
             ],

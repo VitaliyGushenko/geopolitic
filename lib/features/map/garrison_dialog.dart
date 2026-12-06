@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 enum GarrisonMode {
   replenish('Пополнить'),
   withdraw('Забрать');
@@ -72,7 +74,7 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.55),
               fontSize: 12,
               fontWeight: FontWeight.w400,
             ),
@@ -134,7 +136,7 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                 _mode == GarrisonMode.replenish
                     ? 'Нет доступного резерва или лимита перемещения.'
                     : 'В гарнизоне нет войск для вывода.',
-                style: const TextStyle(color: Color(0xFFFFB4A9), fontSize: 12),
+                style: const TextStyle(color: Color(0xFFC0392B), fontSize: 12),
               )
             else ...[
               SizedBox(
@@ -214,7 +216,7 @@ class _Info extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.45),
+            color: AppColors.text.withValues(alpha: 0.45),
             fontSize: 10,
           ),
         ),

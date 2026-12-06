@@ -5,6 +5,8 @@ import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 /// Рейтинг стран по индексу влияния с поиском и динамикой.
 class WorldRankingTab extends StatefulWidget {
   const WorldRankingTab({super.key, required this.controller});
@@ -59,7 +61,7 @@ class _WorldRankingTabState extends State<WorldRankingTab> {
             Text(
               'Индекс влияния · ${ranking.total} стран',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.65),
+                color: AppColors.text.withValues(alpha: 0.65),
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.4,
@@ -70,7 +72,7 @@ class _WorldRankingTabState extends State<WorldRankingTab> {
               'Абсолютная экономика и армия, технологии, союзы и стабильность. '
               'Штрафы — за оккупацию, санкции, долг и войны.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.4),
+                color: AppColors.text.withValues(alpha: 0.4),
                 fontSize: 11,
                 height: 1.35,
               ),
@@ -93,7 +95,7 @@ class _WorldRankingTabState extends State<WorldRankingTab> {
                 'Ваше место: #${player.rank} · индекс '
                 '${player.score.toStringAsFixed(1)}',
                 style: const TextStyle(
-                  color: Color(0xFF9DB8FF),
+                  color: Color(0xFF3D5AFE),
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -104,7 +106,7 @@ class _WorldRankingTabState extends State<WorldRankingTab> {
               Text(
                 'Страна не найдена.',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: AppColors.text.withValues(alpha: 0.5),
                   fontSize: 12,
                 ),
               ),
@@ -118,7 +120,7 @@ class _WorldRankingTabState extends State<WorldRankingTab> {
             ],
             if (player != null && !playerShown && query.isEmpty) ...[
               const SizedBox(height: 4),
-              const Divider(color: Colors.white24),
+              Divider(color: AppColors.text.withValues(alpha: 0.24)),
               _RankingRow(
                 entry: player,
                 state: controller.state,
@@ -151,18 +153,18 @@ class _RankingRow extends StatelessWidget {
       1 => const Color(0xFFFFD166),
       2 => const Color(0xFFC9D7E8),
       3 => const Color(0xFFD6A77A),
-      _ => Colors.white.withValues(alpha: 0.55),
+      _ => AppColors.text.withValues(alpha: 0.55),
     };
 
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
       decoration: BoxDecoration(
-        color: isPlayer ? const Color(0x1F9DB8FF) : const Color(0xFF151B2E),
+        color: isPlayer ? const Color(0x1F9DB8FF) : AppColors.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isPlayer
               ? const Color(0x889DB8FF)
-              : Colors.white.withValues(alpha: 0.05),
+              : AppColors.text.withValues(alpha: 0.05),
         ),
       ),
       child: Row(
@@ -203,7 +205,7 @@ class _RankingRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.45),
                     fontSize: 10,
                   ),
                 ),
@@ -226,8 +228,8 @@ class _RankingRow extends StatelessWidget {
                 isPlayer ? 'вы' : 'индекс',
                 style: TextStyle(
                   color: isPlayer
-                      ? const Color(0xFF9DB8FF)
-                      : Colors.white.withValues(alpha: 0.35),
+                      ? const Color(0xFF3D5AFE)
+                      : AppColors.text.withValues(alpha: 0.35),
                   fontSize: 9,
                 ),
               ),

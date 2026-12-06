@@ -12,6 +12,8 @@ import 'services/settings/app_settings.dart';
 import 'services/update/update_models.dart';
 import 'services/update/update_service.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppSettings.instance.load();
@@ -29,8 +31,8 @@ class GeopoliticaApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF6C8CFF),
-      brightness: Brightness.dark,
+      seedColor: AppColors.primary,
+      brightness: Brightness.light,
     );
 
     return AnimatedBuilder(
@@ -40,9 +42,27 @@ class GeopoliticaApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,
-          brightness: Brightness.dark,
+          brightness: Brightness.light,
           colorScheme: scheme,
-          scaffoldBackgroundColor: const Color(0xFF0B1020),
+          scaffoldBackgroundColor: AppColors.background,
+          canvasColor: AppColors.surface,
+          dividerColor: AppColors.border,
+          dialogTheme: const DialogThemeData(
+            backgroundColor: AppColors.surface,
+            surfaceTintColor: Colors.transparent,
+          ),
+          bottomSheetTheme: const BottomSheetThemeData(
+            backgroundColor: AppColors.surface,
+            surfaceTintColor: Colors.transparent,
+          ),
+          cardTheme: const CardThemeData(
+            color: AppColors.surface,
+            surfaceTintColor: Colors.transparent,
+          ),
+          textTheme: ThemeData.light().textTheme.apply(
+            bodyColor: AppColors.text,
+            displayColor: AppColors.text,
+          ),
         ),
         builder: (context, child) {
           final media = MediaQuery.of(context);
@@ -169,7 +189,11 @@ class _HomePageState extends State<HomePage> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF0B1020), Color(0xFF111A33), Color(0xFF0B1020)],
+            colors: [
+              AppColors.background,
+              AppColors.surfaceAlt,
+              AppColors.background,
+            ],
           ),
         ),
         child: SafeArea(
@@ -236,7 +260,7 @@ class _HomePageState extends State<HomePage> {
                   Text(
                     'Обновления скачиваются с GitHub Releases и проверяются по SHA-256.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.38),
+                      color: AppColors.text.withValues(alpha: 0.38),
                       fontSize: 12,
                       height: 1.5,
                     ),
@@ -281,7 +305,7 @@ class _HomePageState extends State<HomePage> {
               SizedBox(height: 4),
               Text(
                 'Современный мир · регионы · дипломатия',
-                style: TextStyle(color: Colors.white54, fontSize: 13),
+                style: TextStyle(color: Color(0x8A1C2638), fontSize: 13),
               ),
             ],
           ),
@@ -289,7 +313,7 @@ class _HomePageState extends State<HomePage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
+            color: AppColors.text.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
@@ -305,7 +329,7 @@ class _HomePageState extends State<HomePage> {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: const Color(0xFF151B2E),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: const Color(0x556C8CFF)),
         boxShadow: const [
@@ -328,7 +352,7 @@ class _HomePageState extends State<HomePage> {
             'Выбери страну на карте и начни партию: экономика, дипломатия, '
             'разведка, война, события и дипломатия уже работают.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.65),
+              color: AppColors.text.withValues(alpha: 0.65),
               height: 1.45,
             ),
           ),
@@ -338,7 +362,7 @@ class _HomePageState extends State<HomePage> {
               Text(
                 'Сложность противников',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: AppColors.text.withValues(alpha: 0.6),
                   fontSize: 12,
                 ),
               ),
@@ -437,9 +461,9 @@ class _HomePageState extends State<HomePage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0x99151B2E),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.06)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -448,7 +472,7 @@ class _HomePageState extends State<HomePage> {
             children: [
               const Icon(
                 Icons.save_outlined,
-                color: Color(0xFF9DB8FF),
+                color: Color(0xFF3D5AFE),
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -460,7 +484,7 @@ class _HomePageState extends State<HomePage> {
               Text(
                 'Автосейв и 3 слота',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
+                  color: AppColors.text.withValues(alpha: 0.45),
                   fontSize: 11,
                 ),
               ),
@@ -495,8 +519,8 @@ class _HomePageState extends State<HomePage> {
                   isAutosave ? Icons.autorenew : Icons.folder_outlined,
                   size: 16,
                   color: info == null
-                      ? Colors.white.withValues(alpha: 0.3)
-                      : const Color(0xFF9DB8FF),
+                      ? AppColors.text.withValues(alpha: 0.3)
+                      : const Color(0xFF3D5AFE),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -516,7 +540,7 @@ class _HomePageState extends State<HomePage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: AppColors.text.withValues(alpha: 0.45),
                           fontSize: 10,
                         ),
                       ),
@@ -540,7 +564,7 @@ class _HomePageState extends State<HomePage> {
             Text(
               '—',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.3),
+                color: AppColors.text.withValues(alpha: 0.3),
                 fontSize: 12,
               ),
             ),
@@ -633,21 +657,21 @@ class _InfoCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0x99151B2E),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.06)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: const Color(0xFF9DB8FF), size: 22),
+          Icon(icon, color: const Color(0xFF3D5AFE), size: 22),
           const SizedBox(height: 10),
           Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           Text(
             text,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.55),
               fontSize: 12,
               height: 1.45,
             ),

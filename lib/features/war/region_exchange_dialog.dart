@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 Future<void> showRegionExchangeDialog(
   BuildContext context,
   GameController controller,
@@ -101,7 +103,7 @@ class _BilateralExchangeDialogState extends State<_BilateralExchangeDialog> {
               'Выберите, что получить от противника и что уступить ему. '
               'Чем выгоднее обмен для противника, тем выше шанс согласия.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.55),
                 fontSize: 11,
                 height: 1.35,
               ),
@@ -195,7 +197,7 @@ class _ExchangeColumn extends StatelessWidget {
               ? Text(
                   'Нет доступных регионов',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.4),
+                    color: AppColors.text.withValues(alpha: 0.4),
                     fontSize: 11,
                   ),
                 )
@@ -242,7 +244,7 @@ class _RegionExchangeDialogState extends State<_RegionExchangeDialog> {
               'Выберите занятые регионы противника, которые должны отойти '
               'вам по мирному договору.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.55),
                 fontSize: 11,
                 height: 1.35,
               ),

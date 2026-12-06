@@ -5,6 +5,8 @@ import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import '../diplomacy/official_letter_dialog.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 const Color _attackerColor = Color(0xFFFF7B7B);
 const Color _defenderColor = Color(0xFF6BA8FF);
 
@@ -91,12 +93,12 @@ class _ConflictCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: const Color(0xFF151B2E),
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: playerInvolved
                   ? const Color(0x55FFD166)
-                  : Colors.white.withValues(alpha: 0.07),
+                  : AppColors.text.withValues(alpha: 0.07),
             ),
           ),
           child: Column(
@@ -124,7 +126,11 @@ class _ConflictCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Icon(Icons.swap_horiz, size: 18, color: Colors.white38),
+                  Icon(
+                    Icons.swap_horiz,
+                    size: 18,
+                    color: AppColors.text.withValues(alpha: 0.38),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -156,7 +162,7 @@ class _ConflictCard extends StatelessWidget {
                 style: TextStyle(
                   color: playerInvolved
                       ? const Color(0xFFFFD166)
-                      : Colors.white.withValues(alpha: 0.45),
+                      : AppColors.text.withValues(alpha: 0.45),
                   fontSize: 11,
                 ),
               ),
@@ -235,7 +241,7 @@ class _ConflictDialogFrame extends StatelessWidget {
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
             boxShadow: const [
               BoxShadow(
                 color: Color(0x77000000),
@@ -260,7 +266,7 @@ class _ConflictDialogFrame extends StatelessWidget {
                   ],
                 ),
               ),
-              Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+              Divider(height: 1, color: AppColors.text.withValues(alpha: 0.08)),
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
@@ -268,7 +274,10 @@ class _ConflictDialogFrame extends StatelessWidget {
                 ),
               ),
               if (actions.isNotEmpty) ...[
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+                Divider(
+                  height: 1,
+                  color: AppColors.text.withValues(alpha: 0.08),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                   child: Align(
@@ -365,7 +374,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.5),
                     fontSize: 11,
                     fontWeight: FontWeight.w400,
                   ),
@@ -384,7 +393,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
             '${_plural(days, 'день', 'дня', 'дней')}'
             '${playerInvolved ? ' · вы участвуете' : ''}',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.55),
               fontSize: 11,
             ),
           ),
@@ -405,7 +414,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
               'Цель нападавшего: ${war.goal!.text} · '
               'прогресс ${sim.warGoalProgress(state, war, war.attackerId)}%',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.55),
                 fontSize: 11,
                 height: 1.35,
               ),
@@ -492,7 +501,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
             Text(
               'Сейчас ни одна сторона не удерживает чужих регионов.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.45),
                 fontSize: 11,
               ),
             )
@@ -525,7 +534,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
             Text(
               'Боёв ещё не было.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.45),
                 fontSize: 11,
               ),
             )
@@ -637,7 +646,7 @@ class _ReactionBlock extends StatelessWidget {
         'Пока никто не выступил с осуждением. Страны реагируют на новые '
         'войны и могут осудить любую из сторон.',
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.45),
+          color: AppColors.text.withValues(alpha: 0.45),
           fontSize: 11,
           height: 1.35,
         ),
@@ -687,7 +696,7 @@ class _ReactionRow extends StatelessWidget {
             child: Text(
               '$label: ${names.join(', ')}',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.75),
+                color: AppColors.text.withValues(alpha: 0.75),
                 fontSize: 12,
                 height: 1.35,
               ),
@@ -759,7 +768,7 @@ class _JoinWarDialogState extends State<_JoinWarDialog> {
               Text(
                 '$attackerName против $defenderName',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.55),
+                  color: AppColors.text.withValues(alpha: 0.55),
                   fontSize: 12,
                 ),
               ),
@@ -784,7 +793,7 @@ class _JoinWarDialogState extends State<_JoinWarDialog> {
                   subtitle: Text(
                     'Все участники должны проголосовать «за».',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.45),
+                      color: AppColors.text.withValues(alpha: 0.45),
                       fontSize: 10,
                     ),
                   ),
@@ -793,7 +802,7 @@ class _JoinWarDialogState extends State<_JoinWarDialog> {
                 Text(
                   'Нужно 1 очко влияния.',
                   style: const TextStyle(
-                    color: Color(0xFFFFB4A9),
+                    color: Color(0xFFC0392B),
                     fontSize: 11,
                   ),
                 )
@@ -801,7 +810,7 @@ class _JoinWarDialogState extends State<_JoinWarDialog> {
                 Text(
                   personalBlock,
                   style: const TextStyle(
-                    color: Color(0xFFFFB4A9),
+                    color: Color(0xFFC0392B),
                     fontSize: 11,
                   ),
                 )
@@ -809,7 +818,7 @@ class _JoinWarDialogState extends State<_JoinWarDialog> {
                 Text(
                   'Союз не может вступить: $allianceBlock',
                   style: const TextStyle(
-                    color: Color(0xFFFFB4A9),
+                    color: Color(0xFFC0392B),
                     fontSize: 11,
                   ),
                 ),
@@ -821,7 +830,7 @@ class _JoinWarDialogState extends State<_JoinWarDialog> {
                     : 'Вы вступите лично. Это ухудшит отношения с '
                           'противоположной стороной.',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
+                  color: AppColors.text.withValues(alpha: 0.45),
                   fontSize: 11,
                   height: 1.35,
                 ),
@@ -949,7 +958,7 @@ class _SidePanel extends StatelessWidget {
             Text(
               'Союзники: ${allies.join(', ')}',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.55),
                 fontSize: 11,
               ),
             ),
@@ -986,7 +995,7 @@ class _LossPanel extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.5),
               fontSize: 10,
             ),
           ),
@@ -1034,7 +1043,7 @@ class _OccupiedBlock extends StatelessWidget {
             child: Text(
               '${region.name} · ранее ${_name(state, region.ownerId)}',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.65),
+                color: AppColors.text.withValues(alpha: 0.65),
                 fontSize: 11,
               ),
             ),
@@ -1060,7 +1069,7 @@ class _BattleRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.035),
+        color: AppColors.text.withValues(alpha: 0.035),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -1071,7 +1080,7 @@ class _BattleRow extends StatelessWidget {
             child: Text(
               _formatDate(_dateForDay(battle.day)),
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.45),
                 fontSize: 10,
               ),
             ),
@@ -1085,7 +1094,7 @@ class _BattleRow extends StatelessWidget {
                   'Потери: ${_troops(battle.attackerLoss)} / '
                   '${_troops(battle.defenderLoss)}',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.4),
+                    color: AppColors.text.withValues(alpha: 0.4),
                     fontSize: 10,
                   ),
                 ),
@@ -1114,7 +1123,7 @@ class _Metric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),
@@ -1154,7 +1163,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,
@@ -1173,13 +1182,13 @@ class _EmptyState extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
+        color: AppColors.text.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Text(
         text,
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.5),
+          color: AppColors.text.withValues(alpha: 0.5),
           fontSize: 12,
           height: 1.4,
         ),

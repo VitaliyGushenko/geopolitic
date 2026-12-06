@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/update/update_models.dart';
 import '../../services/update/update_service.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 class UpdatePage extends StatefulWidget {
   const UpdatePage({super.key, this.showBack = false});
 
@@ -215,7 +217,11 @@ class _UpdatePageState extends State<UpdatePage> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF0B1020), Color(0xFF111A33), Color(0xFF0B1020)],
+            colors: [
+              AppColors.background,
+              AppColors.surfaceAlt,
+              AppColors.background,
+            ],
           ),
         ),
         child: SafeArea(
@@ -256,7 +262,7 @@ class _UpdatePageState extends State<UpdatePage> {
                 Text(
                   _status!,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.72),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     height: 1.4,
                   ),
                 ),
@@ -273,7 +279,7 @@ class _UpdatePageState extends State<UpdatePage> {
                 'Обновления скачиваются с GitHub Releases и проверяются по SHA-256. '
                 'Android покажет системное подтверждение установки — это нормально.',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.38),
+                  color: AppColors.text.withValues(alpha: 0.38),
                   fontSize: 12,
                   height: 1.5,
                 ),
@@ -335,7 +341,7 @@ class _Header extends StatelessWidget {
                     ? 'Проверка обновлений'
                     : 'Установлено: ${current!.name}',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.55),
+                  color: AppColors.text.withValues(alpha: 0.55),
                   fontSize: 13,
                 ),
               ),
@@ -372,7 +378,7 @@ class _CheckCard extends StatelessWidget {
           Text(
             'Приложение само проверяет GitHub Releases при запуске, но не чаще раза в 6 часов.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.62),
+              color: AppColors.text.withValues(alpha: 0.62),
               height: 1.45,
             ),
           ),
@@ -447,7 +453,7 @@ class _UpdateCard extends StatelessWidget {
                   child: const Text(
                     'Обязательно',
                     style: TextStyle(
-                      color: Color(0xFFFF9A9A),
+                      color: Color(0xFFC0392B),
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -459,7 +465,7 @@ class _UpdateCard extends StatelessWidget {
           Text(
             'Текущая версия: ${current?.name ?? '—'} · ${_formatBytes(update.sizeBytes)}',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.55),
               fontSize: 13,
             ),
           ),
@@ -475,7 +481,7 @@ class _UpdateCard extends StatelessWidget {
               child: Text(
                 update.changelog.trim(),
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.74),
+                  color: AppColors.text.withValues(alpha: 0.74),
                   height: 1.45,
                   fontSize: 13,
                 ),
@@ -489,14 +495,14 @@ class _UpdateCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: progress == 0 ? null : progress,
                 minHeight: 6,
-                backgroundColor: Colors.white.withValues(alpha: 0.12),
+                backgroundColor: AppColors.text.withValues(alpha: 0.12),
               ),
             ),
             const SizedBox(height: 8),
             Text(
               '${(progress * 100).round()}%',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.55),
                 fontSize: 12,
               ),
             ),
@@ -561,12 +567,12 @@ class _Panel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF151B2E),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: accent
               ? const Color(0x556C8CFF)
-              : Colors.white.withValues(alpha: 0.06),
+              : AppColors.text.withValues(alpha: 0.06),
         ),
         boxShadow: [
           BoxShadow(

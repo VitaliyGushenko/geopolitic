@@ -13,6 +13,8 @@ import 'world_conflicts_tab.dart';
 import 'world_dashboard_tab.dart';
 import 'world_ranking_tab.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 class WarSheet extends StatefulWidget {
   const WarSheet({
     super.key,
@@ -52,7 +54,7 @@ class _WarSheetState extends State<WarSheet> {
       heightFactor: 0.9,
       child: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF111A2D),
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -71,7 +73,7 @@ class _WarSheetState extends State<WarSheet> {
                         width: 44,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
+                          color: AppColors.text.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(999),
                         ),
                       ),
@@ -93,7 +95,7 @@ class _WarSheetState extends State<WarSheet> {
                             'Влияние: ${controller.state.influence} / '
                             '${sim.WorldState.maxInfluence}',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.55),
+                              color: AppColors.text.withValues(alpha: 0.55),
                               fontSize: 12,
                             ),
                           ),
@@ -104,10 +106,12 @@ class _WarSheetState extends State<WarSheet> {
                         ],
                       ),
                     ),
-                    const TabBar(
-                      labelColor: Colors.white,
-                      unselectedLabelColor: Colors.white54,
-                      indicatorColor: Color(0xFF9FB6FF),
+                    TabBar(
+                      labelColor: AppColors.text,
+                      unselectedLabelColor: AppColors.text.withValues(
+                        alpha: 0.54,
+                      ),
+                      indicatorColor: Color(0xFF3D5AFE),
                       tabs: [
                         Tab(text: 'Мои войны'),
                         Tab(text: 'Мировые конфликты'),
@@ -223,7 +227,7 @@ class _WarSheetState extends State<WarSheet> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF151B2E),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0x33FF9A9A)),
       ),
@@ -234,7 +238,7 @@ class _WarSheetState extends State<WarSheet> {
             children: [
               const Icon(
                 Icons.military_tech_outlined,
-                color: Color(0xFFFF9A9A),
+                color: Color(0xFFC0392B),
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -253,7 +257,7 @@ class _WarSheetState extends State<WarSheet> {
                       '${playerIsAttacker ? 'Мы напали' : 'Мы обороняемся'} · '
                       'с ${_formatDate(_dateForDay(war.startDay))}',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: AppColors.text.withValues(alpha: 0.5),
                         fontSize: 11,
                       ),
                     ),
@@ -277,7 +281,7 @@ class _WarSheetState extends State<WarSheet> {
             Text(
               'Причина: ${war.casusBelliText}',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.45),
                 fontSize: 11,
                 height: 1.3,
               ),
@@ -300,7 +304,7 @@ class _WarSheetState extends State<WarSheet> {
               child: LinearProgressIndicator(
                 value: (controller.warGoalProgress(war.id) / 100).clamp(0, 1),
                 minHeight: 5,
-                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                backgroundColor: AppColors.text.withValues(alpha: 0.08),
                 color: const Color(0xFFFFD166),
               ),
             ),
@@ -311,7 +315,7 @@ class _WarSheetState extends State<WarSheet> {
               'Морская блокада противника: снабжение −'
               '${controller.blockadeAgainst(playerId)!.supplyLossPercent}%.',
               style: const TextStyle(
-                color: Color(0xFFFF9A9A),
+                color: Color(0xFFC0392B),
                 fontSize: 11,
                 height: 1.3,
               ),
@@ -349,7 +353,7 @@ class _WarSheetState extends State<WarSheet> {
                   : 'Можно высадиться на побережье противника или провести '
                         'экспедицию через территорию союзника.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.45),
                 fontSize: 10,
                 height: 1.35,
               ),
@@ -388,7 +392,7 @@ class _WarSheetState extends State<WarSheet> {
               'Линия соприкосновения не найдена: нет общей границы или '
               'активных боёв. Используй морскую высадку и экспедиции.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.5),
                 fontSize: 11,
                 height: 1.35,
               ),
@@ -405,10 +409,10 @@ class _WarSheetState extends State<WarSheet> {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.05),
+                      color: AppColors.text.withValues(alpha: 0.05),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
+                        color: AppColors.text.withValues(alpha: 0.08),
                       ),
                     ),
                     child: Text(
@@ -425,7 +429,7 @@ class _WarSheetState extends State<WarSheet> {
             'фронтов ${controller.warFronts.length}. '
             'Снабжение зависит от ресурсов, блокады и хода войны.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
               height: 1.35,
             ),
@@ -434,7 +438,7 @@ class _WarSheetState extends State<WarSheet> {
           Text(
             _expectedPeace(war),
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.55),
               fontSize: 11,
               height: 1.35,
             ),
@@ -533,7 +537,7 @@ class _WarSheetState extends State<WarSheet> {
             'Один бой за день с каждой стороны. Оккупация даёт 30% экономики '
             'региона, но растит недовольство. Мир возможен в любой момент.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.38),
+              color: AppColors.text.withValues(alpha: 0.38),
               fontSize: 10,
               height: 1.35,
             ),
@@ -585,7 +589,7 @@ class _WarSheetState extends State<WarSheet> {
           Text(
             _politicsHint(war, playerId),
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
               height: 1.35,
             ),
@@ -594,7 +598,7 @@ class _WarSheetState extends State<WarSheet> {
           Text(
             _mobilizationHint(),
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
               height: 1.35,
             ),
@@ -775,10 +779,10 @@ class _ScoreChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = score > 10
-        ? const Color(0xFF9FE3B0)
+        ? const Color(0xFF1E8E5A)
         : score < -10
-        ? const Color(0xFFFF9A9A)
-        : Colors.white70;
+        ? const Color(0xFFC0392B)
+        : AppColors.text.withValues(alpha: 0.7);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -813,7 +817,7 @@ class _WarMetric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.45),
               fontSize: 10,
             ),
           ),
@@ -838,7 +842,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,
@@ -860,7 +864,7 @@ class _MessageBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = good ? const Color(0xFF9FE3B0) : const Color(0xFFFFB4A9);
+    final color = good ? const Color(0xFF1E8E5A) : const Color(0xFFC0392B);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -904,13 +908,13 @@ class _EmptyState extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
+        color: AppColors.text.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Text(
         text,
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.5),
+          color: AppColors.text.withValues(alpha: 0.5),
           fontSize: 12,
           height: 1.4,
         ),

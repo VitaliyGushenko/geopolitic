@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:geopolitica/features/common/app_colors.dart';
 
 class TutorialDialog extends StatefulWidget {
   const TutorialDialog({super.key, required this.onFinish});
@@ -89,7 +90,7 @@ class _TutorialDialogState extends State<TutorialDialog> {
     return AlertDialog(
       title: Row(
         children: [
-          Icon(page.icon, color: const Color(0xFF9DB8FF)),
+          Icon(page.icon, color: const Color(0xFF3D5AFE)),
           const SizedBox(width: 10),
           Expanded(child: Text(page.title)),
         ],
@@ -112,7 +113,7 @@ class _TutorialDialogState extends State<TutorialDialog> {
                     decoration: BoxDecoration(
                       color: i == _index
                           ? const Color(0xFF6C8CFF)
-                          : Colors.white24,
+                          : AppColors.text.withValues(alpha: 0.24),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),

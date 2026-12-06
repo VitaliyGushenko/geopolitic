@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 
+import 'package:geopolitica/features/common/app_colors.dart';
+
 class StrategicAttackDialog extends StatefulWidget {
   const StrategicAttackDialog({
     super.key,
@@ -118,7 +120,7 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                   'Резерв: ${controller.armyReserve.toStringAsFixed(1)} тыс. · '
                   'гарнизон цели: ${selected.region.troops.toStringAsFixed(1)} тыс.',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
+                    color: AppColors.text.withValues(alpha: 0.55),
                     fontSize: 11,
                   ),
                 ),
@@ -162,7 +164,7 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                   Text(
                     estimate.reason!,
                     style: const TextStyle(
-                      color: Color(0xFFFFB4A9),
+                      color: Color(0xFFC0392B),
                       fontSize: 11,
                     ),
                   ),
@@ -175,7 +177,7 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                       : 'Экспедиция использует территорию военного союзника '
                             'как плацдарм и не требует вашей общей границы.',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.4),
+                    color: AppColors.text.withValues(alpha: 0.4),
                     fontSize: 10,
                     height: 1.35,
                   ),
