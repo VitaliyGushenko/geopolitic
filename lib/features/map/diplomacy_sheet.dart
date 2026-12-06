@@ -130,6 +130,15 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                 fontSize: 11,
                               ),
                             ),
+                            if (country.parentId.isNotEmpty)
+                              Text(
+                                'Зависимость: '
+                                '${game.state.countries[country.parentId]?.name ?? country.parentId}',
+                                style: const TextStyle(
+                                  color: Color(0xFFFFD166),
+                                  fontSize: 11,
+                                ),
+                              ),
                             if (!country.leader.isEmpty)
                               Text(
                                 '${country.leader.displayName} · '
@@ -877,73 +886,144 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
         : 'Противник значительно сильнее.';
 
     final cause = game.casusBelliFor(countryId);
+    final defenderRegions = game.state.regions.values
+        .where((region) => region.ownerId == countryId)
+        .toList(growable: false)
+      ..sort((a, b) => b.gdp.compareTo(a.gdp));
+    var selectedGoal = sim.WarGoalType.territory;
+    String? selectedRegionId =
+        defenderRegions.isEmpty ? null : defenderRegions.first.id;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Объявить войну: $name?'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Ваша армия: ${_num(yourArmy, 0)} тыс.'),
-              const SizedBox(height: 4),
-              Text(
-                known
-                    ? 'Армия противника: ${_num(enemyArmy, 0)} тыс.'
-                    : 'Армия противника: неизвестна',
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Военные союзники: у вас $yourAllies, у противника $enemyAllies',
-              ),
-              const SizedBox(height: 12),
-              Text(
-                assessment,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: ratio != null && ratio < 0.9
-                      ? const Color(0xFFFF9A9A)
-                      : const Color(0xFF9FE3B0),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocalState) => AlertDialog(
+          title: Text('Объявить войну: $name?'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Ваша армия: ${_num(yourArmy, 0)} тыс.'),
+                const SizedBox(height: 4),
+                Text(
+                  known
+                      ? 'Армия противника: ${_num(enemyArmy, 0)} тыс.'
+                      : 'Армия противника: неизвестна',
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Причина войны: ${cause.type.label.toLowerCase()}. '
-                '${cause.text}',
-                style: const TextStyle(
-                  color: Color(0xFFFFD166),
-                  fontSize: 12,
-                  height: 1.35,
+                const SizedBox(height: 4),
+                Text(
+                  'Военные союзники: у вас $yourAllies, у противника $enemyAllies',
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Война ухудшит отношения, снизит стабильность и начнёт '
-                'бои за регионы. Союзники противника могут вступить.',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  fontSize: 12,
-                  height: 1.35,
+                const SizedBox(height: 12),
+                Text(
+                  assessment,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: ratio != null && ratio < 0.9
+                        ? const Color(0xFFFF9A9A)
+                        : const Color(0xFF9FE3B0),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                Text(
+                  'Причина войны: ${cause.type.label.toLowerCase()}. '
+                  '${cause.text}',
+                  style: const TextStyle(
+                    color: Color(0xFFFFD166),
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<sim.WarGoalType>(
+                  key: ValueKey(selectedGoal),
+                  initialValue: selectedGoal,
+                  decoration: const InputDecoration(
+                    labelText: 'Цель войны',
+                    isDense: true,
+                  ),
+                  items: [
+                    for (final type in sim.WarGoalType.values)
+                      DropdownMenuItem(
+                        value: type,
+                        child: Text(
+                          type.label,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setLocalState(() {
+                      selectedGoal = value;
+                      if (value == sim.WarGoalType.territory &&
+                          selectedRegionId == null &&
+                          defenderRegions.isNotEmpty) {
+                        selectedRegionId = defenderRegions.first.id;
+                      }
+                    });
+                  },
+                ),
+                if (selectedGoal == sim.WarGoalType.territory) ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('$selectedGoal-$selectedRegionId'),
+                    initialValue: selectedRegionId,
+                    decoration: const InputDecoration(
+                      labelText: 'Регион требования',
+                      isDense: true,
+                    ),
+                    items: [
+                      for (final region in defenderRegions.take(30))
+                        DropdownMenuItem(
+                          value: region.id,
+                          child: Text(
+                            '${region.name} · ${formatMoney(region.gdp)}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setLocalState(() => selectedRegionId = value);
+                    },
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  'Война ухудшит отношения, снизит стабильность и начнёт '
+                  'бои за регионы. Союзники противника могут вступить.',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.6),
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Объявить'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Объявить'),
-          ),
-        ],
       ),
     );
     if (confirmed == true && mounted) {
-      _runWar(game.declareWar(countryId));
+      _runWar(
+        game.declareWar(
+          countryId,
+          goalType: selectedGoal,
+          goalRegionId:
+              selectedGoal == sim.WarGoalType.territory ? selectedRegionId : null,
+        ),
+      );
     }
   }
 

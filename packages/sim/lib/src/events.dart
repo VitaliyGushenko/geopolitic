@@ -2229,7 +2229,7 @@ EventTrigger? pickEventFor(WorldState state, String countryId) {
 WorldState maybeTriggerEvent(WorldState state) {
   if (state.gameEnd != null) return state;
   if (state.pendingEvent != null || state.day < 2) return state;
-  if (random01(state.seed, state.day, 'event-trigger') >= 0.07) {
+  if (random01(state.seed, state.day, 'event-trigger') >= 0.035) {
     return state;
   }
   final trigger = pickEventFor(state, state.playerCountryId);
@@ -2254,7 +2254,38 @@ WorldState maybeTriggerEvent(WorldState state) {
 
 WorldState autoResolvePendingEvent(WorldState state) {
   if (state.pendingEvent == null) return state;
-  return resolveEvent(state, 0);
+  final pending = state.pendingEvent!;
+  final event = eventById(pending.eventId);
+  if (event == null) return resolveEvent(state, 0);
+  return resolveEvent(state, _neutralChoiceIndex(event));
+}
+
+/// Вариант для авторазрешения события.
+///
+/// Раньше брался первый вариант, который часто был самым выгодным. Теперь
+/// выбирается «ответственный» вариант: он сохраняет стабильность и
+/// легитимность, но не получает бесплатный рост ВВП.
+int _neutralChoiceIndex(GameEvent event) {
+  var best = 0;
+  var bestScore = -double.infinity;
+  for (var index = 0; index < event.choices.length; index += 1) {
+    final effects = event.choices[index].effects;
+    final score =
+        effects.stability * 3 +
+        effects.legitimacy * 3 +
+        effects.eliteSupport * 0.5 +
+        effects.socialShare * 50 +
+        effects.infrastructure * 0.5 +
+        effects.gdpShare.clamp(0.0, 0.02) * 20 -
+        (-effects.gdpShare).clamp(0.0, 0.02) * 100 -
+        effects.debtShare * 100 -
+        effects.treasuryShare.abs() * 20;
+    if (score > bestScore) {
+      bestScore = score;
+      best = index;
+    }
+  }
+  return best;
 }
 
 WorldState resolveEvent(WorldState state, int choiceIndex) {
@@ -2300,6 +2331,9 @@ WorldState resolveEvent(WorldState state, int choiceIndex) {
 /// разницу между вариантами выбора.
 const double _eventTreasuryScale = 0.18;
 
+/// Доля изменения ВВП от события, которая реально применяется.
+const double _eventGdpScale = 0.5;
+
 /// Фактическое изменение казны от события.
 ///
 /// Значение масштабируется, а жёсткий предел в пять дней доходов остаётся
@@ -2337,7 +2371,7 @@ WorldState applyEventChoice(
   final updated = country.copyWith(
     treasury: treasury,
     debt: math.max(0.0, debt),
-    gdp: math.max(0.1, country.gdp * (1 + effects.gdpShare)),
+    gdp: math.max(0.1, country.gdp * (1 + effects.gdpShare * _eventGdpScale)),
     stability: (country.stability + effects.stability).clamp(0.0, 100.0),
     legitimacy: (country.legitimacy + effects.legitimacy).clamp(0.0, 100.0),
     corruption: (country.corruption + effects.corruption).clamp(0.0, 100.0),
@@ -2362,7 +2396,7 @@ WorldState applyEventChoice(
 
   final regions = <String, RegionState>{...state.regions};
   if (effects.gdpShare != 0) {
-    final factor = 1 + effects.gdpShare;
+    final factor = 1 + effects.gdpShare * _eventGdpScale;
     for (final entry in state.regions.entries) {
       if (entry.value.ownerId != countryId) continue;
       regions[entry.key] = entry.value.copyWith(

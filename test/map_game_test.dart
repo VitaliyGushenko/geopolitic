@@ -150,6 +150,12 @@ void main() {
       await tester.tap(find.byTooltip('Закрыть'));
       await tester.pumpAndSettle();
     }
+    if (find.text('Отклонить').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Отклонить'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
 
     expect(find.textContaining('день 2'), findsOneWidget);
     expect(tester.takeException(), isNull);

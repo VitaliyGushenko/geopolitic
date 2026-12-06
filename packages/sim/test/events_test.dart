@@ -108,7 +108,14 @@ void main() {
     }
 
     expect(state.pendingEvent, isNotNull);
-    expect(state.news.any((item) => item.title.startsWith('Событие:')), isTrue);
+    expect(
+      state.news.any(
+        (item) =>
+            item.title.startsWith('Событие:') ||
+            item.title.startsWith('Цепочка:'),
+      ),
+      isTrue,
+    );
   });
 
   test('выбор события применяет эффекты и закрывает событие', () {

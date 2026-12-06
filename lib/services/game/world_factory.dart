@@ -76,6 +76,7 @@ class WorldFactory {
         manpower: populationM * 0.005,
         army: populationM * 2,
         sovereign: country.sovereign,
+        parentId: parentCountryFor(country.id),
         aiProfile: aiProfileFor(20271231, country.id),
       );
       countries[country.id] = base.copyWith(
@@ -198,6 +199,11 @@ class WorldFactory {
       final meta = map.country(entry.key);
       if (meta == null) continue;
       var country = entry.value;
+      final parentId = parentCountryFor(entry.key);
+      if (country.parentId != parentId) {
+        country = country.copyWith(parentId: parentId);
+        changed = true;
+      }
       if (meta.sovereign != country.sovereign) {
         country = country.copyWith(sovereign: meta.sovereign);
         changed = true;

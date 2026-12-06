@@ -50,6 +50,65 @@ const Set<String> landlockedCountryIds = {
   'KAS',
 };
 
+/// Зависимые территории и их суверенная страна-опекун.
+///
+/// Natural Earth отдаёт их отдельными странами; в симуляции они не должны
+/// вести самостоятельную внешнюю политику, но остаются на карте и могут
+/// быть заняты. Если родителя нет в списке, parentId остаётся пустым.
+const Map<String, String> dependentTerritoryParents = {
+  'MAF': 'FRA',
+  'SXM': 'NLD',
+  'USG': 'USA',
+  'GIB': 'GBR',
+  'HKG': 'CHN',
+  'NCL': 'FRA',
+  'CUW': 'NLD',
+  'ABW': 'NLD',
+  'TCA': 'GBR',
+  'SPM': 'FRA',
+  'GRL': 'DNK',
+  'PCN': 'GBR',
+  'PYF': 'FRA',
+  'ATF': 'FRA',
+  'UMI': 'USA',
+  'MSR': 'GBR',
+  'VIR': 'USA',
+  'BLM': 'FRA',
+  'PRI': 'USA',
+  'AIA': 'GBR',
+  'VGB': 'GBR',
+  'CYM': 'GBR',
+  'BMU': 'GBR',
+  'HMD': 'AUS',
+  'SHN': 'GBR',
+  'JEY': 'GBR',
+  'GGY': 'GBR',
+  'IMN': 'GBR',
+  'ALD': 'FIN',
+  'FRO': 'DNK',
+  'IOA': 'AUS',
+  'IOT': 'GBR',
+  'NFK': 'AUS',
+  'COK': 'NZL',
+  'WLF': 'FRA',
+  'SGS': 'GBR',
+  'FLK': 'GBR',
+  'NIU': 'NZL',
+  'ASM': 'USA',
+  'GUM': 'USA',
+  'MNP': 'USA',
+  'CSI': 'AUS',
+  'CLP': 'FRA',
+  'MAC': 'CHN',
+  'ATC': 'AUS',
+  'ESB': 'ESP',
+  'PSX': 'PSE',
+  'WSB': 'PSE',
+};
+
+String parentCountryFor(String countryId) =>
+    dependentTerritoryParents[countryId] ?? '';
+
 bool isLandlockedCountryId(String countryId) =>
     landlockedCountryIds.contains(countryId);
 

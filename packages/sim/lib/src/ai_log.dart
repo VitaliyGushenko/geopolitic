@@ -21,6 +21,6 @@ WorldState recordAiDecision(
     factors: factors,
   );
   return state.copyWith(
-    aiDecisions: [record, ...state.aiDecisions].take(120).toList(growable: false),
+    aiDecisions: [record, ...state.aiDecisions].take(300).toList(growable: false),
   );
 }

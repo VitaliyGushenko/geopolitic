@@ -27,6 +27,7 @@ class _WorldChronicleSheet extends StatefulWidget {
 class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
   bool _onlyMajor = false;
   bool _onlyMine = false;
+  String _decisionFilter = 'all';
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +56,13 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                   )
                   .toList(growable: false);
               final decisions = widget.controller.recentAiDecisions;
+              final filteredDecisions = decisions
+                  .where(
+                    (decision) =>
+                        _decisionFilter == 'all' ||
+                        _decisionGroup(decision.action) == _decisionFilter,
+                  )
+                  .toList(growable: false);
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
@@ -119,15 +127,51 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                   ],
                   if (decisions.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    const Text(
-                      'Решения ИИ',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Решения ИИ (${filteredDecisions.length})',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        DropdownButton<String>(
+                          value: _decisionFilter,
+                          isDense: true,
+                          dropdownColor: const Color(0xFF1A2438),
+                          style: const TextStyle(fontSize: 11),
+                          items: const [
+                            DropdownMenuItem(value: 'all', child: Text('Все')),
+                            DropdownMenuItem(value: 'war', child: Text('Война')),
+                            DropdownMenuItem(
+                              value: 'diplomacy',
+                              child: Text('Дипломатия'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'intel',
+                              child: Text('Разведка'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'economy',
+                              child: Text('Экономика'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'politics',
+                              child: Text('Политика'),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() => _decisionFilter = value);
+                          },
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 6),
-                    for (final decision in decisions) ...[
+                    for (final decision in filteredDecisions) ...[
                       Text(
                         'День ${decision.day + 1} · ${decision.action}',
                         style: TextStyle(
@@ -149,6 +193,27 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
         ),
       ),
     );
+  }
+
+  String _decisionGroup(String action) {
+    switch (action) {
+      case 'war':
+      case 'peace':
+        return 'war';
+      case 'diplomacy':
+      case 'treaty':
+      case 'alliance':
+      case 'embargo':
+      case 'sanction':
+        return 'diplomacy';
+      case 'intel':
+        return 'intel';
+      case 'economy':
+      case 'fortification':
+        return 'economy';
+      default:
+        return 'politics';
+    }
   }
 }
 

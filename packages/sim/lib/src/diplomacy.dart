@@ -432,6 +432,67 @@ DiplomacyOutcome proposeTreaty(
 
   var next = _spendInfluence(state, type.influenceCost);
   if (!decision.accepted) {
+    // Встречное предложение: если страна не готова к торговому договору,
+    // но готова к пакту о ненападении (или наоборот), она предлагает
+    // более реалистичный вариант вместо простого отказа.
+    TreatyType? counterType;
+    if (type == TreatyType.tradeAgreement &&
+        relation >= TreatyType.nonAggressionPact.relationThreshold &&
+        !hasTreaty(
+          state,
+          state.playerCountryId,
+          other,
+          TreatyType.nonAggressionPact,
+        )) {
+      counterType = TreatyType.nonAggressionPact;
+    } else if (type == TreatyType.nonAggressionPact &&
+        relation >= TreatyType.tradeAgreement.relationThreshold &&
+        !hasTreaty(
+          state,
+          state.playerCountryId,
+          other,
+          TreatyType.tradeAgreement,
+        )) {
+      counterType = TreatyType.tradeAgreement;
+    }
+    if (counterType != null && next.pendingNote == null) {
+      final counterDecision = treatyDecision(next, other, counterType);
+      if (counterDecision.accepted) {
+        next = next.copyWith(
+          pendingNote: PendingNote(
+            id: 'counter|$other|${next.day}',
+            kind: NoteKind.treatyOffer,
+            fromCountryId: other,
+            day: next.day,
+            treatyCode: counterType.code,
+            text:
+                'Мы не готовы к ${type.label.toLowerCase()}, но предлагаем '
+                '${counterType.label.toLowerCase()} как первый шаг.',
+          ),
+          news: [
+            NewsItem(
+              day: next.day,
+              title: 'Встречное предложение',
+              body:
+                  '${_countryName(next, other)} предлагает '
+                  '${counterType.label.toLowerCase()} вместо '
+                  '${type.label.toLowerCase()}.',
+              type: 'diplomacy',
+              importance: NewsImportance.major,
+            ),
+            ...next.news,
+          ].take(80).toList(growable: false),
+        );
+        return _success(
+          next,
+          '${_countryName(next, other)} предлагает '
+          '${counterType.label.toLowerCase()} вместо '
+          '${type.label.toLowerCase()}.',
+          accepted: false,
+          decision: decision,
+        );
+      }
+    }
     next = _withNews(
       next,
       title: 'Предложение отклонено',
@@ -662,6 +723,7 @@ DiplomacyOutcome imposeSanctions(WorldState state, String other) {
   final relationDelta = brokeAlliance ? -30 : -20;
 
   var next = _spendInfluence(state, 1);
+  next = breakAllianceBetween(next, player.id, other);
   next = next.copyWith(treaties: kept);
   next = _changeRelation(next, other, relationDelta);
   next = next.copyWith(

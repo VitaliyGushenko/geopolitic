@@ -96,10 +96,11 @@ double fortificationCost(
   WorldState state,
   String regionId, {
   double amount = 2,
+  String? countryId,
 }) {
   final region = state.regions[regionId];
-  final country = state.player;
-  if (region == null) return 0;
+  final country = state.countries[countryId ?? state.playerCountryId];
+  if (region == null || country == null) return 0;
   final share = (amount / 2).clamp(0.5, 10.0);
   return math.max(0.001, country.gdp * 0.001 * share);
 }
@@ -109,16 +110,31 @@ FortificationOutcome buildFortification(
   WorldState state,
   String regionId, {
   double amount = 2,
+}) => buildFortificationFor(
+  state,
+  state.playerCountryId,
+  regionId,
+  amount: amount,
+);
+
+/// Строит укрепления в регионе страны [countryId]. Используется игроком и ИИ.
+FortificationOutcome buildFortificationFor(
+  WorldState state,
+  String countryId,
+  String regionId, {
+  double amount = 2,
+  bool withNews = true,
 }) {
   final region = state.regions[regionId];
-  if (region == null) {
+  final country = state.countries[countryId];
+  if (region == null || country == null) {
     return FortificationOutcome(
       state: state,
       ok: false,
       message: 'Регион не найден',
     );
   }
-  if (region.controllerId != state.playerCountryId) {
+  if (region.controllerId != countryId) {
     return FortificationOutcome(
       state: state,
       ok: false,
@@ -133,8 +149,13 @@ FortificationOutcome buildFortification(
     );
   }
   final add = math.min(amount, maxFortification - region.fortification);
-  final cost = fortificationCost(state, regionId, amount: add);
-  if (state.player.treasury < cost) {
+  final cost = fortificationCost(
+    state,
+    regionId,
+    amount: add,
+    countryId: countryId,
+  );
+  if (country.treasury < cost) {
     return FortificationOutcome(
       state: state,
       ok: false,
@@ -151,9 +172,16 @@ FortificationOutcome buildFortification(
   );
   next = _updateCountry(
     next,
-    state.playerCountryId,
+    countryId,
     (country) => country.copyWith(treasury: country.treasury - cost),
   );
+  if (!withNews) {
+    return FortificationOutcome(
+      state: next,
+      ok: true,
+      message: 'Укрепления построены',
+    );
+  }
   next = _withNews(
     next,
     title: 'Укрепления',
@@ -494,9 +522,14 @@ String? warDeclarationBlockBetween(
   if (attacker == null || defender == null) {
     return 'Страна не найдена';
   }
-  if (!attacker.sovereign || !defender.sovereign) {
+  if (!attacker.sovereign) {
     return 'Несуверенная территория не ведёт самостоятельную войну';
   }
+  if (defender.parentId == attackerId) {
+    return 'Это ваша зависимая территория';
+  }
+  // Несуверенные территории можно занять: иначе Гибралтар, Гонконг и
+  // Гренландия навсегда остаются неуязвимыми декорациями.
   if (warBetween(state, attackerId, defenderId) != null) {
     return 'Война с этой страной уже идёт';
   }
@@ -544,16 +577,23 @@ CasusBelli casusBelliFor(
   final relation = relationBetween(state, attackerId, defenderId);
   final defenderSanctioned = hasSanctionsBy(state, defenderId, attackerId);
   final attackerSanctioned = hasSanctionsBy(state, attackerId, defenderId);
+  final attackerExports = resourceExports(attackerId, state: state);
+  final defenderExports = resourceExports(defenderId, state: state);
+  final resourceRivalry =
+      defenderExports.difference(attackerExports).isNotEmpty &&
+      relation <= -20;
+  final historical =
+      (attacker?.memory.grudgeOf(defenderId) ?? 0) >= 25 || relation <= -80;
 
   final type = defenderSanctioned || attackerSanctioned
       ? CasusBelliType.sanctions
-      : relation <= -80
+      : historical
       ? CasusBelliType.historical
       : relation <= -60 && sharesBorder(state, attackerId, defenderId)
       ? CasusBelliType.security
       : relation <= -30 && sharesBorder(state, attackerId, defenderId)
       ? CasusBelliType.border
-      : (defender?.gdp ?? 0) > (attacker?.gdp ?? 0) * 1.2
+      : resourceRivalry
       ? CasusBelliType.resources
       : (attacker?.continent.isNotEmpty ?? false) &&
             attacker?.continent == defender?.continent &&
@@ -649,12 +689,78 @@ WarGoal warGoalFor(
   );
 }
 
+/// Цель войны, выбранная игроком.
+///
+/// Для территориальных требований нужен регион цели; если он не передан,
+/// выбирается лучший приграничный регион, как и в автоматической цели.
+WarGoal warGoalForSelection(
+  WorldState state,
+  String attackerId,
+  String defenderId,
+  WarGoalType type, {
+  String? regionId,
+}) {
+  final defender = state.countries[defenderId];
+  final defenderName = defender?.name ?? defenderId;
+  if (type != WarGoalType.territory) {
+    final text = switch (type) {
+      WarGoalType.reparations =>
+        'Добиться репараций и ослабления $defenderName.',
+      WarGoalType.demilitarization =>
+        'Заставить $defenderName свернуть наступательный военный потенциал.',
+      WarGoalType.regimeChange =>
+        'Добиться смены режима в $defenderName.',
+      WarGoalType.territory => '',
+    };
+    return WarGoal(type: type, text: text);
+  }
+
+  RegionState? region;
+  if (regionId != null) {
+    final candidate = state.regions[regionId];
+    if (candidate != null && candidate.ownerId == defenderId) {
+      region = candidate;
+    }
+  }
+  if (region == null) {
+    var bestScore = -1.0;
+    for (final candidate in state.regions.values) {
+      if (candidate.ownerId != defenderId) continue;
+      var borders = false;
+      for (final neighborId in candidate.neighbors) {
+        if (state.regions[neighborId]?.controllerId == attackerId) {
+          borders = true;
+          break;
+        }
+      }
+      final score = candidate.gdp + (borders ? 10000 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        region = candidate;
+      }
+    }
+  }
+  if (region == null) {
+    return const WarGoal(
+      type: WarGoalType.reparations,
+      text: 'Добиться репараций: у противника нет доступных регионов.',
+    );
+  }
+  return WarGoal(
+    type: WarGoalType.territory,
+    regionId: region.id,
+    regionName: region.name,
+    text: 'Установить контроль над регионом ${region.name}.',
+  );
+}
+
 WarOutcome declareWarBetween(
   WorldState state,
   String attackerId,
   String defenderId, {
   bool playerInitiated = false,
   CasusBelli? casusBelli,
+  WarGoal? goal,
 }) {
   final block = warDeclarationBlockBetween(state, attackerId, defenderId);
   if (block != null) {
@@ -696,7 +802,8 @@ WarOutcome declareWarBetween(
 
   final defenderAlliance = militaryAllianceOf(next, defenderId);
   final reason = casusBelli ?? casusBelliFor(next, attackerId, defenderId);
-  final goal = warGoalFor(next, attackerId, defenderId, reason);
+  final selectedGoal = goal ??
+      warGoalFor(next, attackerId, defenderId, reason);
   var war = War.start(
     attackerId: attackerId,
     defenderId: defenderId,
@@ -704,7 +811,7 @@ WarOutcome declareWarBetween(
     defenderAllianceId: defenderAlliance?.id ?? '',
     casusBelliCode: reason.type.code,
     casusBelliText: reason.text,
-    goal: goal,
+    goal: selectedGoal,
   );
   next = next.copyWith(wars: [...next.wars, war]);
 
@@ -737,6 +844,30 @@ WarOutcome declareWarBetween(
     }
   }
 
+  // Зависимую территорию защищает суверенная страна-опекун.
+  final parentId = defender.parentId;
+  if (parentId.isNotEmpty &&
+      parentId != attackerId &&
+      parentId != defenderId &&
+      next.countries.containsKey(parentId) &&
+      !defenderAllies.contains(parentId) &&
+      !next.wars.any(
+        (w) => w.involves(parentId) && w.involves(attackerId),
+      )) {
+    defenderAllies.add(parentId);
+    next = _changeRelationBetween(next, attackerId, parentId, -20);
+    war = war.copyWith(defenderAllies: defenderAllies);
+    next = _replaceWar(next, war);
+    next = _withNews(
+      next,
+      title: 'Опекун вступает в войну',
+      body:
+          '${_countryName(next, parentId)} вступает в войну на стороне '
+          'своей территории ${_countryName(next, defenderId)}.',
+      importance: NewsImportance.breaking,
+    );
+  }
+
   next = _withNews(
     next,
     title: 'Война объявлена',
@@ -758,16 +889,31 @@ WarOutcome declareWarBetween(
   );
 }
 
-WarOutcome declareWar(WorldState state, String targetId) {
+WarOutcome declareWar(
+  WorldState state,
+  String targetId, {
+  WarGoalType? goalType,
+  String? goalRegionId,
+}) {
   final block = warDeclarationBlock(state, targetId);
   if (block != null) {
     return WarOutcome(state: state, ok: false, accepted: false, message: block);
   }
+  final goal = goalType == null
+      ? null
+      : warGoalForSelection(
+          state,
+          state.playerCountryId,
+          targetId,
+          goalType,
+          regionId: goalRegionId,
+        );
   return declareWarBetween(
     state,
     state.playerCountryId,
     targetId,
     playerInitiated: true,
+    goal: goal,
   );
 }
 
@@ -1647,6 +1793,8 @@ int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
       .round();
   switch (offer) {
     case PeaceOffer.whitePeace:
+      if (score >= -15) return 100;
+      return (85 + score).clamp(0, 100).round();
     case PeaceOffer.capitulate:
       return 100;
     case PeaceOffer.reparations:
@@ -1813,6 +1961,10 @@ WorldState _transferRegion(
       region.id: region.copyWith(
         ownerId: newOwnerId,
         occupierId: '',
+        // Гарнизон остаётся только у того, кто и так контролирует регион.
+        // Иначе после передачи региона у нового владельца появлялись бы
+        // «бесплатные» войска, не входящие в его армию.
+        troops: region.controllerId == newOwnerId ? region.troops : 0,
         unrest: math.min(100.0, region.unrest + 10),
       ),
     },
@@ -1875,6 +2027,23 @@ PeaceOutcome proposePeace(
   final enemyLeader = war.opponentLeaderOf(state.playerCountryId);
 
   if (offer == PeaceOffer.whitePeace) {
+    final chance = peaceAcceptanceChance(state, war, offer);
+    final accepted =
+        chance >= 100 ||
+        random01(
+              state.seed,
+              state.day,
+              'peace|${war.id}|white|$score',
+            ) <
+            chance / 100;
+    if (!accepted) {
+      return _peaceSuccess(
+        state,
+        '${_countryName(state, enemyLeader)} отклонила белый мир: '
+        'военный счёт $score (шанс был $chance%).',
+        accepted: false,
+      );
+    }
     final returned = _troopsReturnedToReserve(
       state,
       war,
@@ -3098,7 +3267,7 @@ WorldState advanceWarDay(WorldState state, int day) {
       continue;
     }
 
-    if (day - current.fullOccupationSince! < 30 || war.defenderId == playerId) {
+    if (day - current.fullOccupationSince! < 30) {
       continue;
     }
     // Войны ИИ против ИИ завершает мирный договор, а не автоматическая

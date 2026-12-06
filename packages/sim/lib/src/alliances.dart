@@ -709,6 +709,82 @@ AllianceOutcome leaveAlliance(
   return _success(next, 'Вы вышли из союза «${alliance.name}».');
 }
 
+/// Разрывает союзы, в которых состоят одновременно [a] и [b].
+///
+/// Нужно для санкций и эмбарго: нельзя одновременно быть в военном блоке
+/// и вводить против партнёра ограничения.
+/// Игрок принимает предложение союза от ИИ.
+AllianceOutcome acceptAllianceOffer(WorldState state) {
+  final note = state.pendingNote;
+  if (note == null || note.kind != NoteKind.allianceOffer) {
+    return _failure(state, 'Нет предложения союза');
+  }
+  final type =
+      AllianceType.fromCode(note.treatyCode) ?? AllianceType.military;
+  final cleared = state.copyWith(clearPendingNote: true);
+  final outcome = createAlliance(
+    cleared,
+    state.playerCountryId,
+    note.fromCountryId,
+    type,
+    _twoMemberName(cleared, state.playerCountryId, note.fromCountryId),
+  );
+  if (!outcome.ok) {
+    return _failure(outcome.state, outcome.message);
+  }
+  return _success(outcome.state, outcome.message);
+}
+
+/// Игрок отклоняет предложение союза от ИИ.
+AllianceOutcome declineAllianceOffer(WorldState state) {
+  final note = state.pendingNote;
+  if (note == null || note.kind != NoteKind.allianceOffer) {
+    return _failure(state, 'Нет предложения союза');
+  }
+  final next = state.copyWith(clearPendingNote: true);
+  return _success(
+    next,
+    'Предложение союза от ${_countryName(next, note.fromCountryId)} отклонено.',
+    accepted: false,
+  );
+}
+
+WorldState breakAllianceBetween(WorldState state, String a, String b) {
+  var next = state;
+  for (final alliance in [...state.alliances]) {
+    if (!alliance.involves(a) || !alliance.involves(b)) continue;
+    final remaining = alliance.members
+        .where((member) => member != a && member != b)
+        .toList(growable: false);
+    if (remaining.length < 2) {
+      next = _removeAlliance(next, alliance.id);
+      next = _withNews(
+        next,
+        title: 'Союз распущен',
+        body:
+            '«${alliance.name}» прекратил существование после разрыва '
+            'между ${_countryName(next, a)} и ${_countryName(next, b)}.',
+      );
+      continue;
+    }
+    final founderId = remaining.contains(alliance.founderId)
+        ? alliance.founderId
+        : remaining.first;
+    next = _replaceAlliance(
+      next,
+      alliance.copyWith(members: remaining, founderId: founderId),
+    );
+    next = _withNews(
+      next,
+      title: 'Разрыв в союзе',
+      body:
+          '${_countryName(next, a)} и ${_countryName(next, b)} вышли из '
+          '«${alliance.name}» из-за санкций.',
+    );
+  }
+  return next;
+}
+
 WorldState _removeRequest(
   WorldState state,
   String allianceId,
@@ -1286,23 +1362,39 @@ WorldState migrateLegacyTreaties(WorldState state) {
 }
 
 double allianceGrowthBonus(WorldState state, String countryId) {
+  // Торговый блок не должен быть бесплатным ускорителем: бонус небольшой
+  // и отключается войной или санкциями против страны.
+  if (state.wars.any((war) => war.involves(countryId))) return 0;
+  if (state.sanctions.any(
+    (sanction) =>
+        sanction.targetId == countryId && sanction.isActiveOn(state.day),
+  )) {
+    return 0;
+  }
   var bonus = 0.0;
   for (final alliance in state.alliances) {
     if (!alliance.involves(countryId) || alliance.type != AllianceType.trade) {
       continue;
     }
-    bonus += (alliance.members.length - 1) * 0.004;
+    bonus += (alliance.members.length - 1) * 0.002;
   }
-  return bonus.clamp(0.0, 0.02);
+  return bonus.clamp(0.0, 0.01);
 }
 
 double allianceTechBonus(WorldState state, String countryId) {
+  if (state.wars.any((war) => war.involves(countryId))) return 0;
+  if (state.sanctions.any(
+    (sanction) =>
+        sanction.targetId == countryId && sanction.isActiveOn(state.day),
+  )) {
+    return 0;
+  }
   var bonus = 0.0;
   for (final alliance in state.alliances) {
     if (!alliance.involves(countryId) || alliance.type != AllianceType.trade) {
       continue;
     }
-    bonus += (alliance.members.length - 1) * 0.0005;
+    bonus += (alliance.members.length - 1) * 0.0001;
   }
-  return bonus.clamp(0.0, 0.004);
+  return bonus.clamp(0.0, 0.001);
 }

@@ -42,8 +42,9 @@ class _NoteDialog extends StatelessWidget {
     final fromName =
         state.countries[note.fromCountryId]?.name ?? note.fromCountryId;
     final isTreaty = note.kind == sim.NoteKind.treatyOffer;
+    final isAlliance = note.kind == sim.NoteKind.allianceOffer;
     final treatyType = sim.TreatyType.fromCode(note.treatyCode);
-    final factors = isTreaty
+    final factors = isTreaty || isAlliance
         ? const <sim.DecisionFactor>[]
         : sim.troopWarningFactors(state, note);
 
@@ -130,17 +131,21 @@ class _NoteDialog extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: isTreaty
+                    color: isTreaty || isAlliance
                         ? const Color(0xFFE8EFE4)
                         : const Color(0xFFF4DFDA),
                     border: Border.all(
-                      color: isTreaty
+                      color: isTreaty || isAlliance
                           ? const Color(0xFF7DA58A)
                           : const Color(0xFFC58A7D),
                     ),
                   ),
                   child: Text(
-                    isTreaty
+                    isAlliance
+                        ? 'Предложение: военный союз\n'
+                              'Отношения: '
+                              '${sim.relationBetween(state, state.playerCountryId, note.fromCountryId)}'
+                        : isTreaty
                         ? 'Предложение: '
                               '${treatyType?.label ?? 'договор'}\n'
                               'Отношения: '
@@ -212,22 +217,32 @@ class _NoteDialog extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     TextButton(
-                      onPressed: isTreaty
+                      onPressed: isAlliance
+                          ? () => _answerAlliance(context, accept: false)
+                          : isTreaty
                           ? () => _answerTreaty(context, accept: false)
                           : () => _answer(context, withdraw: false),
                       style: TextButton.styleFrom(foregroundColor: ink),
-                      child: Text(isTreaty ? 'Отклонить' : 'Оставить войска'),
+                      child: Text(
+                        isAlliance || isTreaty
+                            ? 'Отклонить'
+                            : 'Оставить войска',
+                      ),
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
-                      onPressed: isTreaty
+                      onPressed: isAlliance
+                          ? () => _answerAlliance(context, accept: true)
+                          : isTreaty
                           ? () => _answerTreaty(context, accept: true)
                           : () => _answer(context, withdraw: true),
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFF3D7A4B),
                         foregroundColor: Colors.white,
                       ),
-                      child: Text(isTreaty ? 'Принять' : 'Отвести войска'),
+                      child: Text(
+                        isAlliance || isTreaty ? 'Принять' : 'Отвести войска',
+                      ),
                     ),
                   ],
                 ),
@@ -248,6 +263,13 @@ class _NoteDialog extends StatelessWidget {
     final outcome = accept
         ? controller.acceptTreatyOffer()
         : controller.declineTreatyOffer();
+    Navigator.of(context).pop(outcome.message);
+  }
+
+  void _answerAlliance(BuildContext context, {required bool accept}) {
+    final outcome = accept
+        ? controller.acceptAllianceOffer()
+        : controller.declineAllianceOffer();
     Navigator.of(context).pop(outcome.message);
   }
 }

@@ -140,7 +140,7 @@ class _HomePageState extends State<HomePage> {
                       Expanded(
                         child: _InfoCard(
                           icon: Icons.flag_outlined,
-                          title: 'M11 · Страны',
+                          title: 'Страны и флаги',
                           text: 'Флаги в интерфейсе и стартовые отношения по реальным союзам и соперничествам.',
                         ),
                       ),
@@ -148,7 +148,7 @@ class _HomePageState extends State<HomePage> {
                       Expanded(
                         child: _InfoCard(
                           icon: Icons.psychology_outlined,
-                          title: 'M7 · Стратегия стран',
+                          title: 'Стратегия стран',
                           text: 'Профили стран, бюджеты, дипломатия, войны, бои и мир. Сложность влияет на агрессию.',
                         ),
                       ),

@@ -183,7 +183,7 @@ class GameController extends ChangeNotifier {
   }
 
   List<sim.AiDecisionRecord> get recentAiDecisions =>
-      _state.aiDecisions.take(6).toList(growable: false);
+      _state.aiDecisions.take(100).toList(growable: false);
 
   sim.GameEnd? get gameEnd => _state.gameEnd;
 
@@ -382,6 +382,12 @@ class GameController extends ChangeNotifier {
   sim.DiplomacyOutcome declineTreatyOffer() =>
       _applyDiplomacy(sim.declineTreatyOffer(_state));
 
+  sim.AllianceOutcome acceptAllianceOffer() =>
+      _applyAlliance(sim.acceptAllianceOffer(_state));
+
+  sim.AllianceOutcome declineAllianceOffer() =>
+      _applyAlliance(sim.declineAllianceOffer(_state));
+
   sim.DiplomacyOutcome improveRelations(String other) =>
       _applyDiplomacy(sim.improveRelations(_state, other));
 
@@ -544,8 +550,17 @@ class GameController extends ChangeNotifier {
   sim.CasusBelli casusBelliFor(String other) =>
       sim.casusBelliFor(_state, _state.playerCountryId, other);
 
-  sim.WarOutcome declareWar(String other) {
-    final outcome = sim.declareWar(_state, other);
+  sim.WarOutcome declareWar(
+    String other, {
+    sim.WarGoalType? goalType,
+    String? goalRegionId,
+  }) {
+    final outcome = sim.declareWar(
+      _state,
+      other,
+      goalType: goalType,
+      goalRegionId: goalRegionId,
+    );
     _state = outcome.state;
     if (outcome.ok && outcome.warId != null) {
       // Мир сразу реагирует на новое нападение: осуждение и санкции.

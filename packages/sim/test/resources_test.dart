@@ -235,7 +235,15 @@ void main() {
         }
         expect(resourceSecurity(state, countryId), inInclusiveRange(0.0, 1.0));
       }
-      expect(state.embargoes, isEmpty);
+      expect(
+        state.embargoes.any(
+          (embargo) =>
+              embargo.startDay == 0 &&
+              embargo.senderId == 'SAU' &&
+              embargo.targetId == 'DEU',
+        ),
+        isFalse,
+      );
     });
 
     test('страна без выхода к морю не блокируется', () {

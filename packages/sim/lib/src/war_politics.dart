@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'ai_log.dart';
+import 'alliances.dart';
 import 'decisions.dart';
 import 'diplomacy.dart';
 import 'mobilization.dart';
@@ -333,6 +334,7 @@ WorldState _condemnAttacker(
           : country.gdp >= attacker.gdp * 2
           ? 2
           : 1;
+      next = breakAllianceBetween(next, country.id, war.attackerId);
       next = next.copyWith(
         sanctions: [
           ...next.sanctions,
@@ -346,6 +348,37 @@ WorldState _condemnAttacker(
         ],
       );
       sanctioners.add(country.name);
+
+      // Коалиционные санкции: союзники санкционера с враждебным
+      // отношением к агрессору присоединяются к ограничениям.
+      for (final alliance in state.alliances) {
+        if (!alliance.involves(country.id)) continue;
+        for (final memberId in alliance.members) {
+          if (memberId == country.id || memberId == war.attackerId) continue;
+          final member = next.countries[memberId];
+          if (member == null ||
+              member.collapsed ||
+              !member.sovereign ||
+              hasSanctionsBy(next, memberId, war.attackerId) ||
+              sameMilitaryAlliance(next, memberId, war.attackerId) ||
+              relationBetween(next, memberId, war.attackerId) > -20) {
+            continue;
+          }
+          next = next.copyWith(
+            sanctions: [
+              ...next.sanctions,
+              Sanction(
+                senderId: memberId,
+                targetId: war.attackerId,
+                startDay: next.day,
+                expiresDay: next.day + 180,
+                severity: 1,
+              ),
+            ],
+          );
+          sanctioners.add(member.name);
+        }
+      }
     }
   }
   next = _updateCountry(
@@ -876,6 +909,19 @@ WorldState aiMediateWars(WorldState state) {
       minRelationB: 20,
     );
     if (mediatorId == null) continue;
+    // Посредник не заканчивает войну в одностороннем порядке: нужен
+    // взаимный тупик или истощение обеих сторон.
+    final attackerScore = warScoreFor(next, war, war.attackerId);
+    final defenderScore = warScoreFor(next, war, war.defenderId);
+    final attackerExhaustion = warExhaustion(next, war, war.attackerId);
+    final defenderExhaustion = warExhaustion(next, war, war.defenderId);
+    final exhausted =
+        attackerExhaustion >= 0.45 && defenderExhaustion >= 0.45;
+    final stalemate =
+        state.day - war.startDay >= 120 &&
+        attackerScore.abs() < 15 &&
+        defenderScore.abs() < 15;
+    if (!exhausted && !stalemate) continue;
     final current = warById(next, war.id);
     if (current == null) continue;
     final mediatorName = _name(next, mediatorId);

@@ -564,6 +564,7 @@ class CountryState {
     required this.manpower,
     this.army = 0,
     this.sovereign = true,
+    this.parentId = '',
     this.collapsed = false,
     this.aiProfile = AiProfile.opportunist,
     this.armyMovementUsed = 0,
@@ -641,6 +642,9 @@ class CountryState {
   /// заморские владения) не должны вести самостоятельную внешнюю политику.
   final bool sovereign;
 
+  /// Суверенная страна-опекун для зависимой территории; пусто — нет.
+  final String parentId;
+
   /// Страна потеряла все регионы и больше не участвует в мировой политике.
   final bool collapsed;
 
@@ -712,6 +716,7 @@ class CountryState {
     double? manpower,
     double? army,
     bool? sovereign,
+    String? parentId,
     bool? collapsed,
     AiProfile? aiProfile,
     double? armyMovementUsed,
@@ -750,6 +755,7 @@ class CountryState {
       manpower: manpower ?? this.manpower,
       army: army ?? this.army,
       sovereign: sovereign ?? this.sovereign,
+      parentId: parentId ?? this.parentId,
       collapsed: collapsed ?? this.collapsed,
       aiProfile: aiProfile ?? this.aiProfile,
       armyMovementUsed: armyMovementUsed ?? this.armyMovementUsed,
@@ -790,6 +796,7 @@ class CountryState {
     'manpower': manpower,
     'army': army,
     'sovereign': sovereign,
+    'parentId': parentId,
     'collapsed': collapsed,
     'aiProfile': aiProfile.code,
     'armyMovementUsed': armyMovementUsed,
@@ -837,6 +844,7 @@ class CountryState {
       manpower: _asDouble(json['manpower']),
       army: json['army'] is num ? _asDouble(json['army']) : population * 2,
       sovereign: json['sovereign'] != false,
+      parentId: json['parentId']?.toString() ?? '',
       collapsed: json['collapsed'] == true,
       aiProfile:
           AiProfile.fromCode(json['aiProfile']?.toString()) ??
@@ -2511,7 +2519,8 @@ class PendingPeace {
 /// Вид входящего официального письма, требующего ответа игрока.
 enum NoteKind {
   troopWarning('troop_warning', 'Предупреждение о войсках у границы'),
-  treatyOffer('treaty_offer', 'Предложение договора');
+  treatyOffer('treaty_offer', 'Предложение договора'),
+  allianceOffer('alliance_offer', 'Предложение союза');
 
   const NoteKind(this.code, this.label);
 
