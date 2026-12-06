@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
+import 'garrison_dialog.dart';
 import 'map_data.dart';
 
 /// Карточка региона на карте: локальные показатели и действия.
@@ -169,6 +170,18 @@ class _RegionInspectorSheet extends StatelessWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        FilledButton.icon(
+                          onPressed: () => showGarrisonDialog(
+                            context,
+                            controller: controller,
+                            regionId: region.id,
+                          ),
+                          icon: const Icon(Icons.groups_outlined, size: 18),
+                          label: Text(
+                            'Гарнизон · '
+                            '${formatNumber(region.troops, digits: 1)} тыс.',
+                          ),
+                        ),
                         FilledButton.tonalIcon(
                           onPressed: () {
                             final outcome = controller.investInRegion(region.id);

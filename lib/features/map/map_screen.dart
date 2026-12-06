@@ -98,6 +98,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   String? _redeployTargetId;
   _WarAction _warAction = _WarAction.attack;
   double _redeployAmount = 0;
+  String? _garrisonRegionId;
+  double? _garrisonDraft;
 
   Set<String> _conflictCountryIds = const {};
   Map<String, Color> _conflictSideColors = const {};
@@ -2520,14 +2522,30 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ),
         ),
         Slider(
-          value: source.troops.clamp(minTroops, sliderMax),
+          value: (_garrisonRegionId == source.id
+                  ? _garrisonDraft ?? source.troops
+                  : source.troops)
+              .clamp(minTroops, sliderMax),
           min: minTroops,
           max: sliderMax,
           divisions: maxTroops <= minTroops ? null : 30,
-          label: '${_num(source.troops, 1)} тыс.',
-          onChanged: remaining > 0
+          label:
+              '${_num(_garrisonRegionId == source.id ? _garrisonDraft ?? source.troops : source.troops, 1)} тыс.',
+          onChanged: remaining > 0 && maxTroops > minTroops
+              ? (value) {
+                  setState(() {
+                    _garrisonRegionId = source.id;
+                    _garrisonDraft = value;
+                  });
+                }
+              : null,
+          onChangeEnd: remaining > 0 && maxTroops > minTroops
               ? (value) {
                   game.setRegionTroops(source.id, value);
+                  setState(() {
+                    _garrisonRegionId = null;
+                    _garrisonDraft = null;
+                  });
                 }
               : null,
         ),

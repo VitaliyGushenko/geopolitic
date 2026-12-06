@@ -89,6 +89,11 @@ void main() {
     expect(find.text('Север'), findsOneWidget);
     expect(find.textContaining('Инвестировать'), findsOneWidget);
     expect(find.textContaining('Укрепить'), findsOneWidget);
+
+    await tester.tap(find.textContaining('Гарнизон ·'));
+    await tester.pumpAndSettle();
+    expect(find.text('Пополнить гарнизон'), findsOneWidget);
+    expect(find.text('Забрать из гарнизона'), findsOneWidget);
   });
 
   testWidgets('итоги дня и хроника открываются', (tester) async {

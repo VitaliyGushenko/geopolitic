@@ -811,9 +811,12 @@ class GameController extends ChangeNotifier {
 
   double regionTroops(String regionId) => _state.regions[regionId]?.troops ?? 0;
 
-  void setRegionTroops(String regionId, double troops) {
+  String setRegionTroops(String regionId, double troops) {
+    final before = _state.regions[regionId]?.troops ?? 0;
     _state = sim.setRegionTroops(_state, regionId, troops);
     notifyListeners();
+    final after = _state.regions[regionId]?.troops ?? before;
+    return 'Гарнизон: ${after.toStringAsFixed(1)} тыс.';
   }
 
   sim.RedeployOutcome redeployTroops(
