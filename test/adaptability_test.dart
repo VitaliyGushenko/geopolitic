@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geopolitica/features/game/game_screen.dart';
 import 'package:geopolitica/features/map/map_data.dart';
 import 'package:geopolitica/features/map/map_screen.dart';
+import 'package:geopolitica/features/settings/settings_dialog.dart';
 import 'package:geopolitica/services/game/game_controller.dart';
 import 'package:geopolitica/services/game/save_repository.dart';
 import 'package:geopolitica/services/game/world_factory.dart';
@@ -131,6 +132,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('настройки не переполняются на 640×360 при text scale 1.3', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(scaled(const SettingsDialog()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Настройки'), findsOneWidget);
+    expect(find.text('Вибрация'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

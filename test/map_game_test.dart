@@ -1,5 +1,6 @@
 import 'package:geopolitica_sim/geopolitica_sim.dart' show WorldState;
 import 'package:geopolitica/features/map/map_data.dart';
+import 'package:geopolitica/features/map/map_painter.dart';
 import 'package:geopolitica/features/map/map_screen.dart';
 import 'package:geopolitica/services/game/game_controller.dart';
 import 'package:geopolitica/services/game/save_repository.dart';
@@ -132,6 +133,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('День'), findsOneWidget);
     expect(find.text('Тестландия'), findsWidgets);
+    final mapPaint = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is WorldMapPainter,
+    );
+    expect(mapPaint, findsOneWidget);
+    expect(tester.getSize(mapPaint).width, greaterThan(100));
 
     await tester.tap(find.text('День'));
     await tester.pumpAndSettle();

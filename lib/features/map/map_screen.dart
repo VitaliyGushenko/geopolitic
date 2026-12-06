@@ -1303,29 +1303,31 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                           : const Duration(milliseconds: 220),
                       child: RepaintBoundary(
                         key: ValueKey(_mapLayer),
-                        child: CustomPaint(
-                          painter: WorldMapPainter(
-                            data: data,
-                            cameraScale: _cameraScale,
-                            colors: _colors!,
-                            selectedCountry: _selectedCountry,
-                            selectedRegion: _selectedRegion?.index,
-                            playerCountryId: _game?.state.playerCountryId,
-                            selectedRegionIds: selectedRegionIds,
-                            playerRegionIds: playerRegionIds,
-                            occupations: _occupations(),
-                            owners: _owners(),
-                            ownerBorderPaths: _ownerBorderCache,
-                            attackableRegionIds: attackableIds,
-                            warSourceRegionId: _warSourceId,
-                            warTargetRegionId: _warTargetId,
-                            redeployTargetRegionId: _redeployTargetId,
-                            focusCountryIds: _conflictCountryIds,
-                            focusCountryColors: _conflictSideColors,
-                            layer: _mapLayer,
-                            layerCountryColors: layerVisuals.countryColors,
-                            layerRegionColors: layerVisuals.regionColors,
-                            drawWarArrows: false,
+                        child: SizedBox.expand(
+                          child: CustomPaint(
+                            painter: WorldMapPainter(
+                              data: data,
+                              cameraScale: _cameraScale,
+                              colors: _colors!,
+                              selectedCountry: _selectedCountry,
+                              selectedRegion: _selectedRegion?.index,
+                              playerCountryId: _game?.state.playerCountryId,
+                              selectedRegionIds: selectedRegionIds,
+                              playerRegionIds: playerRegionIds,
+                              occupations: _occupations(),
+                              owners: _owners(),
+                              ownerBorderPaths: _ownerBorderCache,
+                              attackableRegionIds: attackableIds,
+                              warSourceRegionId: _warSourceId,
+                              warTargetRegionId: _warTargetId,
+                              redeployTargetRegionId: _redeployTargetId,
+                              focusCountryIds: _conflictCountryIds,
+                              focusCountryColors: _conflictSideColors,
+                              layer: _mapLayer,
+                              layerCountryColors: layerVisuals.countryColors,
+                              layerRegionColors: layerVisuals.regionColors,
+                              drawWarArrows: false,
+                            ),
                           ),
                         ),
                       ),
@@ -1335,13 +1337,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     child: IgnorePointer(
                       child: AnimatedBuilder(
                         animation: _territoryPulse,
-                        builder: (context, _) => CustomPaint(
-                          painter: TerritoryChangePainter(
-                            data: data,
-                            changedOwners: _changedOwners,
-                            colors: _colors!,
-                            progress: _territoryPulse.value,
-                            cameraScale: _cameraScale,
+                        builder: (context, _) => SizedBox.expand(
+                          child: CustomPaint(
+                            painter: TerritoryChangePainter(
+                              data: data,
+                              changedOwners: _changedOwners,
+                              colors: _colors!,
+                              progress: _territoryPulse.value,
+                              cameraScale: _cameraScale,
+                            ),
                           ),
                         ),
                       ),
@@ -1353,17 +1357,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         animation: _warPulse,
                         builder: (context, _) {
                           final targetId = _warTargetId ?? _redeployTargetId;
-                          return CustomPaint(
-                            painter: WarArrowPainter(
-                              data: data,
-                              sourceRegionId: _warSourceId,
-                              targetRegionId: targetId,
-                              color: _warTargetId != null
-                                  ? const Color(0xFFFF5252)
-                                  : const Color(0xFF66D9A8),
-                              cameraScale: _cameraScale,
-                              phase: _warPulse.value,
-                              animated: !AppSettings.instance.reduceMotion,
+                          return SizedBox.expand(
+                            child: CustomPaint(
+                              painter: WarArrowPainter(
+                                data: data,
+                                sourceRegionId: _warSourceId,
+                                targetRegionId: targetId,
+                                color: _warTargetId != null
+                                    ? const Color(0xFFFF5252)
+                                    : const Color(0xFF66D9A8),
+                                cameraScale: _cameraScale,
+                                phase: _warPulse.value,
+                                animated: !AppSettings.instance.reduceMotion,
+                              ),
                             ),
                           );
                         },
