@@ -1452,15 +1452,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ),
           ),
         ),
-        if (_game != null)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) => _buildCapitalPortOverlay(data),
-              ),
-            ),
-          ),
         if (_game != null && !_warMode)
           Positioned(
             left: 16,
@@ -1511,70 +1502,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               ),
             ],
           ),
-          const SizedBox(height: 5),
-          const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.star, size: 10, color: Color(0xFFFFD166)),
-              SizedBox(width: 3),
-              Text('столица', style: TextStyle(fontSize: 9)),
-              SizedBox(width: 8),
-              Icon(Icons.anchor, size: 10, color: Color(0xFF7FD1FF)),
-              SizedBox(width: 3),
-              Text('порт', style: TextStyle(fontSize: 9)),
-            ],
-          ),
         ],
       ),
     );
-  }
-
-  Widget _buildCapitalPortOverlay(WorldMapData data) {
-    final game = _game;
-    if (game == null || _cameraScale < 0.35) {
-      return const SizedBox.shrink();
-    }
-    final matrix = _controller.value;
-    final showPorts = _cameraScale >= 1.1;
-    final rects = <Rect>[];
-    final children = <Widget>[];
-    for (final region in game.state.regions.values) {
-      if (!region.isCapital && !(showPorts && region.isPort)) continue;
-      final mapRegion = data.regionsById[region.id];
-      if (mapRegion == null) continue;
-      final point = MatrixUtils.transformPoint(
-        matrix,
-        Offset(
-          mapRegion.centroid.dx * _mapSize,
-          mapRegion.centroid.dy * _mapSize,
-        ),
-      );
-      if (point.dx < -20 ||
-          point.dy < -20 ||
-          point.dx > _viewport.width + 20 ||
-          point.dy > _viewport.height + 20) {
-        continue;
-      }
-      final rect = Rect.fromCenter(center: point, width: 16, height: 16);
-      if (rects.any((other) => other.overlaps(rect.inflate(1)))) continue;
-      rects.add(rect);
-      final isCapital = region.isCapital;
-      children.add(
-        Positioned(
-          left: point.dx - 8,
-          top: point.dy - 8,
-          child: Icon(
-            isCapital ? Icons.star : Icons.anchor,
-            size: isCapital ? 14 : 11,
-            color: isCapital
-                ? const Color(0xFFFFD166)
-                : const Color(0xFF7FD1FF),
-            shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 2)],
-          ),
-        ),
-      );
-    }
-    return Stack(clipBehavior: Clip.hardEdge, children: children);
   }
 
   _MapLayerVisuals _layerVisuals(sim.WorldState? state) {

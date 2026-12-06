@@ -156,9 +156,7 @@ List<StrategicTarget> strategicTargets(
       continue;
     }
 
-    final hasPorts = state.regions.values.any((region) => region.isPort);
     final canUseSea =
-        (!hasPorts || region.isPort) &&
         !isLandlockedCountry(state, playerId) &&
         !isLandlockedCountry(state, region.controllerId);
     if (canUseSea && (mode == null || mode == StrategicAttackMode.naval)) {

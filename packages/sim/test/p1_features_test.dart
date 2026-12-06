@@ -6,7 +6,6 @@ CountryState _country(
   double gdp = 500,
   double army = 100,
   double treasury = 50,
-  String capitalRegionId = '',
 }) {
   return CountryState(
     id: id,
@@ -25,7 +24,6 @@ CountryState _country(
     tech: 5,
     manpower: 1,
     army: army,
-    capitalRegionId: capitalRegionId,
   );
 }
 
@@ -35,8 +33,6 @@ RegionState _region(
   List<String> neighbors = const [],
   double troops = 10,
   double gdp = 100,
-  bool capital = false,
-  bool port = false,
   TerrainType terrain = TerrainType.plains,
   double unrest = 0,
 }) {
@@ -51,8 +47,6 @@ RegionState _region(
     gdp: gdp,
     unrest: unrest,
     fortification: 0,
-    isCapital: capital,
-    isPort: port,
     terrain: terrain,
   );
 }
@@ -78,57 +72,51 @@ WorldState _world({
 }
 
 void main() {
-  test('столица и порт сохраняются в регионе', () {
+  test('рельеф сохраняется в регионе', () {
     final region = _region(
       'AAA-1',
       country: 'AAA',
-      capital: true,
-      port: true,
       terrain: TerrainType.mountains,
     );
     final decoded = RegionState.fromJson(region.toJson());
-    expect(decoded.isCapital, isTrue);
-    expect(decoded.isPort, isTrue);
     expect(decoded.terrain, TerrainType.mountains);
     expect(decoded.terrain.defenseBonus, greaterThan(0));
+    expect(decoded.isCapital, isFalse);
+    expect(decoded.isPort, isFalse);
   });
 
   test('институт союза сохраняется в сейве', () {
-    final state = _world(
-      countries: {'AAA': _country('AAA')},
-      regions: {'AAA-1': _region('AAA-1', country: 'AAA')},
-    ).copyWith(
-      alliances: const [
-        Alliance(
-          id: 'AL-1',
-          name: 'НАТО',
-          type: AllianceType.military,
-          members: ['AAA'],
-          founderId: 'AAA',
-          createdDay: 0,
-          institution: 'nato',
-        ),
-      ],
-    );
+    final state =
+        _world(
+          countries: {'AAA': _country('AAA')},
+          regions: {'AAA-1': _region('AAA-1', country: 'AAA')},
+        ).copyWith(
+          alliances: const [
+            Alliance(
+              id: 'AL-1',
+              name: 'НАТО',
+              type: AllianceType.military,
+              members: ['AAA'],
+              founderId: 'AAA',
+              createdDay: 0,
+              institution: 'nato',
+            ),
+          ],
+        );
     final decoded = SaveCodec.decode(SaveCodec.encode(state));
     expect(decoded.alliances.single.institution, 'nato');
     expect(institutionLabel('nato'), 'НАТО');
   });
 
-  test('оккупация столицы даёт военный бонус', () {
+  test('оккупация региона повышает военный счёт', () {
     final state = _world(
       countries: {
-        'AAA': _country('AAA', army: 200, capitalRegionId: 'AAA-1'),
-        'BBB': _country('BBB', army: 100, capitalRegionId: 'BBB-1'),
+        'AAA': _country('AAA', army: 200),
+        'BBB': _country('BBB', army: 100),
       },
       regions: {
-        'AAA-1': _region('AAA-1', country: 'AAA', capital: true),
-        'BBB-1': _region(
-          'BBB-1',
-          country: 'BBB',
-          capital: true,
-          neighbors: ['AAA-1'],
-        ),
+        'AAA-1': _region('AAA-1', country: 'AAA'),
+        'BBB-1': _region('BBB-1', country: 'BBB', neighbors: ['AAA-1']),
         'BBB-2': _region('BBB-2', country: 'BBB', gdp: 200),
       },
       wars: [War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],
@@ -137,7 +125,7 @@ void main() {
     final occupied = state.copyWith(
       regions: {
         ...state.regions,
-        'BBB-1': state.regions['BBB-1']!.copyWith(occupierId: 'AAA'),
+        'BBB-2': state.regions['BBB-2']!.copyWith(occupierId: 'AAA'),
       },
     );
     final after = warScoreFor(occupied, occupied.wars.first, 'AAA');
@@ -147,9 +135,7 @@ void main() {
   test('сепаратизм становится причиной кризиса при высоком недовольстве', () {
     final state = _world(
       countries: {'AAA': _country('AAA')},
-      regions: {
-        'AAA-1': _region('AAA-1', country: 'AAA', unrest: 85),
-      },
+      regions: {'AAA-1': _region('AAA-1', country: 'AAA', unrest: 85)},
     );
     expect(
       politicalCrisisCauseFor(state, state.countries['AAA']!),
@@ -189,10 +175,7 @@ void main() {
         'AAA-1': _region('AAA-1', country: 'AAA'),
         'BBB-1': _region('BBB-1', country: 'BBB'),
       },
-    ).copyWith(
-      relations: {relationKey('AAA', 'BBB'): 50},
-      influence: 10,
-    );
+    ).copyWith(relations: {relationKey('AAA', 'BBB'): 50}, influence: 10);
     final result = proposeTreatyPackage(
       state,
       'BBB',

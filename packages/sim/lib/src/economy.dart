@@ -404,13 +404,8 @@ WorldState reconcileRegionalEconomy(WorldState state) {
 double regionalEconomicWeight(RegionState region) {
   final development = 0.8 + region.development / 100 * 0.6;
   final unrest = 1 - region.unrest / 100 * 0.15;
-  final capital = region.isCapital ? 1.35 : 1.0;
-  final port = region.isPort ? 1.15 : 1.0;
   final resource = region.resource != null ? 1.10 : 1.0;
-  return math.max(
-    0.0001,
-    region.gdp * development * unrest * capital * port * resource,
-  );
+  return math.max(0.0001, region.gdp * development * unrest * resource);
 }
 
 class RegionInvestmentOutcome {

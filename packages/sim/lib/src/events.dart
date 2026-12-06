@@ -581,9 +581,9 @@ const List<GameEvent> gameEvents = [
   ),
   GameEvent(
     id: 'port_strike',
-    title: 'Забастовка портов',
+    title: 'Транспортная забастовка',
     body:
-        'Портовые рабочие остановили обработку грузов. '
+        'Водители и логисты остановили перевозки. '
         'Экспорт под угрозой.',
     type: 'economy',
     weight: 6,
@@ -1260,10 +1260,7 @@ const List<GameEvent> gameEvents = [
       EventChoice(
         label: 'Закупить продовольствие',
         description: 'Дорого, но рынок стабилен.',
-        effects: EventEffects(
-          treasuryShare: -0.014,
-          stability: 3,
-        ),
+        effects: EventEffects(treasuryShare: -0.014, stability: 3),
       ),
       EventChoice(
         label: 'Ввести карточки',
@@ -1391,18 +1388,15 @@ const List<GameEvent> gameEvents = [
       EventChoice(
         label: 'Ограничить потребление',
         description: 'Экономия и недовольство.',
-        effects: EventEffects(
-          stability: -4,
-          gdpShare: -0.004,
-        ),
+        effects: EventEffects(stability: -4, gdpShare: -0.004),
       ),
     ],
   ),
   GameEvent(
     id: 'port_strike_regional',
-    title: 'Забастовка портов',
+    title: 'Забастовка логистики',
     body:
-        'Портовые рабочие остановили погрузку. Экспорт и снабжение '
+        'Логистические компании остановили перевозки. Экспорт и снабжение '
         'под угрозой, бизнес требует вмешательства.',
     type: 'economy',
     weight: 6,
@@ -1856,7 +1850,10 @@ List<GameEvent> eligibleEvents(WorldState state, String countryId) {
           return false;
         }
         if (event.resource != null &&
-            !resourceExports(countryId, state: state).contains(event.resource)) {
+            !resourceExports(
+              countryId,
+              state: state,
+            ).contains(event.resource)) {
           return false;
         }
         if (event.minTech != null && country.tech < event.minTech!) {

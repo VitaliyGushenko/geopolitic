@@ -423,7 +423,7 @@ class _WarSheetState extends State<WarSheet> {
             'Снабжение ${sim.warSupplyFor(controller.state, war, playerId).round()}% · '
             'мораль ${sim.warMoraleFor(controller.state, war, playerId).round()}% · '
             'фронтов ${controller.warFronts.length}. '
-            'Потеря столицы и портов снижает снабжение.',
+            'Снабжение зависит от ресурсов, блокады и хода войны.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.45),
               fontSize: 10,
