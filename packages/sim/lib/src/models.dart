@@ -912,6 +912,10 @@ class RegionState {
     this.isPort = false,
     this.isCoastal = false,
     this.terrain = TerrainType.plains,
+    this.cityName = '',
+    this.cityPopulation = 0,
+    this.mapX = 0.5,
+    this.mapY = 0.5,
   });
 
   final String id;
@@ -944,16 +948,27 @@ class RegionState {
   /// Ресурсная специализация региона. При захвате переходит вместе с землёй.
   final ResourceKind? resource;
 
-  /// Устарело: столицы убраны из игры. Всегда false.
+  /// Регион является столицей владельца.
   final bool isCapital;
 
-  /// Устарело: морские порты убраны из игры. Всегда false.
+  /// В регионе есть крупный морской порт.
   final bool isPort;
 
   /// Регион имеет выход к морю.
   final bool isCoastal;
 
   final TerrainType terrain;
+
+  /// Крупнейший город региона (реальные данные Natural Earth).
+  final String cityName;
+
+  /// Население крупнейшего города региона, человек.
+  final int cityPopulation;
+
+  /// Нормализованные координаты центра региона (Web Mercator, 0..1).
+  /// Нужны для морской дистанции, снабжения и карты.
+  final double mapX;
+  final double mapY;
 
   bool get isOccupied => occupierId.isNotEmpty && occupierId != ownerId;
 
@@ -975,6 +990,10 @@ class RegionState {
     bool? isPort,
     bool? isCoastal,
     TerrainType? terrain,
+    String? cityName,
+    int? cityPopulation,
+    double? mapX,
+    double? mapY,
   }) {
     return RegionState(
       id: id,
@@ -994,6 +1013,10 @@ class RegionState {
       isPort: isPort ?? this.isPort,
       isCoastal: isCoastal ?? this.isCoastal,
       terrain: terrain ?? this.terrain,
+      cityName: cityName ?? this.cityName,
+      cityPopulation: cityPopulation ?? this.cityPopulation,
+      mapX: mapX ?? this.mapX,
+      mapY: mapY ?? this.mapY,
     );
   }
 
@@ -1015,6 +1038,10 @@ class RegionState {
     'isPort': isPort,
     'isCoastal': isCoastal,
     'terrain': terrain.code,
+    'cityName': cityName,
+    'cityPopulation': cityPopulation,
+    'mapX': mapX,
+    'mapY': mapY,
   };
 
   factory RegionState.fromJson(Map<String, dynamic> json) {
@@ -1041,6 +1068,10 @@ class RegionState {
       isPort: json['isPort'] == true,
       isCoastal: json['isCoastal'] == true,
       terrain: TerrainType.fromCode(json['terrain']?.toString()),
+      cityName: json['cityName']?.toString() ?? '',
+      cityPopulation: _asInt(json['cityPopulation']),
+      mapX: _asDouble(json['mapX'], 0.5),
+      mapY: _asDouble(json['mapY'], 0.5),
     );
   }
 }
@@ -3412,6 +3443,10 @@ Set<String> activeCountryIds(WorldState state) {
   return {for (final region in state.regions.values) region.ownerId};
 }
 
+final Expando<Set<String>> _activeCountriesCache =
+    Expando<Set<String>>('activeCountries');
+
 bool isCountryActive(WorldState state, String countryId) {
-  return state.regions.values.any((region) => region.ownerId == countryId);
+  final active = _activeCountriesCache[state] ??= activeCountryIds(state);
+  return active.contains(countryId);
 }

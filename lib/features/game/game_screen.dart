@@ -94,7 +94,11 @@ class _GameScreenState extends State<GameScreen> {
         if (map == null || countryId == null) {
           throw StateError('Не выбрана страна');
         }
-        state = WorldFactory.create(map, countryId);
+        state = WorldFactory.create(
+          map,
+          countryId,
+          seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+        );
         await _saves.autosave(state);
       }
 

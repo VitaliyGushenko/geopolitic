@@ -357,17 +357,28 @@ List<RegionState> warOccupiedRegions(
 bool atWar(WorldState state, String a, String b) =>
     warBetween(state, a, b) != null;
 
+final Expando<Map<String, bool>> _borderCache =
+    Expando<Map<String, bool>>('sharesBorder');
+
 bool sharesBorder(WorldState state, String a, String b) {
+  final cache = _borderCache[state] ??= {};
+  final key = a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
+  final cached = cache[key];
+  if (cached != null) return cached;
+  var result = false;
   for (final region in state.regions.values) {
     if (region.controllerId != a) continue;
     for (final neighborId in region.neighbors) {
       final neighbor = state.regions[neighborId];
       if (neighbor != null && neighbor.controllerId == b) {
-        return true;
+        result = true;
+        break;
       }
     }
+    if (result) break;
   }
-  return false;
+  cache[key] = result;
+  return result;
 }
 
 /// Все страны, с которыми [countryId] сейчас воюет (включая союзников
@@ -540,6 +551,14 @@ String? warDeclarationBlockBetween(
     if (isLandlockedCountry(state, attackerId) ||
         isLandlockedCountry(state, defenderId)) {
       return 'Нет общей границы и выхода к морю';
+    }
+    final reachable = state.regions.values.any(
+      (region) =>
+          region.controllerId == defenderId &&
+          canProjectNavalPower(state, attackerId, region),
+    );
+    if (!reachable) {
+      return 'Нет достижимого фронта: нужен порт, флот и дальность';
     }
   }
   if (!isCountryActive(state, attackerId) ||
@@ -1627,6 +1646,7 @@ int warScoreFor(WorldState state, War war, String countryId) {
   var enemyOccupiedPop = 0.0;
   var ownGdp = 0.0;
   var ownOccupiedGdp = 0.0;
+  var capitalBonus = 0.0;
 
   for (final region in state.regions.values) {
     if (enemy.contains(region.ownerId)) {
@@ -1635,11 +1655,15 @@ int warScoreFor(WorldState state, War war, String countryId) {
       if (friendly.contains(region.controllerId)) {
         enemyOccupiedGdp += region.gdp;
         enemyOccupiedPop += region.population;
+        if (region.isCapital) capitalBonus += 18;
+        if (region.isPort) capitalBonus += 3;
       }
     } else if (friendly.contains(region.ownerId)) {
       ownGdp += region.gdp;
       if (enemy.contains(region.controllerId)) {
         ownOccupiedGdp += region.gdp;
+        if (region.isCapital) capitalBonus -= 22;
+        if (region.isPort) capitalBonus -= 4;
       }
     }
   }
@@ -1651,7 +1675,12 @@ int warScoreFor(WorldState state, War war, String countryId) {
       ? war.attackerVictories - war.defenderVictories
       : war.defenderVictories - war.attackerVictories;
 
-  final score = gdpShare * 50 + popShare * 25 + victories * 3 - ownLoss * 60;
+  final score =
+      gdpShare * 50 +
+      popShare * 25 +
+      victories * 3 -
+      ownLoss * 60 +
+      capitalBonus;
   return score.round().clamp(-100, 100);
 }
 
@@ -1684,6 +1713,19 @@ double warSupplyFor(WorldState state, War war, String countryId) {
   supply += (resourceSecurity(state, countryId) - 0.7) * 24;
   final blockade = blockadeAgainst(state, countryId);
   if (blockade != null) supply -= blockade.pressure * 28;
+  final capitalId = country.capitalRegionId;
+  if (capitalId.isNotEmpty) {
+    final capital = state.regions[capitalId];
+    if (capital != null &&
+        capital.ownerId == countryId &&
+        capital.controllerId != countryId) {
+      supply -= 18;
+    }
+  }
+  if (!isLandlockedCountry(state, countryId) &&
+      !countryHasPort(state, countryId)) {
+    supply -= 12;
+  }
   return supply.clamp(5.0, 100.0).toDouble();
 }
 

@@ -37,6 +37,10 @@ RegionState _region(
   required double gdp,
   required double population,
   List<String> neighbors = const [],
+  bool isCoastal = false,
+  bool isPort = false,
+  double mapX = 0.5,
+  double mapY = 0.5,
 }) {
   return RegionState(
     id: id,
@@ -49,6 +53,10 @@ RegionState _region(
     gdp: gdp,
     unrest: 0,
     fortification: 0,
+    isCoastal: isCoastal,
+    isPort: isPort,
+    mapX: mapX,
+    mapY: mapY,
   );
 }
 
@@ -118,12 +126,20 @@ void main() {
           country: 'AAA',
           gdp: 1000,
           population: 100,
+          isCoastal: true,
+          isPort: true,
+          mapX: 0.10,
+          mapY: 0.40,
         ).copyWith(troops: 1),
         'BBB-1': _region(
           'BBB-1',
           country: 'BBB',
           gdp: 500,
           population: 50,
+          isCoastal: true,
+          isPort: true,
+          mapX: 0.12,
+          mapY: 0.41,
         ).copyWith(troops: 50),
       },
       wars: [War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],

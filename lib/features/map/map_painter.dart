@@ -259,6 +259,98 @@ class WorldMapPainter extends CustomPainter {
     if (selectedRegionData != null && cameraScale > 0.75) {
       _paintRegionLabel(canvas, size, selectedRegionData);
     }
+    _paintStrategicSites(canvas, size);
+    _paintRegionLabels(canvas, size, visible);
+  }
+
+  void _paintStrategicSites(ui.Canvas canvas, ui.Size size) {
+    final sites = data.strategicSites;
+    if (sites == null || cameraScale < 0.55) return;
+    final capitalPaint = ui.Paint()..color = const ui.Color(0xFFB26A00);
+    final portPaint = ui.Paint()..color = const ui.Color(0xFF1F6FB2);
+    final outline = ui.Paint()
+      ..style = ui.PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = ui.Color(0xFFFFFFFF);
+    for (final capital in sites.capitals.values) {
+      final region = data.regionsById[capital.regionId];
+      if (region == null) continue;
+      final center = ui.Offset(
+        region.centroid.dx * size.width,
+        region.centroid.dy * size.height,
+      );
+      canvas.drawCircle(center, 4.2, capitalPaint);
+      canvas.drawCircle(center, 4.2, outline);
+    }
+    if (cameraScale < 0.9) return;
+    for (final list in sites.ports.values) {
+      for (final port in list) {
+        final region = data.regionsById[port.regionId];
+        if (region == null) continue;
+        final center = ui.Offset(
+          region.centroid.dx * size.width,
+          region.centroid.dy * size.height,
+        );
+        canvas.drawCircle(center, 2.6, portPaint);
+      }
+    }
+  }
+
+  void _paintRegionLabels(
+    ui.Canvas canvas,
+    ui.Size size,
+    ui.Rect visible,
+  ) {
+    if (cameraScale < 1.7) return;
+    final placed = <ui.Rect>[];
+    var count = 0;
+    for (final region in data.regions) {
+      if (!region.bounds.overlaps(visible)) continue;
+      if (region.name.isEmpty) continue;
+      final center = ui.Offset(
+        region.centroid.dx * size.width,
+        region.centroid.dy * size.height,
+      );
+      if (center.dx < 0 ||
+          center.dy < 0 ||
+          center.dx > size.width ||
+          center.dy > size.height) {
+        continue;
+      }
+      final painter = TextPainter(
+        text: TextSpan(
+          text: region.name,
+          style: const TextStyle(
+            color: ui.Color(0xFF1C2638),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            shadows: [
+              ui.Shadow(
+                color: ui.Color(0xE6FFFFFF),
+                blurRadius: 4,
+                offset: ui.Offset(0, 1),
+              ),
+            ],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: 150);
+      final rect = ui.Rect.fromCenter(
+        center: center,
+        width: painter.width,
+        height: painter.height,
+      ).inflate(2);
+      if (placed.any((item) => item.overlaps(rect))) continue;
+      placed.add(rect);
+      painter.paint(
+        canvas,
+        center - ui.Offset(painter.width / 2, painter.height / 2),
+      );
+      count += 1;
+      if (count >= 90) break;
+    }
   }
 
   void _paintRegionOutlines(

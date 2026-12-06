@@ -29,7 +29,7 @@ class AppSettings extends ChangeNotifier {
   double get textScale => _textScale;
 
   set textScale(double value) {
-    final clamped = value.clamp(1.0, 1.5);
+    final clamped = value.clamp(1.0, 2.0);
     if ((_textScale - clamped).abs() < 0.001) return;
     _textScale = clamped;
     notifyListeners();
@@ -75,7 +75,7 @@ class AppSettings extends ChangeNotifier {
       _soundEnabled = json['soundEnabled'] != false;
       _vibrationEnabled = json['vibrationEnabled'] != false;
       _textScale =
-          (json['textScale'] as num?)?.toDouble().clamp(1.0, 1.5) ?? 1.0;
+          (json['textScale'] as num?)?.toDouble().clamp(1.0, 2.0) ?? 1.0;
       notifyListeners();
     } catch (_) {
       // Повреждённые настройки не должны мешать запуску игры.

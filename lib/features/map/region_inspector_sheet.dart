@@ -156,6 +156,28 @@ class _RegionInspectorSheet extends StatelessWidget {
                         accent: region.resource != null,
                       ),
                       _Metric(label: 'Рельеф', value: region.terrain.label),
+                      if (region.cityName.isNotEmpty)
+                        _Metric(
+                          label: 'Город',
+                          value: region.cityPopulation > 0
+                              ? '${region.cityName} · ${formatNumber(region.cityPopulation / 1000000, digits: 2)} млн'
+                              : region.cityName,
+                          accent: true,
+                        ),
+                      if (region.isCapital)
+                        const _Metric(
+                          label: 'Столица',
+                          value: 'да',
+                          accent: true,
+                        ),
+                      if (region.isPort)
+                        const _Metric(
+                          label: 'Морской порт',
+                          value: 'да',
+                          accent: true,
+                        ),
+                      if (region.isCoastal)
+                        const _Metric(label: 'Берег', value: 'да'),
                       _Metric(
                         label: 'Контроль',
                         value: controllerCountry?.name ?? region.controllerId,
@@ -271,7 +293,7 @@ class _Metric extends StatelessWidget {
     final color = danger
         ? const Color(0xFFC0392B)
         : accent
-        ? const Color(0xFFFFD166)
+        ? const Color(0xFF3D5AFE)
         : AppColors.text;
     return SizedBox(
       width: 130,
@@ -281,8 +303,8 @@ class _Metric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              color: AppColors.text.withValues(alpha: 0.6),
+              fontSize: 12,
             ),
           ),
           const SizedBox(height: 2),

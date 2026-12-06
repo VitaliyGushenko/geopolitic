@@ -129,3 +129,40 @@ int relationWithMemory(WorldState state, String fromId, String toId, int base) {
   final grudgeShift = from.memory.grudgeOf(toId) ~/ 5;
   return (base + memoryShift - grudgeShift).clamp(-100, 100);
 }
+
+/// Постепенное затухание доверия и обид.
+///
+/// Без него одна война создаёт вечную вражду, и мир застревает в
+/// бесконечных повторных конфликтах. Доверие возвращается к нулю быстрее,
+/// обида — медленнее.
+WorldState decayMemories(WorldState state) {
+  if (state.day % 10 != 0) return state;
+  var changed = false;
+  final countries = <String, CountryState>{...state.countries};
+  for (final entry in state.countries.entries) {
+    final country = entry.value;
+    final memory = country.memory;
+    var localChanged = false;
+    final trust = <String, int>{};
+    memory.trust.forEach((id, value) {
+      if (value == 0) {
+        trust[id] = 0;
+        return;
+      }
+      trust[id] = value > 0 ? value - 1 : value + 1;
+      localChanged = true;
+    });
+    final grudges = <String, int>{};
+    memory.grudges.forEach((id, value) {
+      final next = value > 0 ? value - 1 : 0;
+      if (next != value) localChanged = true;
+      if (next > 0) grudges[id] = next;
+    });
+    if (!localChanged) continue;
+    countries[entry.key] = country.copyWith(
+      memory: memory.copyWith(trust: trust, grudges: grudges),
+    );
+    changed = true;
+  }
+  return changed ? state.copyWith(countries: countries) : state;
+}

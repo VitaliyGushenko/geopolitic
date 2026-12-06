@@ -1221,6 +1221,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       difficulty: widget.aiDifficulty,
       ambition: ambition,
       scenario: widget.scenario,
+      seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
     );
     final game = GameController(state);
     game.addListener(_onGameChanged);

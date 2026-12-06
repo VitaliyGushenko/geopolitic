@@ -2226,7 +2226,7 @@ EventTrigger? pickEventFor(WorldState state, String countryId) {
 WorldState maybeTriggerEvent(WorldState state) {
   if (state.gameEnd != null) return state;
   if (state.pendingEvent != null || state.day < 2) return state;
-  if (random01(state.seed, state.day, 'event-trigger') >= 0.035) {
+  if (random01(state.seed, state.day, 'event-trigger') >= 0.025) {
     return state;
   }
   final trigger = pickEventFor(state, state.playerCountryId);
@@ -2329,7 +2329,7 @@ WorldState resolveEvent(WorldState state, int choiceIndex) {
 const double _eventTreasuryScale = 0.18;
 
 /// Доля изменения ВВП от события, которая реально применяется.
-const double _eventGdpScale = 0.5;
+const double _eventGdpScale = 0.35;
 
 /// Фактическое изменение казны от события.
 ///

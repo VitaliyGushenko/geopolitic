@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'strategic_sites.dart';
+
 /// Регион административного деления первого уровня (ADM1).
 class MapRegion {
   MapRegion({
@@ -106,6 +108,7 @@ class WorldMapData {
     required this.bounds,
     required this.regionsByCountry,
     required this.colorIndex,
+    this.strategicSites,
   });
 
   final List<MapRegion> regions;
@@ -113,6 +116,7 @@ class WorldMapData {
   final ui.Rect bounds;
   final Map<String, List<MapRegion>> regionsByCountry;
   final Map<String, int> colorIndex;
+  final StrategicSites? strategicSites;
 
   late final Map<String, MapRegion> regionsById = {
     for (final region in regions) region.id: region,
@@ -121,10 +125,14 @@ class WorldMapData {
   static Future<WorldMapData> load() async {
     final source = await rootBundle.loadString('assets/map/world.json');
     final json = await compute(_decodeWorld, source);
-    return WorldMapData.fromJson(json);
+    final sites = await StrategicSites.load();
+    return WorldMapData.fromJson(json, strategicSites: sites);
   }
 
-  factory WorldMapData.fromJson(Map<String, dynamic> json) {
+  factory WorldMapData.fromJson(
+    Map<String, dynamic> json, {
+    StrategicSites? strategicSites,
+  }) {
     final countries = <String, MapCountry>{};
     final rawCountries = json['countries'] as Map<String, dynamic>? ?? {};
     rawCountries.forEach((id, value) {
@@ -171,6 +179,7 @@ class WorldMapData {
       bounds: _parseRect(json['bounds']),
       regionsByCountry: byCountry,
       colorIndex: _colorCountries(countries.keys, regions),
+      strategicSites: strategicSites,
     );
   }
 

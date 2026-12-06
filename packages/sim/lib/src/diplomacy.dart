@@ -643,6 +643,54 @@ DiplomacyOutcome proposeTreatyBetween(
   );
 }
 
+/// Продление действующего договора между странами ИИ.
+DiplomacyOutcome renewTreatyBetween(
+  WorldState state,
+  String proposerId,
+  String targetId,
+  TreatyType type,
+) {
+  final existing = state.treaties.where(
+    (treaty) =>
+        treaty.type == type &&
+        treaty.involves(proposerId) &&
+        treaty.involves(targetId),
+  );
+  if (existing.isEmpty) {
+    return _failure(state, 'Договор не найден');
+  }
+  final relation = relationBetween(state, proposerId, targetId);
+  if (relation < type.relationThreshold) {
+    return _failure(state, 'Отношения слишком низкие для продления');
+  }
+  final decision = treatyDecisionBetween(state, proposerId, targetId, type);
+  if (!decision.accepted) {
+    return _success(
+      state,
+      '${_countryName(state, targetId)} отклонила продление.',
+      accepted: false,
+      decision: decision,
+    );
+  }
+  var next = state.copyWith(
+    treaties: [
+      for (final treaty in state.treaties)
+        if (treaty.type == type &&
+            treaty.involves(proposerId) &&
+            treaty.involves(targetId))
+          Treaty.between(type, proposerId, targetId, startDay: state.day)
+        else
+          treaty,
+    ],
+  );
+  next = _changeRelationBetween(next, proposerId, targetId, 2);
+  return _success(
+    next,
+    '${type.label} продлён с ${_countryName(next, targetId)}.',
+    decision: decision,
+  );
+}
+
 /// Принять входящее предложение договора от ИИ.
 DiplomacyOutcome acceptTreatyOffer(WorldState state) {
   final note = state.pendingNote;

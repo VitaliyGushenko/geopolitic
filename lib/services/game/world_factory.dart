@@ -32,22 +32,34 @@ class WorldFactory {
     AiDifficulty difficulty = AiDifficulty.normal,
     NationalAmbition ambition = NationalAmbition.survival,
     WorldScenario scenario = WorldScenario.standard,
+    int? seed,
   }) {
+    final effectiveSeed = seed ?? 20271231;
+    final sites = map.strategicSites;
     final countries = <String, CountryState>{};
     final regionsByCountry = <String, List<MapRegion>>{};
     for (final region in map.regions) {
       regionsByCountry.putIfAbsent(region.country, () => []).add(region);
     }
-    final regionWeights = <String, double>{};
-    final countryWeights = <String, double>{};
+    final populationWeights = <String, double>{};
+    final gdpWeights = <String, double>{};
+    final countryPopulationWeights = <String, double>{};
+    final countryGdpWeights = <String, double>{};
     for (final entry in regionsByCountry.entries) {
-      var total = 0.0;
+      var populationTotal = 0.0;
+      var gdpTotal = 0.0;
       for (final region in entry.value) {
-        final weight = 1.0 + (region.index % 5) * 0.08;
-        regionWeights[region.id] = weight;
-        total += weight;
+        final profile = sites?.regionOf(region.id);
+        final populationWeight =
+            profile?.populationWeight ?? (1.0 + (region.index % 5) * 0.08);
+        final gdpWeight = profile?.gdpWeight ?? populationWeight;
+        populationWeights[region.id] = populationWeight;
+        gdpWeights[region.id] = gdpWeight;
+        populationTotal += populationWeight;
+        gdpTotal += gdpWeight;
       }
-      countryWeights[entry.key] = total;
+      countryPopulationWeights[entry.key] = populationTotal;
+      countryGdpWeights[entry.key] = gdpTotal;
     }
 
     for (final country in map.countries.values) {
@@ -92,7 +104,7 @@ class WorldFactory {
         army: populationM * 2,
         sovereign: country.sovereign,
         parentId: parentCountryFor(country.id),
-        aiProfile: aiProfileFor(20271231, country.id),
+        aiProfile: aiProfileFor(effectiveSeed, country.id),
       );
       countries[country.id] = base.copyWith(
         leader: leaderFor(country.id, government),
@@ -108,37 +120,59 @@ class WorldFactory {
         for (final index in region.neighbors)
           if (index >= 0 && index < map.regions.length) map.regions[index].id,
       ];
-      final totalWeight = countryWeights[region.country] ?? 1;
-      final weight = regionWeights[region.id] ?? 1;
-      final coastal = !isLandlockedCountryId(region.country);
-      final development =
-          (country.infrastructure - (region.index % 7 == 0 ? 4 : 0)).clamp(
-            0.0,
-            100.0,
-          );
+      final profile = sites?.regionOf(region.id);
+      final populationTotal = countryPopulationWeights[region.country] ?? 1;
+      final gdpTotal = countryGdpWeights[region.country] ?? 1;
+      final populationWeight = populationWeights[region.id] ?? 1;
+      final gdpWeight = gdpWeights[region.id] ?? populationWeight;
+      final development = profile == null
+          ? (country.infrastructure - (region.index % 7 == 0 ? 4 : 0)).clamp(
+              0.0,
+              100.0,
+            )
+          : (country.infrastructure * 0.25 +
+                    profile.urbanization * 100 * 0.75)
+                .clamp(0.0, 100.0);
       regions[region.id] = RegionState(
         id: region.id,
         name: region.name,
         countryId: region.country,
         ownerId: region.country,
         neighbors: neighbors,
-        population: country.population * weight / totalWeight,
-        gdp: country.gdp * weight / totalWeight,
+        population: country.population * populationWeight / populationTotal,
+        gdp: country.gdp * gdpWeight / gdpTotal,
         unrest: 0,
         fortification: 0,
         development: development,
-        isCapital: false,
-        isPort: false,
-        isCoastal: coastal,
-        terrain: _terrainFor(region),
+        isCapital: profile?.isCapital ?? false,
+        isPort: profile?.isPort ?? false,
+        isCoastal: profile?.isCoastal ?? false,
+        terrain: profile == null
+            ? _terrainFor(region)
+            : TerrainType.fromCode(profile.terrain),
+        cityName: profile?.cityName ?? '',
+        cityPopulation: profile?.cityPopulation ?? 0,
+        mapX: region.centroid.dx,
+        mapY: region.centroid.dy,
       );
+    }
+
+    // Столица страны всегда указывает на конкретный регион карты.
+    if (sites != null) {
+      for (final entry in countries.entries.toList(growable: false)) {
+        final capital = sites.capitalOf(entry.key);
+        if (capital == null || capital.regionId.isEmpty) continue;
+        countries[entry.key] = entry.value.copyWith(
+          capitalRegionId: capital.regionId,
+        );
+      }
     }
 
     _distributeArmies(regions, countries);
     _assignResources(regions, countries);
 
     final state = WorldState(
-      seed: 20271231,
+      seed: effectiveSeed,
       day: 0,
       playerCountryId: playerCountryId,
       countries: countries,
@@ -149,7 +183,7 @@ class WorldFactory {
       tutorialDone: false,
       ambition: ambition,
     );
-    final seeded = seedInitialAlliances(state);
+    final seeded = refineAiProfiles(seedInitialAlliances(state));
     return _applyScenario(seeded, scenario);
   }
 
@@ -231,8 +265,10 @@ class WorldFactory {
     );
   }
 
-  /// Восстанавливает признак суверенитета для старых сейвов.
+  /// Восстанавливает метаданные стран и стратегические признаки регионов
+  /// для старых сохранений: суверенитет, столицу, порты, берег, рельеф.
   static WorldState attachCountryMetadata(WorldState state, WorldMapData map) {
+    final sites = map.strategicSites;
     var changed = false;
     final countries = <String, CountryState>{...state.countries};
     for (final entry in state.countries.entries) {
@@ -248,7 +284,13 @@ class WorldFactory {
         country = country.copyWith(sovereign: meta.sovereign);
         changed = true;
       }
-      if (country.capitalRegionId.isNotEmpty) {
+      final capital = sites?.capitalOf(entry.key);
+      if (capital != null && capital.regionId.isNotEmpty) {
+        if (country.capitalRegionId != capital.regionId) {
+          country = country.copyWith(capitalRegionId: capital.regionId);
+          changed = true;
+        }
+      } else if (sites == null && country.capitalRegionId.isNotEmpty) {
         country = country.copyWith(capitalRegionId: '');
         changed = true;
       }
@@ -281,13 +323,30 @@ class WorldFactory {
     for (final entry in state.regions.entries) {
       final country = countries[entry.value.ownerId];
       if (country == null) continue;
-      final coastal = !isLandlockedCountryId(country.id);
+      final profile = sites?.regionOf(entry.key);
       final region = entry.value;
-      if (region.isCapital || region.isPort || region.isCoastal != coastal) {
+      final isCapital = profile?.isCapital ?? false;
+      final isPort = profile?.isPort ?? false;
+      final coastal =
+          profile?.isCoastal ?? (!isLandlockedCountryId(region.ownerId));
+      final terrain = profile == null
+          ? region.terrain
+          : TerrainType.fromCode(profile.terrain);
+      final cityName = profile?.cityName ?? region.cityName;
+      final cityPopulation = profile?.cityPopulation ?? region.cityPopulation;
+      if (region.isCapital != isCapital ||
+          region.isPort != isPort ||
+          region.isCoastal != coastal ||
+          region.terrain != terrain ||
+          region.cityName != cityName ||
+          region.cityPopulation != cityPopulation) {
         regions[entry.key] = region.copyWith(
-          isCapital: false,
-          isPort: false,
+          isCapital: isCapital,
+          isPort: isPort,
           isCoastal: coastal,
+          terrain: terrain,
+          cityName: cityName,
+          cityPopulation: cityPopulation,
         );
         regionsChanged = true;
       }
@@ -365,27 +424,67 @@ class WorldFactory {
       final owned =
           regions.values
               .where((region) => region.ownerId == country.id)
-              .toList(growable: false)
-            ..sort((a, b) => a.id.compareTo(b.id));
+              .toList(growable: false);
       if (owned.isEmpty) continue;
       final used = <String>{};
-      for (var index = 0; index < exports.length; index += 1) {
-        final kind = exports[index];
-        var regionIndex =
-            (country.id.codeUnits.fold<int>(0, (sum, code) => sum * 31 + code) +
-                kind.index * 5 +
-                index) %
-            owned.length;
-        for (var attempt = 0; attempt < owned.length; attempt += 1) {
-          final region = owned[regionIndex];
-          if (!used.contains(region.id) && region.resource == null) {
-            used.add(region.id);
-            regions[region.id] = region.copyWith(resource: kind);
-            break;
-          }
-          regionIndex = (regionIndex + 1) % owned.length;
-        }
+      for (final kind in exports) {
+        final candidates = owned
+            .where((region) => !used.contains(region.id))
+            .toList(growable: false)
+          ..sort((a, b) {
+            final byScore = _resourceScore(
+              b,
+              kind,
+            ).compareTo(_resourceScore(a, kind));
+            if (byScore != 0) return byScore;
+            return a.id.compareTo(b.id);
+          });
+        if (candidates.isEmpty) break;
+        final region = candidates.first;
+        used.add(region.id);
+        regions[region.id] = region.copyWith(resource: kind);
       }
+    }
+  }
+
+  static double _resourceScore(RegionState region, ResourceKind kind) {
+    final population = math.max(0.01, region.population);
+    switch (kind) {
+      case ResourceKind.energy:
+        final terrain = switch (region.terrain) {
+          TerrainType.desert => 0.6,
+          TerrainType.plains => 0.35,
+          TerrainType.hills => 0.1,
+          _ => 0.0,
+        };
+        return terrain + 1 / (1 + population) + (region.isCoastal ? 0.05 : 0);
+      case ResourceKind.food:
+        final terrain = switch (region.terrain) {
+          TerrainType.plains => 0.6,
+          TerrainType.jungle => 0.4,
+          TerrainType.hills => 0.15,
+          TerrainType.desert => -0.5,
+          _ => 0.0,
+        };
+        return terrain + population / 50 + (region.isCoastal ? 0.05 : 0);
+      case ResourceKind.metals:
+        final terrain = switch (region.terrain) {
+          TerrainType.mountains => 0.7,
+          TerrainType.hills => 0.45,
+          TerrainType.desert => 0.2,
+          _ => 0.0,
+        };
+        return terrain + 1 / (1 + population) + region.development / 300;
+      case ResourceKind.technology:
+        final terrain = switch (region.terrain) {
+          TerrainType.urban => 0.8,
+          TerrainType.plains => 0.2,
+          _ => 0.0,
+        };
+        return terrain +
+            region.development / 100 +
+            population / 40 +
+            (region.isCapital ? 0.5 : 0);
     }
   }
 
@@ -395,16 +494,35 @@ class WorldFactory {
   ) {
     final byCountry = <String, List<String>>{};
     for (final region in regions.values) {
-      byCountry.putIfAbsent(region.countryId, () => []).add(region.id);
+      byCountry.putIfAbsent(region.ownerId, () => []).add(region.id);
     }
     for (final entry in byCountry.entries) {
       final country = countries[entry.key];
       if (country == null || entry.value.isEmpty) continue;
-      final per = country.army / entry.value.length;
+      final weights = <String, double>{};
+      var totalWeight = 0.0;
       for (final regionId in entry.value) {
         final region = regions[regionId];
         if (region == null) continue;
-        regions[regionId] = region.copyWith(troops: per);
+        final bordersOther = region.neighbors.any((neighborId) {
+          final neighbor = regions[neighborId];
+          return neighbor != null && neighbor.ownerId != country.id;
+        });
+        final weight = math.max(0.01, region.population) *
+            (region.isCapital ? 0.7 : 1.0) *
+            (region.isPort ? 0.9 : 1.0) *
+            (bordersOther ? 2.0 : 1.0);
+        weights[regionId] = weight;
+        totalWeight += weight;
+      }
+      if (totalWeight <= 0) continue;
+      for (final regionId in entry.value) {
+        final region = regions[regionId];
+        if (region == null) continue;
+        final weight = weights[regionId] ?? 0;
+        regions[regionId] = region.copyWith(
+          troops: country.army * weight / totalWeight,
+        );
       }
     }
   }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'models.dart';
 
 /// Страны без выхода к морю. Для морской высадки нужен хотя бы один берег.
@@ -118,4 +120,64 @@ bool isLandlockedCountry(WorldState state, String countryId) {
   final country = state.countries[countryId];
   if (country == null || country.continent.isEmpty) return true;
   return isLandlockedCountryId(countryId);
+}
+
+/// Есть ли у страны контролируемый морской порт.
+final Expando<Map<String, List<RegionState>>> _portCache =
+    Expando<Map<String, List<RegionState>>>('countryPorts');
+
+List<RegionState> countryPorts(WorldState state, String countryId) {
+  final cache = _portCache[state] ??= {};
+  final existing = cache[countryId];
+  if (existing != null) return existing;
+  final ports = <RegionState>[
+    for (final region in state.regions.values)
+      if (region.controllerId == countryId && region.isPort) region,
+  ];
+  cache[countryId] = ports;
+  return ports;
+}
+
+bool countryHasPort(WorldState state, String countryId) =>
+    countryPorts(state, countryId).isNotEmpty;
+
+/// Регион пригоден для морской высадки: это берег или порт.
+bool regionAllowsNavalLanding(RegionState region) =>
+    region.isCoastal || region.isPort;
+
+/// Дальность морской проекции в нормализованных координатах карты.
+///
+/// Зависит от технологий: ранняя страна воюет у своего побережья,
+/// технологичная — в другом полушарии.
+double navalRangeFor(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  final tech = country?.tech ?? 5;
+  return (0.16 + tech * 0.026).clamp(0.18, 0.46);
+}
+
+/// Расстояние между центрами регионов в нормализованных координатах.
+double regionDistance(RegionState a, RegionState b) {
+  var dx = (a.mapX - b.mapX).abs();
+  if (dx > 0.5) dx = 1 - dx;
+  final dy = a.mapY - b.mapY;
+  return math.sqrt(dx * dx + dy * dy);
+}
+
+/// Может ли страна провести морскую высадку в регион.
+bool canProjectNavalPower(
+  WorldState state,
+  String countryId,
+  RegionState target,
+) {
+  if (isLandlockedCountry(state, countryId)) return false;
+  if (!regionAllowsNavalLanding(target)) return false;
+  final ports = countryPorts(state, countryId);
+  if (ports.isEmpty) return false;
+  final range = navalRangeFor(state, countryId);
+  var best = double.infinity;
+  for (final region in ports) {
+    final distance = regionDistance(region, target);
+    if (distance < best) best = distance;
+  }
+  return best <= range;
 }

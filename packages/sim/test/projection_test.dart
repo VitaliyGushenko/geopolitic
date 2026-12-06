@@ -32,6 +32,10 @@ RegionState _region(
   required String country,
   List<String> neighbors = const [],
   double troops = 0,
+  bool isCoastal = false,
+  bool isPort = false,
+  double mapX = 0.5,
+  double mapY = 0.5,
 }) {
   return RegionState(
     id: id,
@@ -44,6 +48,10 @@ RegionState _region(
     gdp: 100,
     unrest: 0,
     fortification: 0,
+    isCoastal: isCoastal,
+    isPort: isPort,
+    mapX: mapX,
+    mapY: mapY,
   );
 }
 
@@ -59,18 +67,32 @@ WorldState _world({List<Alliance> alliances = const []}) {
       'CCC': _country('CCC'),
     },
     regions: {
-      'AAA-1': _region('AAA-1', country: 'AAA', troops: 0),
+      'AAA-1': _region(
+        'AAA-1',
+        country: 'AAA',
+        troops: 0,
+        isCoastal: true,
+        isPort: true,
+        mapX: 0.10,
+        mapY: 0.40,
+      ),
       'BBB-1': _region(
         'BBB-1',
         country: 'BBB',
         neighbors: ['CCC-1'],
         troops: 10,
+        isCoastal: true,
+        mapX: 0.12,
+        mapY: 0.41,
       ),
       'CCC-1': _region(
         'CCC-1',
         country: 'CCC',
         neighbors: ['BBB-1'],
         troops: 10,
+        isCoastal: true,
+        mapX: 0.14,
+        mapY: 0.42,
       ),
     },
     news: const [],

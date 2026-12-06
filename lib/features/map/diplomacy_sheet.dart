@@ -84,6 +84,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               final revealed = game.isIntelRevealed(countryId);
               final crisis = game.politicalCrisisOf(country.id);
               final chain = game.eventChainOf(country.id);
+              final plan = sim.nationalPlanFor(game.state, country.id);
               final topGrudge = country.memory.grudges.isEmpty
                   ? null
                   : country.memory.grudges.entries.reduce(
@@ -200,6 +201,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         value: country.aiProfile.label,
                       ),
                       _SheetMetric(
+                        label: 'Цель',
+                        value: _goalLabel(plan.goal),
+                      ),
+                      _SheetMetric(
                         label: 'Власть',
                         value: country.government.label,
                       ),
@@ -273,6 +278,16 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                               ' · этап ${chain.stageIndex + 1}',
                         ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'План: ${plan.reason}'
+                    '${plan.targetId.isEmpty ? '' : ' · цель: ${game.state.countries[plan.targetId]?.name ?? plan.targetId}'}',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.62),
+                      fontSize: 12,
+                      height: 1.35,
+                    ),
                   ),
                   if (!revealed) ...[
                     const SizedBox(height: 8),
@@ -1302,6 +1317,16 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     });
   }
 }
+
+String _goalLabel(sim.AiGoal goal) => switch (goal) {
+  sim.AiGoal.survive => 'Выжить',
+  sim.AiGoal.secureBorder => 'Защитить границу',
+  sim.AiGoal.secureResources => 'Обеспечить ресурсы',
+  sim.AiGoal.recoverTerritory => 'Вернуть территории',
+  sim.AiGoal.developEconomy => 'Развивать экономику',
+  sim.AiGoal.expandInfluence => 'Расширить влияние',
+  sim.AiGoal.containRival => 'Сдержать соперника',
+};
 
 class _SanctionCard extends StatelessWidget {
   const _SanctionCard({

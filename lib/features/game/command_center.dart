@@ -106,7 +106,7 @@ class _NavItem extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(section.icon, size: compact ? 17 : 19, color: color),
+                Icon(section.icon, size: compact ? 19 : 21, color: color),
                 const SizedBox(height: 2),
                 Text(
                   section.label,
@@ -114,7 +114,7 @@ class _NavItem extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: color,
-                    fontSize: compact ? 9 : 10,
+                    fontSize: 12,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     height: 1.1,
                   ),

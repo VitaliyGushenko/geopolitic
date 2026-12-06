@@ -1,8 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+
+String _encodeWorldState(sim.WorldState state) =>
+    jsonEncode(sim.SaveCodec.encode(state));
 
 class SaveSlotInfo {
   const SaveSlotInfo({
@@ -56,10 +60,11 @@ class SaveRepository {
     return File('${directory.path}${Platform.pathSeparator}$name');
   }
 
-  Future<void> save(int slot, sim.WorldState state) {
+  Future<void> save(int slot, sim.WorldState state) async {
+    // Сериализация большого мира не должна блокировать UI-изолят.
+    final encoded = await compute(_encodeWorldState, state);
     // Записи в один слот выполняются строго по очереди: иначе автосейв,
     // запущенный во время ручного сохранения, может перетереть `.tmp`.
-    final encoded = jsonEncode(sim.SaveCodec.encode(state));
     final task = _writeChain.then((_) => _write(slot, encoded));
     _writeChain = task.catchError((_) {});
     return task;

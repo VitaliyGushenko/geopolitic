@@ -156,9 +156,7 @@ List<StrategicTarget> strategicTargets(
       continue;
     }
 
-    final canUseSea =
-        !isLandlockedCountry(state, playerId) &&
-        !isLandlockedCountry(state, region.controllerId);
+    final canUseSea = canProjectNavalPower(state, playerId, region);
     if (canUseSea && (mode == null || mode == StrategicAttackMode.naval)) {
       seen.add(region.id);
       targets.add(

@@ -122,7 +122,8 @@ CountryDayResult applyCountryDay(
   if (country.mobilization == MobilizationLevel.partial) stability -= 0.005;
   if (country.mobilization == MobilizationLevel.full) stability -= 0.01;
   if (growthAnnual > 0.02) stability += 0.01;
-  if (stability > 80) stability -= 0.01;
+  if (stability > 80) stability -= 0.03;
+  if (stability > 90) stability -= (stability - 90) * 0.002;
   stability += stabilityBonus;
   if (country.legitimacy < 25) stability -= 0.02;
   if (country.legitimacy > 75) stability += 0.005;
@@ -131,6 +132,7 @@ CountryDayResult applyCountryDay(
   var legitimacy = country.legitimacy;
   if (stability < 35) legitimacy -= 0.02;
   if (stability > 70) legitimacy += 0.01;
+  if (legitimacy > 80) legitimacy -= 0.02;
   if (country.socialShare < 0.08) legitimacy -= 0.02;
   if (country.taxRate > 0.35) legitimacy -= 0.015;
   if (debtRatio > config.maxDebtRatioForPenalty) legitimacy -= 0.01;
@@ -169,8 +171,8 @@ CountryDayResult applyCountryDay(
 
   // Часть военного бюджета идёт на восстановление потерь и набор армии.
   final militaryDaily = country.gdp * country.militaryShare / 365;
-  final recruitBudget = militaryDaily * 0.20;
-  final costPerThousand = math.max(0.0005, country.gdp * 0.00002);
+  final recruitBudget = militaryDaily * 0.12;
+  final costPerThousand = math.max(0.0005, country.gdp * 0.00003);
   final maxByManpower = manpower * 1000;
   // Армия не должна сама расти до мобилизационного максимума в мирное время.
   final maxByArmy = math.max(

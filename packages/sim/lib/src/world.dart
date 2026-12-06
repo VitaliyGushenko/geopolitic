@@ -7,6 +7,7 @@ import 'economy.dart';
 import 'endgame.dart';
 import 'events.dart';
 import 'intel.dart';
+import 'memory.dart';
 import 'models.dart';
 import 'newspaper.dart';
 import 'politics.dart';
@@ -24,6 +25,7 @@ class WorldTickResult {
 
 WorldTickResult advanceDay(WorldState state) {
   state = autoResolvePendingEvent(state);
+  state = decayMemories(state);
   state = advanceRegionalUnrest(state);
   final countries = <String, CountryState>{};
   final regions = <String, RegionState>{...state.regions};

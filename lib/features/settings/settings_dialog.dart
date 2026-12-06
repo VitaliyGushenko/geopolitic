@@ -85,7 +85,7 @@ class SettingsDialog extends StatelessWidget {
                 Slider(
                   value: settings.textScale,
                   min: 1.0,
-                  max: 1.5,
+                  max: 2.0,
                   divisions: 5,
                   label: '${(settings.textScale * 100).round()}%',
                   onChanged: (value) => settings.textScale = value,
