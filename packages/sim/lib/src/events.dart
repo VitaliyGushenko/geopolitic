@@ -80,6 +80,9 @@ class GameEvent {
     this.requiresWar = false,
     this.requiresPeace = false,
     this.targetNeighbor = false,
+    this.continent = '',
+    this.resource,
+    this.minTech,
   });
 
   final String id;
@@ -95,6 +98,14 @@ class GameEvent {
   final bool requiresWar;
   final bool requiresPeace;
   final bool targetNeighbor;
+
+  /// Событие только для страны этого континента; пусто — для всех.
+  final String continent;
+
+  /// Событие для экспортёра ресурса; null — без ограничения.
+  final ResourceKind? resource;
+
+  final double? minTech;
 }
 
 class EventTrigger {
@@ -1204,6 +1215,220 @@ const List<GameEvent> gameEvents = [
       ),
     ],
   ),
+  GameEvent(
+    id: 'energy_boom',
+    title: 'Энергетический бум',
+    body:
+        'Мировые цены на энергоносители выросли. Экспортёры получают '
+        'сверхдоходы, но общество требует вложить их в развитие.',
+    type: 'economy',
+    weight: 8,
+    continent: 'Asia',
+    resource: ResourceKind.energy,
+    choices: [
+      EventChoice(
+        label: 'Создать фонд развития',
+        description: 'Долгосрочная инфраструктура вместо быстрых денег.',
+        effects: EventEffects(
+          treasuryShare: 0.012,
+          infrastructure: 2,
+          stability: 2,
+        ),
+      ),
+      EventChoice(
+        label: 'Раздать субсидии',
+        description: 'Люди довольны, инфраструктура ждёт.',
+        effects: EventEffects(
+          treasuryShare: 0.006,
+          stability: 4,
+          socialShare: 0.005,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'harvest_failure',
+    title: 'Неурожай',
+    body:
+        'Засуха уничтожила часть урожая. Продовольствие дорожает, '
+        'соседи предлагают помощь на своих условиях.',
+    type: 'economy',
+    weight: 8,
+    continent: 'Africa',
+    requiresPeace: true,
+    choices: [
+      EventChoice(
+        label: 'Закупить продовольствие',
+        description: 'Дорого, но рынок стабилен.',
+        effects: EventEffects(
+          treasuryShare: -0.014,
+          stability: 3,
+        ),
+      ),
+      EventChoice(
+        label: 'Ввести карточки',
+        description: 'Дешевле, но общество напряжено.',
+        effects: EventEffects(
+          treasuryShare: -0.004,
+          stability: -5,
+          socialShare: -0.005,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'tech_breakthrough_regional',
+    title: 'Технологический прорыв',
+    body:
+        'Лаборатории страны совершили прорыв. Нужно решить, '
+        'продавать технологию или вкладывать в собственное производство.',
+    type: 'tech',
+    weight: 6,
+    minTech: 7,
+    choices: [
+      EventChoice(
+        label: 'Внедрить у себя',
+        description: 'Долгий рост производительности.',
+        effects: EventEffects(
+          gdpShare: 0.008,
+          infrastructure: 1,
+          treasuryShare: -0.006,
+        ),
+      ),
+      EventChoice(
+        label: 'Продать лицензии',
+        description: 'Быстрые деньги и внешнее влияние.',
+        effects: EventEffects(
+          treasuryShare: 0.012,
+          influence: 1,
+          relationDelta: 2,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'migration_route',
+    title: 'Миграционный маршрут',
+    body:
+        'Через страну пошёл новый миграционный маршрут. '
+        'Города просят поддержки, приграничные регионы — контроля.',
+    type: 'politics',
+    weight: 7,
+    continent: 'Europe',
+    choices: [
+      EventChoice(
+        label: 'Принять и интегрировать',
+        description: 'Демография и рабочая сила, но расходы.',
+        effects: EventEffects(
+          treasuryShare: -0.01,
+          gdpShare: 0.004,
+          stability: -2,
+          socialShare: 0.004,
+        ),
+      ),
+      EventChoice(
+        label: 'Усилить границу',
+        description: 'Порядок ценой репутации.',
+        effects: EventEffects(
+          treasuryShare: -0.006,
+          stability: 2,
+          relationDelta: -3,
+          armyShare: 0.004,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'resource_nationalization',
+    title: 'Национализация ресурсов',
+    body:
+        'Общество требует забрать ресурсные отрасли у иностранных '
+        'компаний. Инвесторы предупреждают о последствиях.',
+    type: 'economy',
+    weight: 6,
+    requiresPeace: true,
+    choices: [
+      EventChoice(
+        label: 'Национализировать',
+        description: 'Больше доходов, меньше доверия инвесторов.',
+        effects: EventEffects(
+          treasuryShare: 0.014,
+          gdpShare: -0.003,
+          relationDelta: -6,
+          stability: 2,
+        ),
+      ),
+      EventChoice(
+        label: 'Оставить рынку',
+        description: 'Инвестиции и репутация.',
+        effects: EventEffects(
+          treasuryShare: 0.003,
+          gdpShare: 0.003,
+          relationDelta: 3,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'water_crisis',
+    title: 'Водный кризис',
+    body:
+        'Запасы воды на критическом уровне. Сельское хозяйство и города '
+        'конкурируют за один и тот же ресурс.',
+    type: 'disaster',
+    weight: 7,
+    continent: 'Africa',
+    choices: [
+      EventChoice(
+        label: 'Аварийные поставки',
+        description: 'Дорого, но без гуманитарной катастрофы.',
+        effects: EventEffects(
+          treasuryShare: -0.012,
+          stability: 3,
+          infrastructure: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Ограничить потребление',
+        description: 'Экономия и недовольство.',
+        effects: EventEffects(
+          stability: -4,
+          gdpShare: -0.004,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'port_strike_regional',
+    title: 'Забастовка портов',
+    body:
+        'Портовые рабочие остановили погрузку. Экспорт и снабжение '
+        'под угрозой, бизнес требует вмешательства.',
+    type: 'economy',
+    weight: 6,
+    continent: 'South America',
+    requiresPeace: true,
+    choices: [
+      EventChoice(
+        label: 'Поднять зарплаты',
+        description: 'Быстрое решение, рост расходов.',
+        effects: EventEffects(
+          treasuryShare: -0.009,
+          stability: 3,
+          socialShare: 0.004,
+        ),
+      ),
+      EventChoice(
+        label: 'Заменить забастовщиков',
+        description: 'Порядок, но конфликт с обществом.',
+        effects: EventEffects(
+          stability: -3,
+          gdpShare: 0.002,
+          relationDelta: -2,
+        ),
+      ),
+    ],
+  ),
 ];
 
 class ChainStage {
@@ -1626,6 +1851,17 @@ List<GameEvent> eligibleEvents(WorldState state, String countryId) {
         if (state.day < event.minDay) return false;
         if (event.requiresWar && !atWar) return false;
         if (event.requiresPeace && atWar) return false;
+        if (event.continent.isNotEmpty &&
+            country.continent != event.continent) {
+          return false;
+        }
+        if (event.resource != null &&
+            !resourceExports(countryId, state: state).contains(event.resource)) {
+          return false;
+        }
+        if (event.minTech != null && country.tech < event.minTech!) {
+          return false;
+        }
         if (event.minStability != null &&
             country.stability < event.minStability!) {
           return false;
@@ -1664,7 +1900,7 @@ bool _chainEligible(WorldState state, EventChain chain, String countryId) {
     return false;
   }
   if (chain.requiresEnergyImport &&
-      !resourceImports(countryId).contains(ResourceKind.energy)) {
+      !resourceImports(countryId, state: state).contains(ResourceKind.energy)) {
     return false;
   }
   if (chain.targetNeighbor && _randomNeighbor(state, countryId).isEmpty) {

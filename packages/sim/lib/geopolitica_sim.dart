@@ -1,6 +1,7 @@
 library;
 
 export 'src/ai.dart';
+export 'src/ai_log.dart';
 export 'src/alliances.dart';
 export 'src/decisions.dart';
 export 'src/diplomacy.dart';
@@ -10,6 +11,7 @@ export 'src/events.dart';
 export 'src/geography.dart';
 export 'src/initial_relations.dart';
 export 'src/intel.dart';
+export 'src/memory.dart';
 export 'src/mobilization.dart';
 export 'src/models.dart';
 export 'src/newspaper.dart';

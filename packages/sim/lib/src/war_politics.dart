@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'ai_log.dart';
 import 'decisions.dart';
 import 'diplomacy.dart';
 import 'mobilization.dart';
@@ -189,6 +190,17 @@ WorldState reactToNewWar(WorldState state, String warId) {
   final war = warById(state, warId);
   if (war == null) return state;
   var next = _mobilizeWarSides(state, war);
+  // Война начинается не с бумажного объявления: обе стороны сразу
+  // подтягивают резервы к линии соприкосновения.
+  for (final id in {
+    war.attackerId,
+    war.defenderId,
+    ...war.attackerAllies,
+    ...war.defenderAllies,
+  }) {
+    if (id == state.playerCountryId) continue;
+    next = deployArmyToWarFronts(next, id, emergency: true);
+  }
   next = _condemnAttacker(next, war, maxCount: 5);
   return next;
 }
@@ -287,6 +299,26 @@ WorldState _condemnAttacker(
   for (final country in chosen) {
     next = _changeRelationBetween(next, country.id, war.attackerId, -10);
     next = _changeRelationBetween(next, country.id, war.defenderId, 5);
+    next = recordAiDecision(
+      next,
+      countryId: country.id,
+      action: 'condemn',
+      targetId: war.attackerId,
+      summary:
+          '${country.name} осудила нападение на '
+          '${_name(next, war.defenderId)}.',
+      factors: [
+        AiDecisionFactor(
+          'Отношения с жертвой',
+          relationBetween(next, country.id, war.defenderId) ~/ 5,
+        ),
+        AiDecisionFactor(
+          'Отношения с агрессором',
+          -(relationBetween(next, country.id, war.attackerId) ~/ 5),
+        ),
+        AiDecisionFactor('Профиль', country.aiProfile.index),
+      ],
+    );
     final strongEnough = country.gdp >= attacker.gdp * 1.5;
     final roll = random01(
       state.seed,

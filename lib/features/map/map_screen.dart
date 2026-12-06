@@ -16,11 +16,13 @@ import '../diplomacy/note_dialog.dart';
 import '../events/event_dialog.dart';
 import '../endgame/ambition_dialog.dart';
 import '../endgame/game_end_dialog.dart';
+import '../game/day_summary_sheet.dart';
 import '../game/diplomacy_overview_sheet.dart';
 import '../game/game_screen.dart';
 import '../game/intel_overview_sheet.dart';
 import '../game/war_sheet.dart';
 import '../news/newspaper_dialog.dart';
+import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
 import '../tutorial/tutorial_dialog.dart';
 import '../war/peace_dialog.dart';
@@ -30,6 +32,7 @@ import 'map_effects_painter.dart';
 import 'map_focus.dart';
 import 'map_layers.dart';
 import 'map_painter.dart';
+import 'region_inspector_sheet.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({
@@ -733,7 +736,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _selectedCountry = game.state.playerCountryId;
         _selectedRegion = null;
       });
-      _openEconomy();
+      _showRegionInspector(region.id);
     } else {
       setState(() {
         _selectedCountry = countryId;
@@ -754,6 +757,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (countryId == null) return false;
     _refreshTerritoryCache();
     return _changedTerritoryCache.contains(countryId);
+  }
+
+  void _showRegionInspector(String regionId) {
+    final game = _game;
+    final data = _data;
+    if (game == null || data == null) return;
+    showRegionInspector(
+      context,
+      controller: game,
+      data: data,
+      regionId: regionId,
+      onOpenEconomy: _openEconomy,
+    );
   }
 
   Future<void> _openEconomy() async {
@@ -1086,10 +1102,24 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (game == null || game.isAdvancing) return;
     FeedbackService.tap();
     try {
+      final before = game.state;
       await game.advanceDayAsync();
       if (!mounted) return;
       await _saves.autosave(game.state);
       FeedbackService.success();
+      final noPendingOverlay =
+          game.state.pendingEvent == null &&
+          game.state.pendingPeace == null &&
+          game.state.pendingNote == null &&
+          game.state.gameEnd == null &&
+          game.newspaperIssue == null;
+      if (noPendingOverlay && mounted) {
+        await showDaySummary(
+          context,
+          controller: game,
+          before: before,
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       FeedbackService.warning();
@@ -1477,6 +1507,42 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           for (final id in war.defenderSide) {
             countryColors.putIfAbsent(id, () => defenderColor);
           }
+        }
+      case MapLayer.tension:
+        final picture = sim.borderPicture(state);
+        final levels = <String, int>{};
+        final seenPairs = <String>{};
+        for (final region in state.regions.values) {
+          for (final neighborId in region.neighbors) {
+            final neighbor = state.regions[neighborId];
+            if (neighbor == null) continue;
+            if (neighbor.controllerId == region.controllerId) continue;
+            final a = region.controllerId;
+            final b = neighbor.controllerId;
+            final key = a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
+            if (!seenPairs.add(key)) continue;
+            final tension = sim.borderTension(
+              state,
+              a,
+              b,
+              picture: picture,
+            );
+            levels[a] = math.max(levels[a] ?? 0, tension.level);
+            levels[b] = math.max(levels[b] ?? 0, tension.level);
+          }
+        }
+        for (final country in state.countries.values) {
+          if (!country.sovereign || country.collapsed) continue;
+          countryColors[country.id] = _tensionColor(
+            levels[country.id] ?? 0,
+            colorblind: colorblind,
+          );
+        }
+        for (final region in state.regions.values) {
+          regionColors[region.id] = _tensionColor(
+            levels[region.controllerId] ?? 0,
+            colorblind: colorblind,
+          );
         }
       case MapLayer.unrest:
         final totals = <String, double>{};
@@ -1980,6 +2046,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
+  Future<void> _openChronicle() async {
+    final game = _game;
+    if (game == null) return;
+    await showWorldChronicle(context, controller: game);
+  }
+
   Future<void> _openLayerPicker() async {
     final selected = await showModalBottomSheet<MapLayer>(
       context: context,
@@ -2074,6 +2146,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   ],
                 ),
               ),
+            ),
+            const SizedBox(width: 8),
+            GameActionButton(
+              icon: Icons.history,
+              tooltip: 'Хроника мира',
+              label: 'Мир',
+              onPressed: _openChronicle,
             ),
             const SizedBox(width: 8),
             GameActionButton(
@@ -3140,6 +3219,17 @@ Color _economyColor(double gdpPerCapita, {bool colorblind = false}) {
   if (gdpPerCapita < 30) return mapWarmColor;
   if (gdpPerCapita < 60) return const Color(0xFF9CCC65);
   return mapPositiveColor;
+}
+
+Color _tensionColor(int level, {bool colorblind = false}) {
+  if (colorblind) {
+    if (level < 28) return const Color(0xFF4E79A7);
+    if (level < 60) return const Color(0xFFEDC948);
+    return const Color(0xFFF28E2B);
+  }
+  if (level < 28) return mapPositiveColor;
+  if (level < 60) return mapWarmColor;
+  return mapNegativeColor;
 }
 
 Color _unrestColor(double unrest, {bool colorblind = false}) {

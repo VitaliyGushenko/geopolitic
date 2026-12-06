@@ -5,6 +5,16 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 sim.WorldTickResult _advanceWorld(sim.WorldState state) =>
     sim.advanceDay(state);
 
+enum BudgetPreset {
+  economy('Экономия'),
+  social('Социальный курс'),
+  war('Военная экономика');
+
+  const BudgetPreset(this.label);
+
+  final String label;
+}
+
 class GameController extends ChangeNotifier {
   GameController(this._state);
 
@@ -38,6 +48,18 @@ class GameController extends ChangeNotifier {
     _state = outcome.state;
     notifyListeners();
     return outcome;
+  }
+
+  sim.PoliticalCrisis? get playerCrisis {
+    for (final crisis in _state.crises) {
+      if (crisis.countryId == _state.playerCountryId) return crisis;
+    }
+    return null;
+  }
+
+  void resolvePlayerCrisis(sim.PoliticalCrisisResponse response) {
+    _state = sim.resolvePlayerCrisis(_state, response);
+    notifyListeners();
   }
 
   sim.DaySummary? get lastSummary => _lastSummary;
@@ -92,6 +114,37 @@ class GameController extends ChangeNotifier {
     );
   }
 
+  void applyBudgetPreset(BudgetPreset preset) {
+    final country = _state.player;
+    final updated = switch (preset) {
+      BudgetPreset.economy => country.copyWith(
+        taxRate: 0.27,
+        militaryShare: 0.015,
+        socialShare: 0.10,
+        intelShare: 0.004,
+        infraShare: 0.05,
+        researchShare: 0.02,
+      ),
+      BudgetPreset.social => country.copyWith(
+        taxRate: 0.29,
+        militaryShare: 0.02,
+        socialShare: 0.18,
+        intelShare: 0.005,
+        infraShare: 0.04,
+        researchShare: 0.012,
+      ),
+      BudgetPreset.war => country.copyWith(
+        taxRate: 0.33,
+        militaryShare: 0.06,
+        socialShare: 0.08,
+        intelShare: 0.012,
+        infraShare: 0.02,
+        researchShare: 0.008,
+      ),
+    };
+    _updatePlayer(updated);
+  }
+
   int get influence => _state.influence;
 
   int get maxInfluence => sim.WorldState.maxInfluence;
@@ -121,6 +174,16 @@ class GameController extends ChangeNotifier {
     _state = sim.playerWithdrawsFromBorder(_state, other);
     notifyListeners();
   }
+
+  List<sim.AiDecisionRecord> aiDecisionsFor(String countryId, {int limit = 4}) {
+    return _state.aiDecisions
+        .where((decision) => decision.countryId == countryId)
+        .take(limit)
+        .toList(growable: false);
+  }
+
+  List<sim.AiDecisionRecord> get recentAiDecisions =>
+      _state.aiDecisions.take(6).toList(growable: false);
 
   sim.GameEnd? get gameEnd => _state.gameEnd;
 
@@ -359,7 +422,9 @@ class GameController extends ChangeNotifier {
       sim.activeEmbargoesBy(_state, other);
 
   List<sim.ResourceKind> get exportResources =>
-      sim.resourceExports(_state.playerCountryId).toList(growable: false);
+      sim
+          .resourceExports(_state.playerCountryId, state: _state)
+          .toList(growable: false);
 
   double resourceSecurityOf(String countryId) =>
       sim.resourceSecurity(_state, countryId);

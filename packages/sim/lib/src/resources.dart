@@ -66,15 +66,33 @@ const Map<ResourceKind, Set<String>> _exporters = {
   },
 };
 
-Set<ResourceKind> resourceExports(String countryId) {
+final Expando<Map<String, Set<ResourceKind>>> _regionalExports =
+    Expando<Map<String, Set<ResourceKind>>>('regionalExports');
+
+Map<String, Set<ResourceKind>> _buildRegionalExports(WorldState state) {
+  final result = <String, Set<ResourceKind>>{};
+  for (final region in state.regions.values) {
+    final resource = region.resource;
+    if (resource == null) continue;
+    result.putIfAbsent(region.ownerId, () => <ResourceKind>{}).add(resource);
+  }
+  return result;
+}
+
+Set<ResourceKind> resourceExports(String countryId, {WorldState? state}) {
+  if (state != null) {
+    final cache = _regionalExports[state] ??= _buildRegionalExports(state);
+    final regional = cache[countryId];
+    if (regional != null && regional.isNotEmpty) return regional;
+  }
   return {
     for (final entry in _exporters.entries)
       if (entry.value.contains(countryId)) entry.key,
   };
 }
 
-Set<ResourceKind> resourceImports(String countryId) {
-  final exports = resourceExports(countryId);
+Set<ResourceKind> resourceImports(String countryId, {WorldState? state}) {
+  final exports = resourceExports(countryId, state: state);
   return {
     for (final kind in ResourceKind.values)
       if (!exports.contains(kind)) kind,
@@ -82,14 +100,15 @@ Set<ResourceKind> resourceImports(String countryId) {
 }
 
 /// 0 — страна ни от чего не зависит, 1 — импортирует всё.
-double resourceDependence(String countryId) {
-  return resourceImports(countryId).length / ResourceKind.values.length;
+double resourceDependence(String countryId, {WorldState? state}) {
+  return resourceImports(countryId, state: state).length /
+      ResourceKind.values.length;
 }
 
 /// Насколько страны полезны друг другу как торговые партнёры.
-double resourceComplementarity(String a, String b) {
-  final exportsA = resourceExports(a);
-  final exportsB = resourceExports(b);
+double resourceComplementarity(String a, String b, {WorldState? state}) {
+  final exportsA = resourceExports(a, state: state);
+  final exportsB = resourceExports(b, state: state);
   var score = 0;
   for (final kind in ResourceKind.values) {
     if (exportsA.contains(kind) && !exportsB.contains(kind)) score += 1;
@@ -105,14 +124,14 @@ double resourceSanctionMultiplier(
   String senderId,
   String targetId,
 ) {
-  final senderExports = resourceExports(senderId);
-  final targetImports = resourceImports(targetId);
+  final senderExports = resourceExports(senderId, state: state);
+  final targetImports = resourceImports(targetId, state: state);
   final overlap = senderExports.intersection(targetImports).length;
   return 1 + overlap * 0.2;
 }
 
-String resourceProfileLabel(String countryId) {
-  final exports = resourceExports(countryId);
+String resourceProfileLabel(String countryId, {WorldState? state}) {
+  final exports = resourceExports(countryId, state: state);
   if (exports.isEmpty) return 'Импортёр ресурсов';
   return 'Экспорт: ${exports.map((kind) => kind.label.toLowerCase()).join(', ')}';
 }
@@ -244,7 +263,7 @@ double _resourceSupplyInternal(
   ResourceKind kind, {
   List<ResourceSupplySource>? collector,
 }) {
-  if (resourceExports(countryId).contains(kind)) {
+  if (resourceExports(countryId, state: state).contains(kind)) {
     collector?.add(
       ResourceSupplySource(
         kind: kind,
@@ -264,7 +283,7 @@ double _resourceSupplyInternal(
     if (partnerId == countryId) return;
     final partner = state.countries[partnerId];
     if (partner == null || partner.collapsed || !partner.sovereign) return;
-    if (!resourceExports(partnerId).contains(kind)) return;
+    if (!resourceExports(partnerId, state: state).contains(kind)) return;
     if (_partnerBlockedForKind(state, partnerId, countryId, kind)) return;
     if (!seenPartners.add(partnerId)) return;
     final scaled = share * multiplier;
@@ -308,7 +327,7 @@ double _resourceSupplyInternal(
         sanction.senderId == countryId) {
       continue;
     }
-    if (resourceExports(sanction.senderId).contains(kind)) {
+    if (resourceExports(sanction.senderId, state: state).contains(kind)) {
       marketLoss += _sanctionSupplyLoss;
     }
   }
@@ -320,7 +339,7 @@ double _resourceSupplyInternal(
         !embargo.covers(kind)) {
       continue;
     }
-    if (resourceExports(embargo.senderId).contains(kind)) {
+    if (resourceExports(embargo.senderId, state: state).contains(kind)) {
       marketLoss += _embargoSupplyLoss;
     }
   }
@@ -331,7 +350,7 @@ double _resourceSupplyInternal(
         ? war.defenderSide
         : war.attackerSide;
     for (final enemyId in enemies) {
-      if (resourceExports(enemyId).contains(kind)) {
+      if (resourceExports(enemyId, state: state).contains(kind)) {
         marketLoss += _warSupplyLoss;
       }
     }

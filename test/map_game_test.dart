@@ -142,6 +142,10 @@ void main() {
     await tester.tap(find.text('День'));
     await tester.pumpAndSettle();
 
+    if (find.text('Итоги дня').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Продолжить'));
+      await tester.pumpAndSettle();
+    }
     if (find.text('МИРОВЫЕ ВЕСТИ').evaluate().isNotEmpty) {
       await tester.tap(find.byTooltip('Закрыть'));
       await tester.pumpAndSettle();

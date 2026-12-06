@@ -1,3 +1,4 @@
+import 'ai_log.dart';
 import 'decisions.dart';
 import 'models.dart';
 import 'rng.dart';
@@ -999,6 +1000,31 @@ WorldState _aiAllianceActions(WorldState state, Set<String> threatenedIds) {
     }
     final existing = allianceOf(next, country.id, type);
     if (existing != null) {
+      final allies = existing.members
+          .where((member) => member != country.id)
+          .toList(growable: false);
+      final cohesion = allies.isEmpty
+          ? 0
+          : _averageRelation(next, country.id, allies);
+      if (allies.isNotEmpty &&
+          cohesion < allianceThreshold(existing.type) - 25) {
+        final left = leaveAlliance(next, existing.id, country.id);
+        if (left.ok) {
+          next = recordAiDecision(
+            left.state,
+            countryId: country.id,
+            action: 'alliance',
+            targetId: existing.id,
+            summary:
+                '${_countryName(next, country.id)} вышла из союза '
+                '«${existing.name}» из-за разногласий.',
+            factors: [
+              AiDecisionFactor('Сплочённость', cohesion ~/ 5),
+            ],
+          );
+        }
+        continue;
+      }
       final invited = _aiPickInviteTarget(next, existing, country.id);
       if (invited != null) {
         final outcome = inviteToAlliance(
@@ -1007,14 +1033,47 @@ WorldState _aiAllianceActions(WorldState state, Set<String> threatenedIds) {
           country.id,
           invited,
         );
-        if (outcome.ok) next = outcome.state;
+        if (outcome.ok) {
+          next = recordAiDecision(
+            outcome.state,
+            countryId: country.id,
+            action: 'alliance',
+            targetId: invited,
+            summary:
+                '${_countryName(next, country.id)} пригласила '
+                '${_countryName(next, invited)} в союз «${existing.name}».',
+            factors: [
+              AiDecisionFactor(
+                'Отношения',
+                relationBetween(next, country.id, invited) ~/ 5,
+              ),
+              AiDecisionFactor('Тип союза', type == AllianceType.military ? 1 : 0),
+            ],
+          );
+        }
       }
       continue;
     }
     final applyTarget = _aiPickApplyTarget(next, country.id, type);
     if (applyTarget != null) {
       final outcome = applyToAlliance(next, applyTarget.id, country.id);
-      if (outcome.ok) next = outcome.state;
+      if (outcome.ok) {
+        next = recordAiDecision(
+          outcome.state,
+          countryId: country.id,
+          action: 'alliance',
+          targetId: applyTarget.id,
+          summary:
+              '${_countryName(next, country.id)} подала заявку в союз '
+              '«${applyTarget.name}».',
+          factors: [
+            AiDecisionFactor(
+              'Средние отношения',
+              _averageRelation(next, country.id, applyTarget.members) ~/ 5,
+            ),
+          ],
+        );
+      }
       continue;
     }
     final partner = _aiPickPartner(next, country.id, type);
@@ -1026,7 +1085,24 @@ WorldState _aiAllianceActions(WorldState state, Set<String> threatenedIds) {
       type,
       generateAllianceName(next, type, [country.id, partner]),
     );
-    if (created.ok) next = created.state;
+    if (created.ok) {
+      next = recordAiDecision(
+        created.state,
+        countryId: country.id,
+        action: 'alliance',
+        targetId: partner,
+        summary:
+            '${_countryName(next, country.id)} создала союз с '
+            '${_countryName(next, partner)}.',
+        factors: [
+          AiDecisionFactor(
+            'Отношения',
+            relationBetween(next, country.id, partner) ~/ 5,
+          ),
+          AiDecisionFactor('Профиль', country.aiProfile.index),
+        ],
+      );
+    }
   }
   return next;
 }

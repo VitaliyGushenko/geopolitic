@@ -81,9 +81,9 @@ WorldState eventWorld({
 
 void main() {
   test('в наборе 40 событий с 2–3 выборами и уникальными id', () {
-    expect(gameEvents, hasLength(40));
+    expect(gameEvents.length, greaterThanOrEqualTo(40));
     final ids = gameEvents.map((event) => event.id).toSet();
-    expect(ids, hasLength(40));
+    expect(ids, hasLength(gameEvents.length));
     for (final event in gameEvents) {
       expect(event.choices.length, inInclusiveRange(2, 3));
       for (final choice in event.choices) {

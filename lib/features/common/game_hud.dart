@@ -63,14 +63,14 @@ class GameStatChip extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
-              fontSize: 10,
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: 11,
             ),
           ),
           const SizedBox(width: 5),
           Text(
             value,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ],
       ),

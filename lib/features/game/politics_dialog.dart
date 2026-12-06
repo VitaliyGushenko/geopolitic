@@ -44,6 +44,19 @@ class _PoliticsDialog extends StatelessWidget {
                     '${country.government.label} · ${country.name}',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
+                  if (!country.leader.isEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '${country.leader.displayName} · '
+                      '${country.leader.title} · '
+                      '${country.leader.trait.label} · '
+                      '«${country.leader.party}»',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.55),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 20,
@@ -87,6 +100,34 @@ class _PoliticsDialog extends StatelessWidget {
                             ? const Color(0xFFFFD166)
                             : Colors.white70,
                       ),
+                      _Metric(
+                        label: 'Армия',
+                        value: sim
+                            .factionSupport(country, 'army')
+                            .toStringAsFixed(0),
+                        color: const Color(0xFFFFB4A9),
+                      ),
+                      _Metric(
+                        label: 'Бизнес',
+                        value: sim
+                            .factionSupport(country, 'business')
+                            .toStringAsFixed(0),
+                        color: const Color(0xFF9FE3B0),
+                      ),
+                      _Metric(
+                        label: 'Общество',
+                        value: sim
+                            .factionSupport(country, 'society')
+                            .toStringAsFixed(0),
+                        color: const Color(0xFF9DB8FF),
+                      ),
+                      _Metric(
+                        label: 'Регионы',
+                        value: sim
+                            .factionSupport(country, 'regions')
+                            .toStringAsFixed(0),
+                        color: const Color(0xFFFFD166),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -98,6 +139,66 @@ class _PoliticsDialog extends StatelessWidget {
                       height: 1.35,
                     ),
                   ),
+                  if (controller.playerCrisis != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0x22FF6B6B),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0x55FF6B6B)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Политический кризис: '
+                            '${controller.playerCrisis!.stage.label} · '
+                            '${controller.playerCrisis!.severity.round()}%',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFFFB4A9),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Причина: '
+                            '${controller.playerCrisis!.cause.label.toLowerCase()}. '
+                            'Нужно выбрать ответ.',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.6),
+                              fontSize: 11,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (final response
+                                  in sim.PoliticalCrisisResponse.values)
+                                FilledButton.tonal(
+                                  onPressed: () {
+                                    controller.resolvePlayerCrisis(response);
+                                    ScaffoldMessenger.of(context)
+                                      ..hideCurrentSnackBar()
+                                      ..showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            '${response.label}: принято.',
+                                          ),
+                                        ),
+                                      );
+                                  },
+                                  child: Text(response.label),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   for (final action in sim.PoliticalAction.values) ...[
                     _ActionCard(
@@ -256,6 +357,8 @@ IconData _iconFor(sim.PoliticalAction action) {
     sim.PoliticalAction.antiCorruption => Icons.gavel,
     sim.PoliticalAction.elitePatronage => Icons.handshake_outlined,
     sim.PoliticalAction.publicCampaign => Icons.campaign_outlined,
+    sim.PoliticalAction.securityCrackdown => Icons.shield_outlined,
+    sim.PoliticalAction.welfarePackage => Icons.volunteer_activism,
   };
 }
 
@@ -267,5 +370,9 @@ String _descriptionFor(sim.PoliticalAction action) {
       'Элиты +8, коррупция +4, легитимность −1',
     sim.PoliticalAction.publicCampaign =>
       'Легитимность +5, элиты −1, коррупция −1',
+    sim.PoliticalAction.securityCrackdown =>
+      'Стабильность +4, элиты +5, легитимность −4, общество −6',
+    sim.PoliticalAction.welfarePackage =>
+      'Стабильность +3, легитимность +4, общество +7, бизнес −4',
   };
 }

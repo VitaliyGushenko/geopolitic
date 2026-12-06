@@ -41,6 +41,21 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
   WorldMapData get data => widget.data;
   String get countryId => widget.countryId;
 
+  String _decisionLabel(String action) {
+    return switch (action) {
+      'war' => 'война',
+      'peace' => 'мир',
+      'intel' => 'разведка',
+      'treaty' => 'договор',
+      'alliance' => 'союз',
+      'event' => 'событие',
+      'condemn' => 'осуждение',
+      'embargo' => 'эмбарго',
+      'crisis' => 'кризис',
+      _ => action,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return FractionallySizedBox(
@@ -66,6 +81,11 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               final revealed = game.isIntelRevealed(countryId);
               final crisis = game.politicalCrisisOf(country.id);
               final chain = game.eventChainOf(country.id);
+              final topGrudge = country.memory.grudges.isEmpty
+                  ? null
+                  : country.memory.grudges.entries.reduce(
+                      (a, b) => a.value >= b.value ? a : b,
+                    );
               final relationColor = relation > 20
                   ? const Color(0xFF9FE3B0)
                   : relation < -20
@@ -110,6 +130,18 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                 fontSize: 11,
                               ),
                             ),
+                            if (!country.leader.isEmpty)
+                              Text(
+                                '${country.leader.displayName} · '
+                                '${country.leader.trait.label} · '
+                                '«${country.leader.party}»',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.42),
+                                  fontSize: 10,
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -152,6 +184,14 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         value: '${_num(country.population)} млн',
                       ),
                       _SheetMetric(
+                        label: 'Профиль ИИ',
+                        value: country.aiProfile.label,
+                      ),
+                      _SheetMetric(
+                        label: 'Власть',
+                        value: country.government.label,
+                      ),
+                      _SheetMetric(
                         label: 'Стабильность',
                         value: revealed
                             ? country.stability.toStringAsFixed(0)
@@ -183,13 +223,30 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       ),
                       _SheetMetric(
                         label: 'Ресурсы',
-                        value: sim.resourceProfileLabel(country.id),
+                        value: sim.resourceProfileLabel(
+                          country.id,
+                          state: game.state,
+                        ),
                       ),
                       _SheetMetric(
                         label: 'Снабжение',
                         value:
                             '${(game.resourceSecurityOf(country.id) * 100).round()}%',
                       ),
+                      if (topGrudge != null)
+                        _SheetMetric(
+                          label: 'Главная обида',
+                          value:
+                              '${game.state.countries[topGrudge.key]?.name ?? '—'} '
+                              '${topGrudge.value}',
+                        ),
+                      if (country.memory.warWins + country.memory.warLosses > 0)
+                        _SheetMetric(
+                          label: 'Войны',
+                          value:
+                              '${country.memory.warWins} / '
+                              '${country.memory.warLosses}',
+                        ),
                       if (crisis != null)
                         _SheetMetric(
                           label: 'Политический кризис',
@@ -215,6 +272,63 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         fontSize: 11,
                       ),
                     ),
+                  ],
+                  if (game.aiDecisionsFor(countryId).isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    _SectionTitle('Последние решения'),
+                    const SizedBox(height: 8),
+                    for (final decision in game.aiDecisionsFor(countryId))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.04),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'День ${decision.day + 1} · '
+                                '${_decisionLabel(decision.action)}',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.45),
+                                  fontSize: 10,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                decision.summary,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              if (decision.factors.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 2,
+                                    children: [
+                                      for (final factor in decision.factors)
+                                        Text(
+                                          '${factor.label}: '
+                                          '${factor.weight > 0 ? '+' : ''}'
+                                          '${factor.weight}',
+                                          style: TextStyle(
+                                            color: factor.weight >= 0
+                                                ? const Color(0xFF9FE3B0)
+                                                : const Color(0xFFFF9A9A),
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                   const SizedBox(height: 18),
                   _SectionTitle('Отношения'),

@@ -423,28 +423,45 @@ double regionalInvestmentCost(
   WorldState state,
   String regionId, {
   double amount = 5,
+  String? countryId,
 }) {
-  final country = state.player;
+  final country = state.countries[countryId ?? state.playerCountryId];
+  if (country == null) return 0;
   final share = (amount / 5).clamp(0.5, 5.0);
   return math.max(0.001, country.gdp * 0.0005 * share);
 }
 
-/// Вкладывает средства в развитие своего региона.
-RegionInvestmentOutcome investInRegion(
+/// Вкладывает средства в развитие региона страны [countryId].
+RegionInvestmentOutcome investInRegionFor(
   WorldState state,
+  String countryId,
   String regionId, {
   double amount = 5,
+  bool withNews = true,
 }) {
+  final country = state.countries[countryId];
   final region = state.regions[regionId];
-  if (region == null || region.controllerId != state.playerCountryId) {
+  if (country == null || region == null) {
+    return RegionInvestmentOutcome(
+      state: state,
+      ok: false,
+      message: 'Регион или страна не найдены',
+    );
+  }
+  if (region.controllerId != countryId) {
     return RegionInvestmentOutcome(
       state: state,
       ok: false,
       message: 'Развивать можно только свой регион',
     );
   }
-  final cost = regionalInvestmentCost(state, regionId, amount: amount);
-  if (state.player.treasury < cost) {
+  final cost = regionalInvestmentCost(
+    state,
+    regionId,
+    amount: amount,
+    countryId: countryId,
+  );
+  if (country.treasury < cost) {
     return RegionInvestmentOutcome(
       state: state,
       ok: false,
@@ -459,22 +476,24 @@ RegionInvestmentOutcome investInRegion(
   next = next.copyWith(
     countries: {
       ...next.countries,
-      state.playerCountryId: next.player.copyWith(
-        treasury: next.player.treasury - cost,
+      countryId: next.countries[countryId]!.copyWith(
+        treasury: next.countries[countryId]!.treasury - cost,
       ),
     },
-    news: [
-      NewsItem(
-        day: state.day,
-        title: 'Развитие региона',
-        body:
-            '${region.name}: развитие +${amount.toStringAsFixed(0)} '
-            'за ${cost.toStringAsFixed(2)} млрд.',
-        type: 'economy',
-        importance: NewsImportance.normal,
-      ),
-      ...next.news,
-    ].take(80).toList(growable: false),
+    news: withNews
+        ? [
+            NewsItem(
+              day: state.day,
+              title: 'Развитие региона',
+              body:
+                  '${region.name}: развитие +${amount.toStringAsFixed(0)} '
+                  'за ${cost.toStringAsFixed(2)} млрд.',
+              type: 'economy',
+              importance: NewsImportance.normal,
+            ),
+            ...next.news,
+          ].take(80).toList(growable: false)
+        : next.news,
   );
   return RegionInvestmentOutcome(
     state: next,
@@ -482,6 +501,20 @@ RegionInvestmentOutcome investInRegion(
     message:
         '${region.name}: развитие +${amount.toStringAsFixed(0)} '
         'за ${cost.toStringAsFixed(2)} млрд.',
+  );
+}
+
+/// Вкладывает средства в развитие своего региона.
+RegionInvestmentOutcome investInRegion(
+  WorldState state,
+  String regionId, {
+  double amount = 5,
+}) {
+  return investInRegionFor(
+    state,
+    state.playerCountryId,
+    regionId,
+    amount: amount,
   );
 }
 

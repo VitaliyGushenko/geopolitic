@@ -149,8 +149,16 @@ WorldRanking buildWorldRanking(WorldState state) {
       .toList(growable: false);
   if (countries.isEmpty) return const WorldRanking([]);
 
-  final economyValues = [for (final c in countries) c.gdpPerCapita];
+  // Влияние — это абсолютная экономическая мощь, а не только доход на
+  // душу. Иначе маленькая богатая страна обгоняет крупную державу, а
+  // пассивный игрок оказывается в топе без единого решения.
+  final economyValues = [for (final c in countries) c.gdp];
+  final maxGdp = economyValues.fold<double>(0, (max, value) => math.max(max, value));
   final militaryValues = [for (final c in countries) _militaryPower(c)];
+  final maxMilitary = militaryValues.fold<double>(
+    0,
+    (max, value) => math.max(max, value),
+  );
   final techValues = [for (final c in countries) c.tech];
   final allianceValues = [
     for (final c in countries) _alliancePower(state, c.id),
@@ -162,8 +170,15 @@ WorldRanking buildWorldRanking(WorldState state) {
     final hasRegions = state.regions.values.any(
       (region) => region.ownerId == country.id,
     );
-    final economy = _percentile(country.gdpPerCapita, economyValues);
+    final economy = _percentile(country.gdp, economyValues);
+    // Для итогового влияния важна абсолютная экономическая масса, а не
+    // только место в процентилях: иначе топ-10 богатых стран почти
+    // неразличим и пассивная страна обгоняет сверхдержаву.
+    final economyPower = maxGdp > 0 ? country.gdp / maxGdp * 100 : 0.0;
     final military = _percentile(_militaryPower(country), militaryValues);
+    final militaryPower = maxMilitary > 0
+        ? _militaryPower(country) / maxMilitary * 100
+        : 0.0;
     final tech = _percentile(country.tech, techValues);
     final alliances = _percentile(
       _alliancePower(state, country.id),
@@ -172,10 +187,10 @@ WorldRanking buildWorldRanking(WorldState state) {
     final stability = _percentile(country.stability, stabilityValues);
     final penalty = _penalty(state, country.id);
     final score = hasRegions
-        ? (economy * 0.30 +
-                  military * 0.25 +
-                  tech * 0.20 +
-                  alliances * 0.15 +
+        ? (economyPower * 0.35 +
+                  militaryPower * 0.30 +
+                  tech * 0.15 +
+                  alliances * 0.10 +
                   stability * 0.10 -
                   penalty)
               .clamp(0.0, 100.0)

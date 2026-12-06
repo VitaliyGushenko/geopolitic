@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'alliances.dart';
 import 'decisions.dart';
+import 'memory.dart';
 import 'models.dart';
 import 'resources.dart';
 import 'rng.dart';
@@ -299,6 +300,7 @@ DiplomacyOutcome improveRelations(WorldState state, String other) {
 
   var next = _spendInfluence(_adjustTreasury(state, -cost), 1);
   next = _changeRelation(next, other, 8);
+  next = adjustTrust(next, other, state.playerCountryId, 2);
   final value = _relation(next, other);
   next = _withNews(
     next,
@@ -329,6 +331,7 @@ DiplomacyOutcome sendAid(WorldState state, String other) {
 
   var next = _spendInfluence(_adjustTreasury(state, -cost), 1);
   next = _changeRelation(next, other, 15);
+  next = adjustTrust(next, other, state.playerCountryId, 6);
   final value = _relation(next, other);
   next = _withNews(
     next,
@@ -355,6 +358,8 @@ DiplomacyOutcome condemn(WorldState state, String other) {
   var next = _spendInfluence(state, 1);
   next = _changeRelation(next, other, -15);
   next = _adjustStability(next, 2);
+  next = adjustGrudge(next, other, state.playerCountryId, 12);
+  next = adjustTrust(next, other, state.playerCountryId, -8);
   final value = _relation(next, other);
   next = _withNews(
     next,
@@ -717,6 +722,44 @@ DiplomacyOutcome liftSanctions(WorldState state, String other) {
   return _success(next, 'Санкции против ${_countryName(next, other)} сняты.');
 }
 
+/// Снять санкции [senderId] против [targetId] без очков влияния.
+///
+/// Используется ИИ, когда отношения восстановились и санкции стали
+/// невыгодны. Игрок снимает санкции через `liftSanctions`.
+WorldState liftSanctionsBetween(
+  WorldState state,
+  String senderId,
+  String targetId,
+) {
+  final next = state.copyWith(
+    sanctions: state.sanctions
+        .where(
+          (sanction) =>
+              !(sanction.senderId == senderId &&
+                  sanction.targetId == targetId),
+        )
+        .toList(growable: false),
+  );
+  return _changeRelationBetween(next, senderId, targetId, 8);
+}
+
+/// Снять эмбарго [senderId] против [targetId].
+WorldState liftEmbargoBetween(
+  WorldState state,
+  String senderId,
+  String targetId,
+) {
+  return state.copyWith(
+    embargoes: state.embargoes
+        .where(
+          (embargo) =>
+              !(embargo.senderId == senderId &&
+                  embargo.targetId == targetId),
+        )
+        .toList(growable: false),
+  );
+}
+
 /// Ввести эмбарго на экспорт своих ресурсов в страну [other].
 ///
 /// Эмбарго — точечная мера: оно бьёт по тем ресурсам, которые экспортирует
@@ -724,7 +767,7 @@ DiplomacyOutcome liftSanctions(WorldState state, String other) {
 DiplomacyOutcome imposeEmbargo(WorldState state, String other) {
   final error = _targetError(state, other);
   if (error != null) return _failure(state, error);
-  final exports = resourceExports(state.playerCountryId);
+  final exports = resourceExports(state.playerCountryId, state: state);
   if (exports.isEmpty) {
     return _failure(state, 'У вашей страны нет экспортных ресурсов для эмбарго');
   }
@@ -762,7 +805,7 @@ DiplomacyOutcome imposeEmbargoBetween(
   if (sender.collapsed || !sender.sovereign) {
     return _failure(state, 'Страна не может вводить эмбарго');
   }
-  final exported = resourceExports(senderId);
+  final exported = resourceExports(senderId, state: state);
   if (exported.isEmpty) {
     return _failure(state, 'У страны нет экспортных ресурсов');
   }
@@ -773,7 +816,7 @@ DiplomacyOutcome imposeEmbargoBetween(
   if (kinds.isEmpty) {
     return _failure(state, 'Выбранные ресурсы не экспортируются');
   }
-  final targetImports = resourceImports(targetId);
+  final targetImports = resourceImports(targetId, state: state);
   if (!kinds.any(targetImports.contains)) {
     return _failure(state, 'Страна не зависит от этих ресурсов');
   }
@@ -843,6 +886,7 @@ DiplomacyOutcome liftEmbargo(WorldState state, String other) {
         .toList(growable: false),
   );
   next = _changeRelation(next, other, 8);
+  next = adjustTrust(next, other, state.playerCountryId, 2);
   next = _withNews(
     next,
     title: 'Эмбарго снято',
@@ -927,7 +971,7 @@ double tradeIncome(WorldState state, String countryId) {
     final partner = state.countries[partnerId];
     if (partner == null || blocked(partnerId)) continue;
     final volume = math.min(country.gdp, partner.gdp) / 365;
-    income += volume * 0.00002 * resourceComplementarity(countryId, partnerId);
+    income += volume * 0.00002 * resourceComplementarity(countryId, partnerId, state: state);
   }
 
   for (final alliance in state.alliances) {
@@ -940,7 +984,7 @@ double tradeIncome(WorldState state, String countryId) {
       if (partner == null || blocked(partnerId)) continue;
       final volume = math.min(country.gdp, partner.gdp) / 365;
       income +=
-          volume * 0.000008 * resourceComplementarity(countryId, partnerId);
+          volume * 0.000008 * resourceComplementarity(countryId, partnerId, state: state);
     }
   }
   return income;

@@ -8,6 +8,7 @@ import 'endgame.dart';
 import 'events.dart';
 import 'intel.dart';
 import 'models.dart';
+import 'newspaper.dart';
 import 'politics.dart';
 import 'resources.dart';
 import 'tension.dart';
@@ -132,13 +133,25 @@ WorldTickResult advanceDay(WorldState state) {
   next = _expireDiplomacy(next, nextDay);
   next = _expireIntel(next, nextDay);
   next = advanceWarDay(next, nextDay);
-  next = advanceAlliances(next, threatenedIds: _threatenedIds(next));
+  next = advanceAlliances(
+    next,
+    threatenedIds: {
+      ..._threatenedIds(next),
+      ..._coalitionThreatenedIds(next),
+    },
+  );
   next = advanceAllianceWarJoins(next);
   next = advanceAi(next);
   next = advanceInternalPolitics(next);
   next = maybeTriggerEvent(next);
   next = maybeStartEventChain(next);
   next = advanceEventChains(next);
+  final digest = weeklyDigestFor(next);
+  if (digest != null) {
+    next = next.copyWith(
+      news: [digest, ...next.news].take(80).toList(growable: false),
+    );
+  }
   next = updateGameEnd(next);
   next = markCollapsedCountries(next);
   next = _recordWorldHistory(next);
@@ -198,6 +211,41 @@ Set<String> _threatenedIds(WorldState state) {
     if (state.countries[id]?.sovereign != true) continue;
     if (!active.contains(id)) continue;
     if (threatsTo(state, id, picture: picture).isNotEmpty) result.add(id);
+  }
+  return result;
+}
+
+/// Страны, которым угрожает чрезмерное усиление одного гегемона.
+///
+/// Это не приказ, а сигнал для союзной логики: такие страны активнее ищут
+/// военных партнёров и голосуют за коллективную оборону.
+Set<String> _coalitionThreatenedIds(WorldState state) {
+  final active = activeCountryIds(state);
+  CountryState? hegemon;
+  var worldGdp = 0.0;
+  for (final country in state.countries.values) {
+    if (country.collapsed || !country.sovereign) continue;
+    if (!active.contains(country.id)) continue;
+    worldGdp += country.gdp;
+    if (hegemon == null || country.gdp > hegemon.gdp) hegemon = country;
+  }
+  if (hegemon == null || worldGdp <= 0 || hegemon.gdp / worldGdp < 0.22) {
+    return const {};
+  }
+  final hegemonId = hegemon.id;
+  final result = <String>{};
+  for (final country in state.countries.values) {
+    if (country.id == hegemonId) continue;
+    if (country.collapsed || !country.sovereign) continue;
+    if (!active.contains(country.id)) continue;
+    if (country.gdp / worldGdp < 0.015) continue;
+    if (relationBetween(state, country.id, hegemonId) > -15) continue;
+    if (state.wars.any(
+      (war) => war.involves(hegemonId) && war.involves(country.id),
+    )) {
+      continue;
+    }
+    result.add(country.id);
   }
   return result;
 }

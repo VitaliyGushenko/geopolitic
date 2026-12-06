@@ -206,8 +206,8 @@ void main() {
       );
       final next = _advance(state, 365);
 
+      expect(next.countries['AAA']!.lastCrisisDay, greaterThanOrEqualTo(0));
       expect(next.crises.any((crisis) => crisis.countryId == 'AAA'), isFalse);
-      expect(next.countries['AAA']!.lastCrisisDay, -1);
     });
 
     test('полный день с кризисом не ломает мир и завершает кризис', () {

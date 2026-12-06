@@ -53,6 +53,7 @@ class _GameScreenState extends State<GameScreen> {
   String? _error;
   bool _overlayBusy = false;
   bool _overlayScheduled = false;
+  String _newsFilter = 'all';
 
   @override
   void initState() {
@@ -749,7 +750,37 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
               ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final preset in BudgetPreset.values)
+                  OutlinedButton(
+                    onPressed: () => controller.applyBudgetPreset(preset),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                    ),
+                    child: Text(
+                      preset.label,
+                      style: const TextStyle(fontSize: 10),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Бюджет',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6),
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             _SliderRow(
               title: 'Налоги',
               valueLabel: _pct(country.taxRate),
@@ -758,6 +789,7 @@ class _GameScreenState extends State<GameScreen> {
               max: 0.45,
               divisions: 30,
               onChanged: controller.setTaxRate,
+              hint: 'Доходы растут, но высокая ставка бьёт по стабильности.',
             ),
             const SizedBox(height: 10),
             _SliderRow(
@@ -768,6 +800,7 @@ class _GameScreenState extends State<GameScreen> {
               max: 0.10,
               divisions: 18,
               onChanged: controller.setMilitaryShare,
+              hint: 'Больше армии — больше содержания и меньше социальных расходов.',
             ),
             _SliderRow(
               title: 'Социальная сфера',
@@ -777,6 +810,16 @@ class _GameScreenState extends State<GameScreen> {
               max: 0.25,
               divisions: 40,
               onChanged: controller.setSocialShare,
+              hint: 'Снижает недовольство и поддерживает легитимность.',
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Развитие и безопасность',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6),
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             _SliderRow(
               title: 'Разведка',
@@ -786,6 +829,7 @@ class _GameScreenState extends State<GameScreen> {
               max: 0.02,
               divisions: 18,
               onChanged: controller.setIntelShare,
+              hint: 'Повышает шансы разведки и контрразведки.',
             ),
             _SliderRow(
               title: 'Инфраструктура',
@@ -795,6 +839,7 @@ class _GameScreenState extends State<GameScreen> {
               max: 0.08,
               divisions: 14,
               onChanged: controller.setInfraShare,
+              hint: 'Долгосрочный рост ВВП и развитие регионов.',
             ),
             _SliderRow(
               title: 'Наука',
@@ -804,6 +849,7 @@ class _GameScreenState extends State<GameScreen> {
               max: 0.03,
               divisions: 28,
               onChanged: controller.setResearchShare,
+              hint: 'Технологии усиливают экономику и армию.',
             ),
             const SizedBox(height: 6),
             Text(
@@ -820,6 +866,9 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Widget _buildNewsPanel(sim.WorldState state) {
+    final filtered = state.news
+        .where((item) => _matchesNewsFilter(item, _newsFilter))
+        .toList(growable: false);
     return _Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -832,7 +881,7 @@ class _GameScreenState extends State<GameScreen> {
               ),
               const Spacer(),
               Text(
-                '${state.news.length}',
+                '${filtered.length}/${state.news.length}',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.45),
                   fontSize: 12,
@@ -840,12 +889,43 @@ class _GameScreenState extends State<GameScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 30,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final entry in const {
+                    'all': 'Все',
+                    'war': 'Война',
+                    'economy': 'Экономика',
+                    'diplomacy': 'Дипломатия',
+                    'politics': 'Политика',
+                  }.entries) ...[
+                    ChoiceChip(
+                      label: Text(
+                        entry.value,
+                        style: const TextStyle(fontSize: 10),
+                      ),
+                      selected: _newsFilter == entry.key,
+                      onSelected: (_) =>
+                          setState(() => _newsFilter = entry.key),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           Expanded(
-            child: state.news.isEmpty
+            child: filtered.isEmpty
                 ? Center(
                     child: Text(
-                      'Пока тихо. Заверши день, чтобы увидеть отчёт.',
+                      'В этой категории пока тихо.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.45),
@@ -855,10 +935,10 @@ class _GameScreenState extends State<GameScreen> {
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.only(bottom: 8),
-                    itemCount: state.news.length,
+                    itemCount: filtered.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
-                      final item = state.news[index];
+                      final item = filtered[index];
                       return _NewsCard(item: item);
                     },
                   ),
@@ -866,6 +946,22 @@ class _GameScreenState extends State<GameScreen> {
         ],
       ),
     );
+  }
+
+  bool _matchesNewsFilter(sim.NewsItem item, String filter) {
+    return switch (filter) {
+      'war' => item.type == 'war' ||
+          item.type == 'military' ||
+          item.type == 'alliance',
+      'economy' => item.type == 'economy' || item.type == 'tech',
+      'diplomacy' => item.type == 'diplomacy' ||
+          item.type == 'intel' ||
+          item.type == 'security',
+      'politics' => item.type == 'politics' ||
+          item.type == 'event' ||
+          item.type == 'disaster',
+      _ => true,
+    };
   }
 
   Widget _buildBottomBar(GameController controller) {
@@ -1029,6 +1125,7 @@ class _SliderRow extends StatelessWidget {
     required this.max,
     required this.divisions,
     required this.onChanged,
+    this.hint,
   });
 
   final String title;
@@ -1038,6 +1135,7 @@ class _SliderRow extends StatelessWidget {
   final double max;
   final int divisions;
   final ValueChanged<double> onChanged;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -1066,6 +1164,17 @@ class _SliderRow extends StatelessWidget {
             onChanged: onChanged,
           ),
         ),
+        if (hint != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              hint!,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.35),
+                fontSize: 9,
+              ),
+            ),
+          ),
       ],
     );
   }

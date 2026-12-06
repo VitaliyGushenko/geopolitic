@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'alliances.dart';
 import 'diplomacy.dart';
 import 'geography.dart';
+import 'memory.dart';
 import 'models.dart';
 import 'politics.dart';
+import 'resources.dart';
 import 'rng.dart';
 
 class WarOutcome {
@@ -340,6 +342,145 @@ bool sharesBorder(WorldState state, String a, String b) {
   return false;
 }
 
+/// Все страны, с которыми [countryId] сейчас воюет (включая союзников
+/// противоположной стороны).
+Set<String> warEnemyIds(WorldState state, String countryId) {
+  final result = <String>{};
+  for (final war in state.wars) {
+    if (!war.involves(countryId)) continue;
+    result.addAll(war.sideOf(war.opponentLeaderOf(countryId)));
+  }
+  return result;
+}
+
+/// Регионы страны на линии соприкосновения с противником.
+List<RegionState> warFrontRegions(WorldState state, String countryId) {
+  final enemies = warEnemyIds(state, countryId);
+  if (enemies.isEmpty) return const [];
+  final result = <RegionState>[];
+  for (final region in state.regions.values) {
+    if (region.controllerId != countryId) continue;
+    for (final neighborId in region.neighbors) {
+      final neighbor = state.regions[neighborId];
+      if (neighbor != null && enemies.contains(neighbor.controllerId)) {
+        result.add(region);
+        break;
+      }
+    }
+  }
+  result.sort((a, b) => b.gdp.compareTo(a.gdp));
+  return result;
+}
+
+/// Войска страны [countryId] в регионах, граничащих с [enemyId].
+double borderTroopsAgainst(
+  WorldState state,
+  String countryId,
+  String enemyId,
+) {
+  var total = 0.0;
+  for (final region in state.regions.values) {
+    if (region.controllerId != countryId) continue;
+    for (final neighborId in region.neighbors) {
+      if (state.regions[neighborId]?.controllerId == enemyId) {
+        total += region.troops;
+        break;
+      }
+    }
+  }
+  return total;
+}
+
+/// Перебрасывает резерв и часть внутренних гарнизонов ИИ на фронт.
+///
+/// Изначально армия полностью распределена по регионам, но новые солдаты
+/// приходят в резерв. Без этой функции ИИ объявляет войны и не может их
+/// вести: на границе стоят старые гарнизоны, а свежие дивизии «висят» в
+/// резерве. Мы целимся в 85% армии на фронте в обычном режиме и в 70% при
+/// экстренной обороне.
+WorldState deployArmyToWarFronts(
+  WorldState state,
+  String countryId, {
+  bool emergency = false,
+}) {
+  final country = state.countries[countryId];
+  if (country == null || country.collapsed || !country.sovereign) return state;
+  if (!state.wars.any((war) => war.involves(countryId))) return state;
+
+  var fronts = warFrontRegions(state, countryId);
+  if (fronts.isEmpty) {
+    // Морская война без общей границы: распределяем резерв по своим
+    // регионам, чтобы у морских десантов был источник войск.
+    if (isLandlockedCountry(state, countryId)) return state;
+    fronts = state.regions.values
+        .where((region) => region.controllerId == countryId)
+        .toList(growable: false)
+      ..sort((a, b) => b.troops.compareTo(a.troops));
+    if (fronts.isEmpty) return state;
+    fronts = fronts.take(12).toList(growable: false);
+  }
+
+  final frontIds = {for (final region in fronts) region.id};
+  var deployed = 0.0;
+  for (final region in state.regions.values) {
+    if (region.controllerId == countryId) deployed += region.troops;
+  }
+  final targetFront = country.army * (emergency ? 0.70 : 0.85);
+  final need = math.max(0.0, targetFront - deployed);
+  if (need <= 0.01) return state;
+
+  final capacity = country.armyMovementRemaining *
+      (emergency ? 1.5 : 1.0);
+  if (capacity <= 0.01) return state;
+
+  var remaining = math.min(need, capacity);
+  final reserve = armyReserve(state, countryId);
+  final fromReserve = math.min(reserve, remaining);
+  remaining -= fromReserve;
+  var moved = fromReserve;
+
+  final regions = <String, RegionState>{...state.regions};
+  // Резерв не привязан к региону: просто добавляем его на фронт.
+  // Если резерва не хватило, забираем до 60% внутренних гарнизонов.
+  if (remaining > 0.01) {
+    final interior = state.regions.values
+        .where(
+          (region) =>
+              region.controllerId == countryId &&
+              !frontIds.contains(region.id) &&
+              region.troops > 0,
+        )
+        .toList(growable: false)
+      ..sort((a, b) => b.troops.compareTo(a.troops));
+    for (final region in interior) {
+      if (remaining <= 0.01) break;
+      final pull = math.min(region.troops * 0.6, remaining);
+      if (pull <= 0.01) continue;
+      regions[region.id] = region.copyWith(troops: region.troops - pull);
+      remaining -= pull;
+      moved += pull;
+    }
+  }
+
+  if (moved <= 0.01) return state;
+
+  final perFront = moved / fronts.length;
+  for (final front in fronts) {
+    final current = regions[front.id] ?? front;
+    regions[front.id] = current.copyWith(troops: current.troops + perFront);
+  }
+
+  return state.copyWith(
+    regions: regions,
+    countries: {
+      ...state.countries,
+      countryId: country.copyWith(
+        armyMovementUsed: country.armyMovementUsed + moved,
+      ),
+    },
+  );
+}
+
 String? warDeclarationBlockBetween(
   WorldState state,
   String attackerId,
@@ -542,6 +683,7 @@ WarOutcome declareWarBetween(
       ? state.copyWith(influence: state.influence - 1)
       : state;
   next = _changeRelationBetween(next, attackerId, defenderId, -40);
+  next = rememberWarStart(next, attackerId, defenderId);
   if (state.pendingNote?.fromCountryId == defenderId) {
     next = next.copyWith(clearPendingNote: true);
   }
@@ -1063,18 +1205,26 @@ BattleEstimate battleEstimate(
     );
   }
 
+  final attackSupply = warSupplyFor(state, war, attacker.id);
+  final attackMorale = warMoraleFor(state, war, attacker.id);
   final attackPower =
       math.max(0.1, source.troops) *
       (0.8 + attacker.stability / 250) *
-      (1 + attacker.tech * 0.03);
+      (1 + attacker.tech * 0.03) *
+      (0.70 + attackSupply / 100 * 0.30) *
+      (0.75 + attackMorale / 100 * 0.25);
   final defenderSide = war.sideOf(region.controllerId);
   final allyBonus = 1 + 0.03 * math.max(0, defenderSide.length - 1);
+  final defenseSupply = warSupplyFor(state, war, defender.id);
+  final defenseMorale = warMoraleFor(state, war, defender.id);
   final defensePower =
       math.max(0.5, region.troops) *
       (0.8 + defender.stability / 250) *
       (1 + defender.tech * 0.03) *
       (1 + region.fortification * 0.15) *
       (1 + region.development / 100 * 0.05) *
+      (0.70 + defenseSupply / 100 * 0.30) *
+      (0.75 + defenseMorale / 100 * 0.25) *
       1.1 *
       allyBonus;
 
@@ -1389,6 +1539,48 @@ double warExhaustion(WorldState state, War war, String countryId) {
   return (byTime * 0.65 + byStability + byUnrest).clamp(0.0, 1.0);
 }
 
+/// Снабжение стороны войны: 0–100.
+///
+/// Это не отдельный склад, а агрегат: длительность войны, долг, блокада,
+/// снабжение ресурсами и число параллельных конфликтов.
+double warSupplyFor(WorldState state, War war, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null || !war.involves(countryId)) return 0;
+  final days = math.max(0, state.day - war.startDay);
+  var supply = 88.0 - days * 0.06;
+  final wars = state.wars.where((item) => item.involves(countryId)).length;
+  supply -= math.max(0, wars - 1) * 7;
+  supply -= country.debtRatio * 8;
+  supply += (country.treasury / math.max(1, country.gdp * 0.02)).clamp(0, 8);
+  supply += (resourceSecurity(state, countryId) - 0.7) * 24;
+  final blockade = blockadeAgainst(state, countryId);
+  if (blockade != null) supply -= blockade.pressure * 28;
+  return supply.clamp(5.0, 100.0).toDouble();
+}
+
+/// Мораль стороны войны: 0–100.
+double warMoraleFor(WorldState state, War war, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null || !war.involves(countryId)) return 0;
+  final score = warScoreFor(state, war, countryId);
+  final exhaustion = warExhaustion(state, war, countryId);
+  final side = war.sideOf(countryId);
+  var losses = 0.0;
+  for (final id in side) {
+    losses += state.countries[id]?.memory.warLosses.toDouble() ?? 0;
+  }
+  var morale =
+      45 +
+      country.stability * 0.35 +
+      country.legitimacy * 0.15 +
+      score * 0.18 -
+      exhaustion * 28 -
+      losses * 1.5;
+  if (country.mobilization == MobilizationLevel.full) morale += 4;
+  if (country.mobilization == MobilizationLevel.partial) morale += 2;
+  return morale.clamp(5.0, 100.0).toDouble();
+}
+
 /// Проверяет, не блокируют ли союзники мирное соглашение.
 String? peaceAllyBlock(WorldState state, War war, String countryId) {
   final playerId = countryId;
@@ -1543,6 +1735,15 @@ WorldState _endWar(
           stability: (country.stability + delta * 2).clamp(0.0, 100.0),
         ),
       );
+    }
+  }
+  if (war.involves(state.playerCountryId)) {
+    final opponent = war.opponentLeaderOf(state.playerCountryId);
+    final score = warScoreFor(state, war, state.playerCountryId);
+    if (score >= 20) {
+      next = rememberWarEnd(next, state.playerCountryId, opponent);
+    } else if (score <= -20) {
+      next = rememberWarEnd(next, opponent, state.playerCountryId);
     }
   }
   next = _restoreOccupations(next, war);
@@ -2836,7 +3037,12 @@ WorldState advanceWarDay(WorldState state, int day) {
       next = _updateRegion(
         next,
         region.id,
-        (current) => current.copyWith(occupierId: '', troops: 0, unrest: 50),
+        (current) => current.copyWith(
+          occupierId: '',
+          troops: 0,
+          unrest: 50,
+          development: math.max(0, current.development - 1),
+        ),
       );
       if (wasPlayer) {
         next = _withNews(
@@ -2851,7 +3057,10 @@ WorldState advanceWarDay(WorldState state, int day) {
       next = _updateRegion(
         next,
         region.id,
-        (current) => current.copyWith(unrest: unrest),
+        (current) => current.copyWith(
+          unrest: unrest,
+          development: math.max(0, current.development - 0.025),
+        ),
       );
     }
   }
@@ -2890,6 +3099,12 @@ WorldState advanceWarDay(WorldState state, int day) {
     }
 
     if (day - current.fullOccupationSince! < 30 || war.defenderId == playerId) {
+      continue;
+    }
+    // Войны ИИ против ИИ завершает мирный договор, а не автоматическая
+    // аннексия: иначе цель войны (репарации, демилитаризация, смена режима)
+    // не имеет значения.
+    if (war.attackerId != playerId && war.defenderId != playerId) {
       continue;
     }
 

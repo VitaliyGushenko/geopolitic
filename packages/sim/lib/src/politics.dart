@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'ai_log.dart';
 import 'models.dart';
 import 'rng.dart';
 
@@ -79,12 +80,156 @@ GovernmentType governmentFor(String countryId) {
   return GovernmentType.hybrid;
 }
 
+const List<String> _leaderFirstNames = [
+  'Александр',
+  'Мария',
+  'Виктор',
+  'Елена',
+  'Даниэль',
+  'Анна',
+  'Томас',
+  'София',
+  'Игорь',
+  'Клара',
+  'Рафаэль',
+  'Нина',
+  'Пётр',
+  'Лейла',
+  'Марк',
+  'Аида',
+  'Юрий',
+  'Инес',
+  'Хасан',
+  'Ольга',
+];
+
+const List<String> _leaderLastNames = [
+  'Морозов',
+  'Линд',
+  'Волков',
+  'Сафина',
+  'Корн',
+  'Берг',
+  'Наварро',
+  'Хан',
+  'Соколов',
+  'Дюваль',
+  'Ортега',
+  'Иванова',
+  'Ким',
+  'Ахмед',
+  'Штерн',
+  'Рашид',
+  'Лебедев',
+  'Коста',
+  'Мансур',
+  'Ковач',
+];
+
+const List<String> _leaderParties = [
+  'Партия власти',
+  'Национальное единство',
+  'Реформаторский блок',
+  'Народное движение',
+  'Технократический альянс',
+  'Партия порядка',
+];
+
+int _leaderHash(String countryId, int salt) {
+  var hash = salt & 0x7fffffff;
+  for (final code in countryId.codeUnits) {
+    hash = (hash * 31 + code) & 0x7fffffff;
+  }
+  return hash;
+}
+
+/// Новый лидер страны. [salt] позволяет получить другого человека после
+/// выборов или переворота, сохраняя детерминированность.
+Leader leaderFor(
+  String countryId,
+  GovernmentType government, {
+  int day = 0,
+  int salt = 0,
+  Leader? previous,
+}) {
+  final hash = _leaderHash(countryId, day + salt * 7919);
+  var name =
+      '${_leaderFirstNames[hash % _leaderFirstNames.length]} '
+      '${_leaderLastNames[(hash ~/ 7) % _leaderLastNames.length]}';
+  if (previous != null && previous.name == name) {
+    name =
+        '${_leaderFirstNames[(hash + 3) % _leaderFirstNames.length]} '
+        '${_leaderLastNames[(hash ~/ 11 + 5) % _leaderLastNames.length]}';
+  }
+  final trait = LeaderTrait.values[(hash ~/ 13) % LeaderTrait.values.length];
+  final title = switch (government) {
+    GovernmentType.democracy => trait == LeaderTrait.general
+        ? 'Министр обороны'
+        : 'Премьер-министр',
+    GovernmentType.authoritarian => trait == LeaderTrait.general
+        ? 'Председатель военного совета'
+        : 'Президент',
+    GovernmentType.hybrid => trait == LeaderTrait.general
+        ? 'Глава переходного совета'
+        : 'Президент',
+  };
+  return Leader(
+    name: name,
+    title: title,
+    party: _leaderParties[(hash ~/ 17) % _leaderParties.length],
+    trait: trait,
+    sinceDay: day,
+  );
+}
+
+Map<String, double> initialFactions(CountryState country) {
+  return {
+    'army': (45 + country.militaryShare * 400 + country.eliteSupport * 0.2)
+        .clamp(0.0, 100.0),
+    'business': (55 - country.corruption * 0.35 + country.tech * 2)
+        .clamp(0.0, 100.0),
+    'society': (country.legitimacy * 0.7 + country.stability * 0.3)
+        .clamp(0.0, 100.0),
+    'regions': (country.stability * 0.8 + country.infrastructure * 0.2)
+        .clamp(0.0, 100.0),
+  };
+}
+
+Map<String, double> shiftFactions(
+  Map<String, double> factions,
+  Map<String, double> delta,
+) {
+  final result = <String, double>{...factions};
+  for (final entry in delta.entries) {
+    result[entry.key] = ((result[entry.key] ?? 50) + entry.value).clamp(
+      0.0,
+      100.0,
+    );
+  }
+  return result;
+}
+
+double factionSupport(CountryState country, String faction) =>
+    country.factions[faction] ?? 50;
+
 enum PoliticalAction {
   antiCorruption('Антикоррупционная кампания'),
   elitePatronage('Поддержка элит'),
-  publicCampaign('Публичная кампания');
+  publicCampaign('Публичная кампания'),
+  securityCrackdown('Силовой порядок'),
+  welfarePackage('Социальный пакет');
 
   const PoliticalAction(this.label);
+
+  final String label;
+}
+
+enum PoliticalCrisisResponse {
+  reforms('Реформы'),
+  crackdown('Силовой ответ'),
+  concessions('Уступки обществу');
+
+  const PoliticalCrisisResponse(this.label);
 
   final String label;
 }
@@ -112,6 +257,8 @@ double politicalActionCostFor(
     PoliticalAction.antiCorruption => 0.0008,
     PoliticalAction.elitePatronage => 0.0005,
     PoliticalAction.publicCampaign => 0.0006,
+    PoliticalAction.securityCrackdown => 0.0007,
+    PoliticalAction.welfarePackage => 0.0009,
   };
   return math.max(0.001, country.gdp * share);
 }
@@ -158,18 +305,57 @@ PoliticalActionOutcome performPoliticalActionFor(
       eliteSupport: (country.eliteSupport - 3).clamp(0.0, 100.0),
       legitimacy: (country.legitimacy + 2).clamp(0.0, 100.0),
       treasury: country.treasury - cost,
+      factions: shiftFactions(country.factions, {
+        'society': 4,
+        'business': 2,
+        'army': -2,
+      }),
     ),
     PoliticalAction.elitePatronage => country.copyWith(
       eliteSupport: (country.eliteSupport + 8).clamp(0.0, 100.0),
       corruption: (country.corruption + 4).clamp(0.0, 100.0),
       legitimacy: (country.legitimacy - 1).clamp(0.0, 100.0),
       treasury: country.treasury - cost,
+      factions: shiftFactions(country.factions, {
+        'army': 3,
+        'business': 2,
+        'society': -2,
+      }),
     ),
     PoliticalAction.publicCampaign => country.copyWith(
       legitimacy: (country.legitimacy + 5).clamp(0.0, 100.0),
       eliteSupport: (country.eliteSupport - 1).clamp(0.0, 100.0),
       corruption: (country.corruption - 1).clamp(0.0, 100.0),
       treasury: country.treasury - cost,
+      factions: shiftFactions(country.factions, {
+        'society': 4,
+        'regions': 2,
+        'business': -1,
+      }),
+    ),
+    PoliticalAction.securityCrackdown => country.copyWith(
+      stability: (country.stability + 4).clamp(0.0, 100.0),
+      legitimacy: (country.legitimacy - 4).clamp(0.0, 100.0),
+      eliteSupport: (country.eliteSupport + 5).clamp(0.0, 100.0),
+      corruption: (country.corruption + 2).clamp(0.0, 100.0),
+      treasury: country.treasury - cost,
+      factions: shiftFactions(country.factions, {
+        'army': 8,
+        'society': -6,
+        'business': -2,
+      }),
+    ),
+    PoliticalAction.welfarePackage => country.copyWith(
+      stability: (country.stability + 3).clamp(0.0, 100.0),
+      legitimacy: (country.legitimacy + 4).clamp(0.0, 100.0),
+      eliteSupport: (country.eliteSupport - 2).clamp(0.0, 100.0),
+      treasury: country.treasury - cost,
+      factions: shiftFactions(country.factions, {
+        'society': 7,
+        'regions': 4,
+        'business': -4,
+        'army': -1,
+      }),
     ),
   };
 
@@ -224,6 +410,17 @@ double politicalCrisisPressure(WorldState state, CountryState country) {
   if (country.revanchism > 50) pressure += (country.revanchism - 50) * 0.12;
   if (country.government == GovernmentType.democracy) pressure -= 6;
   if (country.government == GovernmentType.authoritarian) pressure += 4;
+  // Долг, санкции и война — реальные причины уличного недовольства,
+  // а не только абстрактная «низкая легитимность».
+  if (country.debtRatio > 0.7) pressure += (country.debtRatio - 0.7) * 40;
+  final activeSanctions = state.sanctions
+      .where(
+        (sanction) =>
+            sanction.targetId == country.id && sanction.isActiveOn(state.day),
+      )
+      .length;
+  pressure += activeSanctions * 4;
+  if (country.treasury <= 0 && country.debtRatio > 0.5) pressure += 8;
   return pressure.clamp(0.0, 100.0).toDouble();
 }
 
@@ -259,7 +456,7 @@ WorldState beginPoliticalCrisis(
     cause: cause ?? politicalCrisisCauseFor(state, country),
   );
   final updated = country.copyWith(lastCrisisDay: state.day);
-  return state.copyWith(
+  var next = state.copyWith(
     countries: {...state.countries, countryId: updated},
     crises: [...state.crises, crisis],
     news: [
@@ -275,6 +472,91 @@ WorldState beginPoliticalCrisis(
       ...state.news,
     ].take(80).toList(growable: false),
   );
+  if (countryId != state.playerCountryId) {
+    next = recordAiDecision(
+      next,
+      countryId: countryId,
+      action: 'crisis',
+      summary:
+          '${country.name}: протесты из-за '
+          '${crisis.cause.label.toLowerCase()}.',
+      factors: [
+        AiDecisionFactor('Давление кризиса', pressure.round()),
+        AiDecisionFactor('Легитимность', -(60 - country.legitimacy).round()),
+        AiDecisionFactor('Коррупция', country.corruption.round()),
+      ],
+    );
+  }
+  return next;
+}
+
+/// Ответ игрока на собственный политический кризис.
+WorldState resolvePlayerCrisis(
+  WorldState state,
+  PoliticalCrisisResponse response,
+) {
+  final index = state.crises.indexWhere(
+    (crisis) => crisis.countryId == state.playerCountryId,
+  );
+  if (index < 0) return state;
+  final crisis = state.crises[index];
+  final country = state.countries[state.playerCountryId];
+  if (country == null) return state;
+  final updated = switch (response) {
+    PoliticalCrisisResponse.reforms => country.copyWith(
+      legitimacy: (country.legitimacy + 8).clamp(0.0, 100.0),
+      corruption: (country.corruption - 7).clamp(0.0, 100.0),
+      eliteSupport: (country.eliteSupport - 4).clamp(0.0, 100.0),
+      stability: (country.stability + 3).clamp(0.0, 100.0),
+      factions: shiftFactions(country.factions, {
+        'society': 6,
+        'business': 3,
+        'army': -3,
+      }),
+      lastCrisisDay: state.day,
+    ),
+    PoliticalCrisisResponse.crackdown => country.copyWith(
+      stability: (country.stability + 6).clamp(0.0, 100.0),
+      legitimacy: (country.legitimacy - 7).clamp(0.0, 100.0),
+      eliteSupport: (country.eliteSupport + 8).clamp(0.0, 100.0),
+      corruption: (country.corruption + 4).clamp(0.0, 100.0),
+      factions: shiftFactions(country.factions, {
+        'army': 10,
+        'society': -9,
+        'business': -2,
+      }),
+      lastCrisisDay: state.day,
+    ),
+    PoliticalCrisisResponse.concessions => country.copyWith(
+      stability: (country.stability + 4).clamp(0.0, 100.0),
+      legitimacy: (country.legitimacy + 5).clamp(0.0, 100.0),
+      eliteSupport: (country.eliteSupport - 2).clamp(0.0, 100.0),
+      treasury: math.max(0, country.treasury - country.gdp * 0.004),
+      factions: shiftFactions(country.factions, {
+        'society': 8,
+        'regions': 5,
+        'business': -3,
+      }),
+      lastCrisisDay: state.day,
+    ),
+  };
+  final crises = [...state.crises]..removeAt(index);
+  return state.copyWith(
+    countries: {...state.countries, updated.id: updated},
+    crises: crises,
+    news: [
+      NewsItem(
+        day: state.day,
+        title: 'Кризис урегулирован',
+        body:
+            '${country.name}: власть выбрала «${response.label.toLowerCase()}». '
+            'Причина кризиса — ${crisis.cause.label.toLowerCase()}.',
+        type: 'politics',
+        importance: NewsImportance.major,
+      ),
+      ...state.news,
+    ].take(80).toList(growable: false),
+  );
 }
 
 WorldState advanceInternalPolitics(WorldState state) {
@@ -283,6 +565,7 @@ WorldState advanceInternalPolitics(WorldState state) {
   var news = state.news;
   var crises = <PoliticalCrisis>[...state.crises];
   var changed = false;
+  final electionRoundup = <String>[];
 
   for (final entry in state.countries.entries) {
     final country = state.countries[entry.key];
@@ -298,13 +581,46 @@ WorldState advanceInternalPolitics(WorldState state) {
     if (country.socialShare < 0.08) elite -= 0.005;
     if (country.taxRate > 0.35) elite -= 0.005;
     elite = elite.clamp(0.0, 100.0);
-    var current = country.copyWith(eliteSupport: elite);
+    final factions = <String, double>{
+      'army': factionSupport(country, 'army'),
+      'business': factionSupport(country, 'business'),
+      'society': factionSupport(country, 'society'),
+      'regions': factionSupport(country, 'regions'),
+    };
+    if (country.stability < 35) {
+      factions['society'] = factions['society']! - 0.02;
+      factions['regions'] = factions['regions']! - 0.02;
+    }
+    if (country.corruption > 50) {
+      factions['business'] = factions['business']! - 0.015;
+    }
+    if (country.stability > 75) {
+      factions['business'] = factions['business']! + 0.006;
+    }
+    if (state.wars.any((war) => war.involves(country.id))) {
+      factions['army'] = factions['army']! + 0.01;
+      factions['society'] = factions['society']! - 0.008;
+    }
+    for (final key in factions.keys.toList(growable: false)) {
+      factions[key] = factions[key]!.clamp(0.0, 100.0);
+    }
+    var current = country.copyWith(
+      eliteSupport: elite,
+      factions: factions,
+    );
 
     if (current.government == GovernmentType.democracy &&
         state.day - current.lastElectionDay >= 365) {
       final election = _runElection(state, current);
       current = election.$1;
-      news = [election.$2, ...news].take(80).toList(growable: false);
+      if (current.id == state.playerCountryId || current.gdp >= 1500) {
+        news = [election.$2, ...news].take(80).toList(growable: false);
+      } else {
+        electionRoundup.add(
+          '${current.name}: '
+          '${election.$2.title == 'Смена власти' ? 'смена власти' : 'власть сохранилась'}',
+        );
+      }
     }
 
     var crisisIndex = crises.indexWhere(
@@ -313,14 +629,13 @@ WorldState advanceInternalPolitics(WorldState state) {
     var crisis = crisisIndex >= 0 ? crises[crisisIndex] : null;
 
     // Новый кризис начинается только у ИИ и только при высоком давлении.
-    if (current.id != state.playerCountryId &&
-        crisis == null &&
+    if (crisis == null &&
         (current.lastCrisisDay < 0 ||
             state.day - current.lastCrisisDay >=
                 politicalCrisisCooldownDays)) {
       final pressure = politicalCrisisPressure(state, current);
-      if (pressure >= 50) {
-        final chance = ((pressure - 40) / 1200).clamp(0.0, 0.06);
+      if (pressure >= 35) {
+        final chance = ((pressure - 25) / 650).clamp(0.0, 0.10);
         if (random01(
               state.seed,
               state.day,
@@ -408,6 +723,17 @@ WorldState advanceInternalPolitics(WorldState state) {
         );
       }
 
+      if (current.id == state.playerCountryId &&
+          age < 45 &&
+          severity > 12) {
+        crises[crisisIndex] = crisis.copyWith(
+          stage: stage,
+          severity: severity,
+        );
+        changed = true;
+        countries[entry.key] = current;
+        continue;
+      }
       if (age >= politicalCrisisDurationDays || severity <= 12) {
         final resolution = _resolvePoliticalCrisis(
           state,
@@ -457,15 +783,7 @@ WorldState advanceInternalPolitics(WorldState state) {
     if (current.id != state.playerCountryId &&
         random01(state.seed, state.day, 'ai-politics|${current.id}') <
             actionChance) {
-      final action = crisis != null
-          ? _crisisAction(crisis)
-          : current.corruption > 55
-          ? PoliticalAction.antiCorruption
-          : current.eliteSupport < 30
-          ? PoliticalAction.elitePatronage
-          : current.legitimacy < 35
-          ? PoliticalAction.publicCampaign
-          : null;
+      final action = _chooseAiPoliticalAction(current, crisis);
       if (action != null) {
         final actionState = state.copyWith(
           countries: {...countries, current.id: current},
@@ -486,11 +804,35 @@ WorldState advanceInternalPolitics(WorldState state) {
         current.stability != country.stability ||
         current.legitimacy != country.legitimacy ||
         current.corruption != country.corruption ||
+        current.leader != country.leader ||
+        current.factions != country.factions ||
         current.lastElectionDay != country.lastElectionDay ||
         current.lastCrisisDay != country.lastCrisisDay) {
       countries[entry.key] = current;
       changed = true;
     }
+  }
+
+  if (electionRoundup.isNotEmpty) {
+    final changes = electionRoundup
+        .where((item) => item.contains('смена власти'))
+        .toList(growable: false);
+    final detail = changes.isEmpty
+        ? 'Правящие силы сохранили большинство.'
+        : 'Смена власти: ${changes.take(5).join('; ')}'
+              '${changes.length > 5 ? ' и др.' : ''}.';
+    news = [
+      NewsItem(
+        day: state.day,
+        title: 'Выборы в мире',
+        body:
+            'Выборы прошли в ${electionRoundup.length} странах. $detail',
+        type: 'politics',
+        importance: NewsImportance.normal,
+      ),
+      ...news,
+    ].take(80).toList(growable: false);
+    changed = true;
   }
 
   return changed
@@ -501,6 +843,27 @@ WorldState advanceInternalPolitics(WorldState state) {
           crises: crises,
         )
       : state;
+}
+
+PoliticalAction? _chooseAiPoliticalAction(
+  CountryState country,
+  PoliticalCrisis? crisis,
+) {
+  if (crisis != null) return _crisisAction(crisis);
+  final army = factionSupport(country, 'army');
+  final business = factionSupport(country, 'business');
+  final society = factionSupport(country, 'society');
+  final regions = factionSupport(country, 'regions');
+  if (country.leader.trait == LeaderTrait.general && society < 45) {
+    return PoliticalAction.securityCrackdown;
+  }
+  if (society < 35 || regions < 35) return PoliticalAction.welfarePackage;
+  if (business < 35 || country.corruption > 55) {
+    return PoliticalAction.antiCorruption;
+  }
+  if (army < 30) return PoliticalAction.elitePatronage;
+  if (country.legitimacy < 40) return PoliticalAction.publicCampaign;
+  return null;
 }
 
 PoliticalAction _crisisAction(PoliticalCrisis crisis) {
@@ -538,12 +901,25 @@ PoliticalAction _crisisAction(PoliticalCrisis crisis) {
         country.eliteSupport < 20 &&
         random01(state.seed, state.day, 'crisis-coup|${country.id}') < 0.35;
     if (coup) {
+      final leader = leaderFor(
+        country.id,
+        country.government,
+        day: state.day,
+        salt: 7,
+        previous: country.leader,
+      ).copyWith(trait: LeaderTrait.general, party: 'Военный совет');
       return (
         country.copyWith(
           stability: (country.stability - 12).clamp(0.0, 100.0),
           legitimacy: 35,
           eliteSupport: 45,
           corruption: (country.corruption + 8).clamp(0.0, 100.0),
+          leader: leader,
+          factions: shiftFactions(country.factions, {
+            'army': 15,
+            'society': -10,
+            'business': -5,
+          }),
           lastCrisisDay: state.day,
         ),
         NewsItem(
@@ -551,7 +927,7 @@ PoliticalAction _crisisAction(PoliticalCrisis crisis) {
           title: 'Переворот',
           body:
               '${country.name}: на фоне кризиса силовики отстранили власть. '
-              'Новое руководство обещает порядок.',
+              'Новый лидер — ${leader.displayName}.',
           type: 'politics',
           importance: NewsImportance.major,
         ),
@@ -612,22 +988,40 @@ PoliticalAction _crisisAction(PoliticalCrisis crisis) {
       (country.stability - 50) * 0.10 +
       mood;
   if (score >= 50) {
+    final leader = country.leader.isEmpty
+        ? leaderFor(country.id, country.government, day: state.day)
+        : country.leader;
     return (
       country.copyWith(
         lastElectionDay: state.day,
         legitimacy: (country.legitimacy + 3).clamp(0.0, 100.0),
         eliteSupport: (country.eliteSupport + 3).clamp(0.0, 100.0),
         stability: (country.stability + 2).clamp(0.0, 100.0),
+        leader: leader,
+        factions: shiftFactions(country.factions, {
+          'society': 2,
+          'business': 1,
+          'army': -0.5,
+        }),
       ),
       NewsItem(
         day: state.day,
         title: 'Выборы',
-        body: '${country.name}: правящая сила сохранила большинство.',
+        body:
+            '${country.name}: ${leader.displayName} и партия '
+            '«${leader.party}» сохранили большинство.',
         type: 'politics',
         importance: NewsImportance.normal,
       ),
     );
   }
+  final leader = leaderFor(
+    country.id,
+    country.government,
+    day: state.day,
+    salt: 3,
+    previous: country.leader,
+  );
   return (
     country.copyWith(
       lastElectionDay: state.day,
@@ -635,11 +1029,19 @@ PoliticalAction _crisisAction(PoliticalCrisis crisis) {
       eliteSupport: (country.eliteSupport + 5).clamp(0.0, 100.0),
       corruption: (country.corruption - 4).clamp(0.0, 100.0),
       stability: (country.stability - 2).clamp(0.0, 100.0),
+      leader: leader,
+      factions: shiftFactions(country.factions, {
+        'society': 4,
+        'business': -1,
+        'army': -1,
+      }),
     ),
     NewsItem(
       day: state.day,
       title: 'Смена власти',
-      body: '${country.name}: оппозиция победила на выборах и обещает реформы.',
+      body:
+          '${country.name}: оппозиция победила на выборах. '
+          'Новый лидер — ${leader.displayName} (${leader.trait.label.toLowerCase()}).',
       type: 'politics',
       importance: NewsImportance.major,
     ),

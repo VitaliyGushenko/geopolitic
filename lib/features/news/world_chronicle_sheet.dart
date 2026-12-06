@@ -1,0 +1,213 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/game/game_controller.dart';
+
+Future<void> showWorldChronicle(
+  BuildContext context, {
+  required GameController controller,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (context) => _WorldChronicleSheet(controller: controller),
+  );
+}
+
+class _WorldChronicleSheet extends StatefulWidget {
+  const _WorldChronicleSheet({required this.controller});
+
+  final GameController controller;
+
+  @override
+  State<_WorldChronicleSheet> createState() => _WorldChronicleSheetState();
+}
+
+class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
+  bool _onlyMajor = false;
+  bool _onlyMine = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+      heightFactor: 0.88,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF111A2D),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) {
+              final state = widget.controller.state;
+              final items = state.news
+                  .where(
+                    (item) =>
+                        (!_onlyMajor ||
+                            item.importance.weight >=
+                                sim.NewsImportance.major.weight) &&
+                        (!_onlyMine ||
+                            item.body.contains(state.player.name) ||
+                            item.title.contains(state.player.name)),
+                  )
+                  .toList(growable: false);
+              final decisions = widget.controller.recentAiDecisions;
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Хроника мира',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      FilterChip(
+                        label: const Text('Только главное'),
+                        selected: _onlyMajor,
+                        onSelected: (value) =>
+                            setState(() => _onlyMajor = value),
+                      ),
+                      FilterChip(
+                        label: const Text('Моя страна'),
+                        selected: _onlyMine,
+                        onSelected: (value) =>
+                            setState(() => _onlyMine = value),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (items.isEmpty)
+                    Text(
+                      'Записей пока нет.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.5),
+                        fontSize: 12,
+                      ),
+                    ),
+                  for (final item in items) ...[
+                    _ChronicleEntry(item: item),
+                    const SizedBox(height: 6),
+                  ],
+                  if (decisions.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Решения ИИ',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final decision in decisions) ...[
+                      Text(
+                        'День ${decision.day + 1} · ${decision.action}',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.45),
+                          fontSize: 10,
+                        ),
+                      ),
+                      Text(
+                        decision.summary,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChronicleEntry extends StatelessWidget {
+  const _ChronicleEntry({required this.item});
+
+  final sim.NewsItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final important =
+        item.importance.weight >= sim.NewsImportance.major.weight;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: important
+            ? const Color(0x22FFD166)
+            : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(10),
+        border: important
+            ? Border.all(color: const Color(0x44FFD166))
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.title,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                'День ${item.day + 1}',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.4),
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            item.body,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.6),
+              fontSize: 11,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

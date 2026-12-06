@@ -1,0 +1,245 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/game/game_controller.dart';
+import '../common/format.dart';
+
+/// Короткая сводка после хода: что изменилось дома и в мире.
+Future<void> showDaySummary(
+  BuildContext context, {
+  required GameController controller,
+  required sim.WorldState before,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (context) => _DaySummarySheet(
+      controller: controller,
+      before: before,
+    ),
+  );
+}
+
+class _DaySummarySheet extends StatelessWidget {
+  const _DaySummarySheet({required this.controller, required this.before});
+
+  final GameController controller;
+  final sim.WorldState before;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = controller.state;
+    final player = state.player;
+    final previous = before.countries[state.playerCountryId];
+    final summary = controller.lastSummary;
+    final major = state.news
+        .where(
+          (item) =>
+              item.day >= state.day &&
+              item.importance.weight >= sim.NewsImportance.major.weight,
+        )
+        .take(4)
+        .toList(growable: false);
+    final decisions = controller.recentAiDecisions.take(2).toList();
+
+    return FractionallySizedBox(
+      heightFactor: 0.62,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF111A2D),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Итоги дня',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${formatNumber(state.day + 1, digits: 0)}-й день',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.5),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 16,
+                runSpacing: 8,
+                children: [
+                  _Delta(
+                    label: 'Казна',
+                    value: summary == null
+                        ? formatMoney(player.treasury)
+                        : '${summary.balance >= 0 ? '+' : ''}'
+                              '${formatMoney(summary.balance)}',
+                    positive: summary == null || summary.balance >= 0,
+                  ),
+                  _Delta(
+                    label: 'ВВП',
+                    value: previous == null
+                        ? formatMoney(player.gdp)
+                        : _percent(player.gdp, previous.gdp),
+                    positive: previous == null || player.gdp >= previous.gdp,
+                  ),
+                  _Delta(
+                    label: 'Стабильность',
+                    value: previous == null
+                        ? player.stability.toStringAsFixed(0)
+                        : _signed(player.stability - previous.stability),
+                    positive:
+                        previous == null || player.stability >= previous.stability,
+                  ),
+                  _Delta(
+                    label: 'Армия',
+                    value: previous == null
+                        ? formatNumber(player.army, digits: 0)
+                        : _signed(player.army - previous.army),
+                    positive: previous == null || player.army >= previous.army,
+                  ),
+                  _Delta(
+                    label: 'Влияние',
+                    value: '${state.influence}/${sim.WorldState.maxInfluence}',
+                    positive: true,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Мир',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Войн: ${state.wars.length} · '
+                'кризисов: ${state.crises.length} · '
+                'союзов: ${state.alliances.length} · '
+                'санкций: ${state.sanctions.length}',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 12,
+                ),
+              ),
+              if (major.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Главное',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                for (final item in major)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '• ${item.title}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+              ],
+              if (decisions.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Решение ИИ',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                for (final decision in decisions)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '• ${decision.summary}',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 18),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Продолжить'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _percent(double value, double previous) {
+    if (previous <= 0) return formatMoney(value);
+    final delta = (value / previous - 1) * 100;
+    return '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)}%';
+  }
+
+  String _signed(double value) =>
+      '${value >= 0 ? '+' : ''}${value.toStringAsFixed(1)}';
+}
+
+class _Delta extends StatelessWidget {
+  const _Delta({
+    required this.label,
+    required this.value,
+    required this.positive,
+  });
+
+  final String label;
+  final String value;
+  final bool positive;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 110,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: TextStyle(
+              color: positive ? const Color(0xFF9FE3B0) : const Color(0xFFFF9A9A),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

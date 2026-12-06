@@ -47,6 +47,27 @@ void main() {
     expect(controller.influence, 0);
   });
 
+  test('пресеты бюджета меняют военный и социальный курс', () {
+    final state = sim.WorldState(
+      seed: 1,
+      day: 0,
+      playerCountryId: 'AAA',
+      countries: {'AAA': country('AAA')},
+      regions: const {},
+      news: const [],
+      config: sim.EconomyConfig.defaults,
+    );
+    final controller = GameController(state);
+
+    controller.applyBudgetPreset(BudgetPreset.war);
+    expect(controller.country.militaryShare, greaterThan(0.03));
+    expect(controller.country.socialShare, lessThan(0.12));
+
+    controller.applyBudgetPreset(BudgetPreset.social);
+    expect(controller.country.socialShare, greaterThan(0.15));
+    expect(controller.country.militaryShare, lessThan(0.03));
+  });
+
   test('асинхронный ход обновляет день и снимает флаг расчёта', () async {
     final state = sim.WorldState(
       seed: 1,

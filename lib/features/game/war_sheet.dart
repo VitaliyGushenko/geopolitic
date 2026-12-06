@@ -311,6 +311,16 @@ class _WarSheetState extends State<WarSheet> {
               _WarMetric(label: 'Поражения', value: '$defeats'),
               _WarMetric(label: 'Оккупировано', value: '$occupied'),
               _WarMetric(label: 'Потеряно', value: '$lost'),
+              _WarMetric(
+                label: 'Снабжение',
+                value:
+                    '${sim.warSupplyFor(controller.state, war, playerId).round()}%',
+              ),
+              _WarMetric(
+                label: 'Мораль',
+                value:
+                    '${sim.warMoraleFor(controller.state, war, playerId).round()}%',
+              ),
             ],
           ),
           if (navalTargets.isNotEmpty || expeditionTargets.isNotEmpty) ...[

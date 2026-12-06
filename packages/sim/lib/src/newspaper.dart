@@ -51,6 +51,40 @@ NewspaperIssue? newspaperIssueFor(WorldState state) {
   );
 }
 
+/// Еженедельная сводка мира: короткая причинная рамка для игрока.
+NewsItem? weeklyDigestFor(WorldState state) {
+  if (state.day == 0 || state.day % 7 != 0) return null;
+  final wars = state.wars.length;
+  final crises = state.crises.length;
+  final treaties = state.treaties
+      .where((treaty) => treaty.isActiveOn(state.day))
+      .length;
+  final sanctions = state.sanctions
+      .where((sanction) => sanction.isActiveOn(state.day))
+      .length;
+  final major = state.news
+      .where(
+        (item) =>
+            item.day >= state.day - 7 &&
+            item.importance.weight >= NewsImportance.major.weight,
+      )
+      .take(3)
+      .map((item) => item.title)
+      .toList(growable: false);
+  final majorText = major.isEmpty
+      ? 'Главных событий не было.'
+      : 'Главное: ${major.join('; ')}.';
+  return NewsItem(
+    day: state.day,
+    title: 'Неделя в мире',
+    body:
+        'Войн: $wars, кризисов: $crises, договоров: $treaties, '
+        'санкций: $sanctions. $majorText',
+    type: 'world',
+    importance: NewsImportance.normal,
+  );
+}
+
 WorldState markNewspaperRead(WorldState state) {
   if (state.newspaperReadDay == state.day) return state;
   return state.copyWith(newspaperReadDay: state.day);

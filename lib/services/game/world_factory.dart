@@ -44,8 +44,14 @@ class WorldFactory {
       final stability = (50 + (logIncome - 2) * 12).clamp(35.0, 85.0);
       final infrastructure = (30 + (logIncome - 2) * 20).clamp(10.0, 95.0);
       final tech = (1 + (logIncome - 2) * 2.5).clamp(1.0, 10.0);
+      // Не устраиваем выборы во всех демократиях в один день: иначе
+      // новостная лента превращается в сорок одинаковых заголовков.
+      final electionOffset =
+          country.id.codeUnits.fold<int>(0, (sum, code) => sum * 31 + code) %
+          365;
+      final government = governmentFor(country.id);
 
-      countries[country.id] = CountryState(
+      final base = CountryState(
         id: country.id,
         name: country.nameRu,
         continent: country.continent,
@@ -62,7 +68,8 @@ class WorldFactory {
         stability: stability,
         legitimacy: stability,
         corruption: ((100 - stability) * 0.35).clamp(5.0, 45.0),
-        government: governmentFor(country.id),
+        government: government,
+        lastElectionDay: -electionOffset,
         eliteSupport: stability,
         infrastructure: infrastructure,
         tech: tech,
@@ -70,6 +77,10 @@ class WorldFactory {
         army: populationM * 2,
         sovereign: country.sovereign,
         aiProfile: aiProfileFor(20271231, country.id),
+      );
+      countries[country.id] = base.copyWith(
+        leader: leaderFor(country.id, government),
+        factions: initialFactions(base),
       );
     }
 
@@ -97,6 +108,7 @@ class WorldFactory {
     }
 
     _distributeArmies(regions, countries);
+    _assignResources(regions, countries);
 
     final state = WorldState(
       seed: 20271231,
@@ -184,9 +196,37 @@ class WorldFactory {
     final countries = <String, CountryState>{...state.countries};
     for (final entry in state.countries.entries) {
       final meta = map.country(entry.key);
-      if (meta == null || meta.sovereign == entry.value.sovereign) continue;
-      countries[entry.key] = entry.value.copyWith(sovereign: meta.sovereign);
-      changed = true;
+      if (meta == null) continue;
+      var country = entry.value;
+      if (meta.sovereign != country.sovereign) {
+        country = country.copyWith(sovereign: meta.sovereign);
+        changed = true;
+      }
+      // Старые сохранения начинали все выборы в один день. Разносим их
+      // при загрузке, чтобы лента новостей не превращалась в спам.
+      if (country.government == GovernmentType.democracy &&
+          country.lastElectionDay == 0) {
+        final offset = entry.key.codeUnits.fold<int>(
+              0,
+              (sum, code) => sum * 31 + code,
+            ) %
+            365;
+        country = country.copyWith(lastElectionDay: -offset);
+        changed = true;
+      }
+      if (country.leader.isEmpty) {
+        country = country.copyWith(
+          leader: leaderFor(entry.key, country.government),
+        );
+        changed = true;
+      }
+      if (country.factions.isEmpty) {
+        country = country.copyWith(factions: initialFactions(country));
+        changed = true;
+      }
+      if (!identical(country, entry.value)) {
+        countries[entry.key] = country;
+      }
     }
     return changed ? state.copyWith(countries: countries) : state;
   }
@@ -242,6 +282,41 @@ class WorldFactory {
     return changed
         ? state.copyWith(countries: countries, regions: regions)
         : state;
+  }
+
+  /// Привязывает ресурсные сектора к конкретным регионам. При захвате
+  /// региона ресурс переходит к новому владельцу вместе с землёй.
+  static void _assignResources(
+    Map<String, RegionState> regions,
+    Map<String, CountryState> countries,
+  ) {
+    for (final country in countries.values) {
+      final exports = resourceExports(country.id).toList(growable: false);
+      if (exports.isEmpty) continue;
+      final owned = regions.values
+          .where((region) => region.ownerId == country.id)
+          .toList(growable: false)
+        ..sort((a, b) => a.id.compareTo(b.id));
+      if (owned.isEmpty) continue;
+      final used = <String>{};
+      for (var index = 0; index < exports.length; index += 1) {
+        final kind = exports[index];
+        var regionIndex =
+            (country.id.codeUnits.fold<int>(0, (sum, code) => sum * 31 + code) +
+                kind.index * 5 +
+                index) %
+            owned.length;
+        for (var attempt = 0; attempt < owned.length; attempt += 1) {
+          final region = owned[regionIndex];
+          if (!used.contains(region.id) && region.resource == null) {
+            used.add(region.id);
+            regions[region.id] = region.copyWith(resource: kind);
+            break;
+          }
+          regionIndex = (regionIndex + 1) % owned.length;
+        }
+      }
+    }
   }
 
   static void _distributeArmies(

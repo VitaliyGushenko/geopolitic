@@ -1,6 +1,6 @@
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 20;
+const int currentSaveSchemaVersion = 22;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -331,6 +331,18 @@ int _asInt(dynamic value, [int fallback = 0]) {
   return fallback;
 }
 
+Map<String, double> _readFactions(dynamic value) {
+  if (value is! Map) return const {};
+  final result = <String, double>{};
+  for (final entry in value.entries) {
+    final item = entry.value;
+    if (item is num) {
+      result[entry.key.toString()] = item.toDouble().clamp(0.0, 100.0);
+    }
+  }
+  return result;
+}
+
 class EconomyConfig {
   const EconomyConfig({
     this.interestRate = 0.04,
@@ -371,6 +383,156 @@ class EconomyConfig {
   }
 }
 
+/// Черты лидера влияют на приоритеты страны и решения ИИ.
+enum LeaderTrait {
+  reformer('reformer', 'Реформатор'),
+  hardliner('hardliner', 'Жёсткий курс'),
+  technocrat('technocrat', 'Технократ'),
+  populist('populist', 'Популист'),
+  general('general', 'Силовик');
+
+  const LeaderTrait(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static LeaderTrait fromCode(String? code) {
+    for (final trait in values) {
+      if (trait.code == code) return trait;
+    }
+    return LeaderTrait.technocrat;
+  }
+}
+
+/// Лидер страны. Меняется на выборах и после переворотов.
+class Leader {
+  const Leader({
+    this.name = '',
+    this.title = '',
+    this.party = '',
+    this.trait = LeaderTrait.technocrat,
+    this.sinceDay = 0,
+  });
+
+  final String name;
+  final String title;
+  final String party;
+  final LeaderTrait trait;
+  final int sinceDay;
+
+  bool get isEmpty => name.isEmpty;
+
+  String get displayName => isEmpty ? 'Нет данных' : name;
+
+  Leader copyWith({
+    String? name,
+    String? title,
+    String? party,
+    LeaderTrait? trait,
+    int? sinceDay,
+  }) {
+    return Leader(
+      name: name ?? this.name,
+      title: title ?? this.title,
+      party: party ?? this.party,
+      trait: trait ?? this.trait,
+      sinceDay: sinceDay ?? this.sinceDay,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'title': title,
+    'party': party,
+    'trait': trait.code,
+    'sinceDay': sinceDay,
+  };
+
+  factory Leader.fromJson(Map<String, dynamic> json) {
+    return Leader(
+      name: json['name']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      party: json['party']?.toString() ?? '',
+      trait: LeaderTrait.fromCode(json['trait']?.toString()),
+      sinceDay: _asInt(json['sinceDay']),
+    );
+  }
+}
+
+/// Память страны о других государствах.
+///
+/// Хранится разреженно: только те страны, с которыми были значимые события.
+/// Доверие и обиды меняют дипломатию и решения ИИ.
+class CountryMemory {
+  const CountryMemory({
+    this.trust = const {},
+    this.grudges = const {},
+    this.warWins = 0,
+    this.warLosses = 0,
+    this.brokenTreaties = 0,
+    this.lastWarDay = -1,
+  });
+
+  final Map<String, int> trust;
+  final Map<String, int> grudges;
+  final int warWins;
+  final int warLosses;
+  final int brokenTreaties;
+  final int lastWarDay;
+
+  int trustOf(String countryId) => trust[countryId] ?? 0;
+  int grudgeOf(String countryId) => grudges[countryId] ?? 0;
+
+  CountryMemory copyWith({
+    Map<String, int>? trust,
+    Map<String, int>? grudges,
+    int? warWins,
+    int? warLosses,
+    int? brokenTreaties,
+    int? lastWarDay,
+  }) {
+    return CountryMemory(
+      trust: trust ?? this.trust,
+      grudges: grudges ?? this.grudges,
+      warWins: warWins ?? this.warWins,
+      warLosses: warLosses ?? this.warLosses,
+      brokenTreaties: brokenTreaties ?? this.brokenTreaties,
+      lastWarDay: lastWarDay ?? this.lastWarDay,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'trust': trust,
+    'grudges': grudges,
+    'warWins': warWins,
+    'warLosses': warLosses,
+    'brokenTreaties': brokenTreaties,
+    'lastWarDay': lastWarDay,
+  };
+
+  factory CountryMemory.fromJson(Map<String, dynamic> json) {
+    Map<String, int> readMap(dynamic value) {
+      final result = <String, int>{};
+      if (value is Map) {
+        for (final entry in value.entries) {
+          final item = entry.value;
+          if (item is num) result[entry.key.toString()] = item.toInt();
+        }
+      }
+      return result;
+    }
+
+    return CountryMemory(
+      trust: readMap(json['trust']),
+      grudges: readMap(json['grudges']),
+      warWins: _asInt(json['warWins']),
+      warLosses: _asInt(json['warLosses']),
+      brokenTreaties: _asInt(json['brokenTreaties']),
+      lastWarDay: _asInt(json['lastWarDay'], -1),
+    );
+  }
+}
+
 class CountryState {
   const CountryState({
     required this.id,
@@ -391,6 +553,9 @@ class CountryState {
     this.corruption = 25,
     this.government = GovernmentType.hybrid,
     this.eliteSupport = 50,
+    this.leader = const Leader(),
+    this.memory = const CountryMemory(),
+    this.factions = const {},
     this.lastElectionDay = 0,
     this.lastCrisisDay = -1,
     this.revanchism = 0,
@@ -444,6 +609,15 @@ class CountryState {
 
   /// Поддержка элит: 0–100. Низкая поддержка ведёт к переворотам.
   final double eliteSupport;
+
+  /// Действующий лидер страны.
+  final Leader leader;
+
+  /// Память о доверии, обидах и войнах.
+  final CountryMemory memory;
+
+  /// Поддержка фракций: армия, бизнес, общество, регионы.
+  final Map<String, double> factions;
 
   /// День последних выборов. Для демократий выборы раз в 365 дней.
   final int lastElectionDay;
@@ -527,6 +701,9 @@ class CountryState {
     double? corruption,
     GovernmentType? government,
     double? eliteSupport,
+    Leader? leader,
+    CountryMemory? memory,
+    Map<String, double>? factions,
     int? lastElectionDay,
     int? lastCrisisDay,
     double? revanchism,
@@ -562,6 +739,9 @@ class CountryState {
       corruption: corruption ?? this.corruption,
       government: government ?? this.government,
       eliteSupport: eliteSupport ?? this.eliteSupport,
+      leader: leader ?? this.leader,
+      memory: memory ?? this.memory,
+      factions: factions ?? this.factions,
       lastElectionDay: lastElectionDay ?? this.lastElectionDay,
       lastCrisisDay: lastCrisisDay ?? this.lastCrisisDay,
       revanchism: revanchism ?? this.revanchism,
@@ -599,6 +779,9 @@ class CountryState {
     'corruption': corruption,
     'government': government.code,
     'eliteSupport': eliteSupport,
+    'leader': leader.toJson(),
+    'memory': memory.toJson(),
+    'factions': factions,
     'lastElectionDay': lastElectionDay,
     'lastCrisisDay': lastCrisisDay,
     'revanchism': revanchism,
@@ -639,6 +822,13 @@ class CountryState {
           GovernmentType.fromCode(json['government']?.toString()) ??
           GovernmentType.hybrid,
       eliteSupport: _asDouble(json['eliteSupport'], 50).clamp(0.0, 100.0),
+      leader: json['leader'] is Map<String, dynamic>
+          ? Leader.fromJson(json['leader'] as Map<String, dynamic>)
+          : const Leader(),
+      memory: json['memory'] is Map<String, dynamic>
+          ? CountryMemory.fromJson(json['memory'] as Map<String, dynamic>)
+          : const CountryMemory(),
+      factions: _readFactions(json['factions']),
       lastElectionDay: _asInt(json['lastElectionDay']),
       lastCrisisDay: _asInt(json['lastCrisisDay'], -1),
       revanchism: _asDouble(json['revanchism']).clamp(0.0, 100.0),
@@ -676,6 +866,7 @@ class RegionState {
     this.occupierId = '',
     this.neighbors = const [],
     this.troops = 0,
+    this.resource,
   });
 
   final String id;
@@ -705,6 +896,9 @@ class RegionState {
   /// Влияет на распределение ВВП, оборону и недовольство.
   final double development;
 
+  /// Ресурсная специализация региона. При захвате переходит вместе с землёй.
+  final ResourceKind? resource;
+
   bool get isOccupied => occupierId.isNotEmpty && occupierId != ownerId;
 
   String get controllerId => occupierId.isEmpty ? ownerId : occupierId;
@@ -719,6 +913,8 @@ class RegionState {
     double? unrest,
     double? fortification,
     double? development,
+    ResourceKind? resource,
+    bool clearResource = false,
   }) {
     return RegionState(
       id: id,
@@ -733,6 +929,7 @@ class RegionState {
       unrest: unrest ?? this.unrest,
       fortification: fortification ?? this.fortification,
       development: development ?? this.development,
+      resource: clearResource ? null : resource ?? this.resource,
     );
   }
 
@@ -749,6 +946,7 @@ class RegionState {
     'unrest': unrest,
     'fortification': fortification,
     'development': development,
+    'resource': resource?.code,
   };
 
   factory RegionState.fromJson(Map<String, dynamic> json) {
@@ -770,6 +968,7 @@ class RegionState {
       unrest: _asDouble(json['unrest']),
       fortification: _asDouble(json['fortification']),
       development: _asDouble(json['development'], 50).clamp(0.0, 100.0),
+      resource: ResourceKind.fromCode(json['resource']?.toString()),
     );
   }
 }
@@ -2398,6 +2597,77 @@ class PendingNote {
   }
 }
 
+/// Один фактор, которым ИИ объясняет своё решение.
+class AiDecisionFactor {
+  const AiDecisionFactor(this.label, this.weight);
+
+  final String label;
+  final int weight;
+
+  Map<String, dynamic> toJson() => {'label': label, 'weight': weight};
+
+  factory AiDecisionFactor.fromJson(Map<String, dynamic> json) {
+    return AiDecisionFactor(
+      json['label']?.toString() ?? '',
+      _asInt(json['weight']),
+    );
+  }
+}
+
+/// Запись в журнале решений ИИ.
+///
+/// Журнал нужен не для отладки, а для игрока: он показывает, почему страна
+/// поступила так, а не иначе. Записи ограничены по количеству и хранятся в
+/// сейве, чтобы причина решения не исчезала на следующий день.
+class AiDecisionRecord {
+  const AiDecisionRecord({
+    required this.day,
+    required this.countryId,
+    required this.action,
+    required this.summary,
+    this.targetId = '',
+    this.factors = const [],
+  });
+
+  final int day;
+  final String countryId;
+
+  /// Короткий код действия: война, мир, договор, разведка, союз и т.п.
+  final String action;
+  final String targetId;
+  final String summary;
+  final List<AiDecisionFactor> factors;
+
+  Map<String, dynamic> toJson() => {
+    'day': day,
+    'countryId': countryId,
+    'action': action,
+    'targetId': targetId,
+    'summary': summary,
+    'factors': [for (final factor in factors) factor.toJson()],
+  };
+
+  factory AiDecisionRecord.fromJson(Map<String, dynamic> json) {
+    final rawFactors = json['factors'];
+    final factors = <AiDecisionFactor>[];
+    if (rawFactors is List) {
+      for (final item in rawFactors) {
+        if (item is Map<String, dynamic>) {
+          factors.add(AiDecisionFactor.fromJson(item));
+        }
+      }
+    }
+    return AiDecisionRecord(
+      day: _asInt(json['day']),
+      countryId: json['countryId']?.toString() ?? '',
+      action: json['action']?.toString() ?? '',
+      targetId: json['targetId']?.toString() ?? '',
+      summary: json['summary']?.toString() ?? '',
+      factors: factors,
+    );
+  }
+}
+
 class WorldState {
   const WorldState({
     required this.seed,
@@ -2421,6 +2691,7 @@ class WorldState {
     this.intelEffects = const [],
     this.wars = const [],
     this.alliances = const [],
+    this.aiDecisions = const [],
     this.newspaperReadDay = -1,
     this.aiDifficulty = AiDifficulty.normal,
     this.pendingEvent,
@@ -2489,6 +2760,9 @@ class WorldState {
 
   /// Торговые и военные союзы мира.
   final List<Alliance> alliances;
+
+  /// Журнал решений ИИ: причины войн, мира, договоров и разведки.
+  final List<AiDecisionRecord> aiDecisions;
 
   /// Последний день, за который игрок прочитал газету.
   final int newspaperReadDay;
@@ -2564,6 +2838,7 @@ class WorldState {
     List<IntelEffect>? intelEffects,
     List<War>? wars,
     List<Alliance>? alliances,
+    List<AiDecisionRecord>? aiDecisions,
     int? newspaperReadDay,
     AiDifficulty? aiDifficulty,
     PendingEvent? pendingEvent,
@@ -2605,6 +2880,7 @@ class WorldState {
       intelEffects: intelEffects ?? this.intelEffects,
       wars: wars ?? this.wars,
       alliances: alliances ?? this.alliances,
+      aiDecisions: aiDecisions ?? this.aiDecisions,
       newspaperReadDay: newspaperReadDay ?? this.newspaperReadDay,
       aiDifficulty: aiDifficulty ?? this.aiDifficulty,
       pendingEvent: clearPendingEvent
@@ -2653,6 +2929,7 @@ class WorldState {
     'intelEffects': [for (final effect in intelEffects) effect.toJson()],
     'wars': [for (final war in wars) war.toJson()],
     'alliances': [for (final alliance in alliances) alliance.toJson()],
+    'aiDecisions': [for (final decision in aiDecisions) decision.toJson()],
     'newspaperReadDay': newspaperReadDay,
     'aiDifficulty': aiDifficulty.code,
     'pendingEvent': pendingEvent?.toJson(),
@@ -2884,6 +3161,20 @@ class WorldState {
       }
     }
 
+    final aiDecisions = <AiDecisionRecord>[];
+    final rawDecisions = json['aiDecisions'];
+    if (rawDecisions is List) {
+      for (final item in rawDecisions) {
+        if (item is Map<String, dynamic>) {
+          try {
+            aiDecisions.add(AiDecisionRecord.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую запись журнала решений.
+          }
+        }
+      }
+    }
+
     PendingEvent? pendingEvent;
     final rawPending = json['pendingEvent'];
     if (rawPending is Map<String, dynamic>) {
@@ -2978,6 +3269,7 @@ class WorldState {
       intelEffects: intelEffects,
       wars: wars,
       alliances: alliances,
+      aiDecisions: aiDecisions.take(120).toList(growable: false),
       newspaperReadDay: _asInt(json['newspaperReadDay'], -1),
       aiDifficulty:
           AiDifficulty.fromCode(json['aiDifficulty']?.toString()) ??

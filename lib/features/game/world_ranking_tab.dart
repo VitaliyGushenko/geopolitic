@@ -36,7 +36,7 @@ class WorldRankingTab extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Экономика, армия, технологии, союзы и стабильность. '
+              'Абсолютная экономика и армия, технологии, союзы и стабильность. '
               'Штрафы — за оккупацию, санкции, долг и войны.',
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.4),

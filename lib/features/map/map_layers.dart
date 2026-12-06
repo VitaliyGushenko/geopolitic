@@ -22,6 +22,11 @@ enum MapLayer {
     Icons.local_fire_department_outlined,
     'Красный — нападающая сторона, синий — обороняющаяся.',
   ),
+  tension(
+    'Напряжённость',
+    Icons.flash_on_outlined,
+    'Сосредоточение войск у границ и подготовка к войне.',
+  ),
   unrest(
     'Недовольство',
     Icons.warning_amber_outlined,
@@ -88,6 +93,11 @@ List<MapLegendItem> mapLegendFor(MapLayer layer, {bool colorblind = false}) {
       MapLegendItem(attacker, 'Нападающий'),
       MapLegendItem(defender, 'Обороняющийся'),
       const MapLegendItem(mapNeutralColor, 'Вне войны'),
+    ],
+    MapLayer.tension => [
+      MapLegendItem(positive, 'Спокойно'),
+      MapLegendItem(warm, 'Сосредоточение'),
+      MapLegendItem(negative, 'Угроза войны'),
     ],
     MapLayer.unrest => [
       MapLegendItem(positive, 'Спокойно'),
