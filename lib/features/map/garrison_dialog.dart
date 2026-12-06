@@ -59,10 +59,11 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
         : region.troops - safeAmount;
 
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       scrollable: true,
-      titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-      contentPadding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      titlePadding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       title: Row(
         children: [
           const Expanded(child: Text('Гарнизон')),
@@ -104,7 +105,7 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                 },
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -113,18 +114,21 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                     value: '${_num(region.troops)} тыс.',
                   ),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: _Info(label: 'Резерв', value: '${_num(reserve)} тыс.'),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: _Info(label: 'Лимит', value: '${_num(movement)} тыс.'),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: _Info(label: 'После', value: '${_num(after)} тыс.'),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             if (maxAmount <= 0)
               Text(
                 _mode == GarrisonMode.replenish
@@ -133,20 +137,16 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                 style: const TextStyle(color: Color(0xFFFFB4A9), fontSize: 12),
               )
             else ...[
-              Text(
-                'Доступно: ${_num(maxAmount)} тыс.',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
-                  fontSize: 11,
+              SizedBox(
+                height: 36,
+                child: Slider(
+                  value: safeAmount,
+                  min: 0,
+                  max: maxAmount,
+                  divisions: 20,
+                  label: '${_num(safeAmount)} тыс.',
+                  onChanged: (value) => setState(() => _amount = value),
                 ),
-              ),
-              Slider(
-                value: safeAmount,
-                min: 0,
-                max: maxAmount,
-                divisions: 20,
-                label: '${_num(safeAmount)} тыс.',
-                onChanged: (value) => setState(() => _amount = value),
               ),
               Row(
                 children: [
@@ -156,7 +156,7 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                         onPressed: () =>
                             setState(() => _amount = maxAmount * share),
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 38),
+                          minimumSize: const Size(0, 34),
                           padding: EdgeInsets.zero,
                         ),
                         child: Text('${(share * 100).round()}%'),

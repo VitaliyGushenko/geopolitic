@@ -29,6 +29,7 @@ class GameController extends ChangeNotifier {
   bool _advancing = false;
   sim.WorldState? _rankingState;
   sim.WorldRanking? _rankingCache;
+  String _rankingSignature = '';
   sim.WorldState? _forecastState;
   List<BudgetForecast>? _forecastCache;
   sim.WorldState? _savedState;
@@ -356,9 +357,22 @@ class GameController extends ChangeNotifier {
     if (identical(_rankingState, _state) && _rankingCache != null) {
       return _rankingCache!;
     }
+    final signature = _rankingSignatureOf(_state);
+    if (_rankingCache != null && signature == _rankingSignature) {
+      _rankingState = _state;
+      return _rankingCache!;
+    }
     _rankingState = _state;
+    _rankingSignature = signature;
     _rankingCache = sim.buildWorldRanking(_state);
     return _rankingCache!;
+  }
+
+  static String _rankingSignatureOf(sim.WorldState state) {
+    final player = state.player;
+    return '${state.day}|${state.countries.length}|${state.regions.length}|'
+        '${state.treaties.length}|${state.alliances.length}|${state.wars.length}|'
+        '${player.gdp}|${player.army}|${player.tech}|${player.stability}';
   }
 
   sim.CountryScore? get playerScore =>

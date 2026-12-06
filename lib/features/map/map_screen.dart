@@ -79,6 +79,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _overlayBusy = false;
   bool _overlayScheduled = false;
   bool _tutorialPending = false;
+  bool _childScreenOpen = false;
+  bool _pendingGameRefresh = false;
   bool _hintShowing = false;
   sim.WorldState? _territoryState;
   Map<String, String> _occupationsCache = const {};
@@ -251,7 +253,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _onGameChanged() {
     if (!mounted) return;
     final game = _game;
-    if (game != null) _updateTerritoryTransition(game.state);
+    if (game == null) return;
+    if (_childScreenOpen) {
+      _pendingGameRefresh = true;
+      return;
+    }
+    _syncGameState(game);
+  }
+
+  void _syncGameState(GameController game) {
+    _updateTerritoryTransition(game.state);
     setState(() {
       _sanitizeWarSelection();
       _sanitizeConflict();
@@ -259,6 +270,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _syncWarPulse();
     _scheduleOverlays();
     _maybeShowContextHint();
+  }
+
+  void _syncAfterChild() {
+    final game = _game;
+    if (game == null) return;
+    _pendingGameRefresh = false;
+    _syncGameState(game);
   }
 
   void _syncWarPulse() {
@@ -731,13 +749,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final game = _game;
     final data = _data;
     if (game == null || data == null) return;
-    final focus = await Navigator.of(context).push<MapFocusRequest>(
-      MaterialPageRoute<MapFocusRequest>(
-        builder: (_) =>
-            GameScreen(mapData: data, controller: game, repository: _saves),
-      ),
-    );
-    if (focus != null && mounted) _applyMapFocus(focus);
+    _childScreenOpen = true;
+    try {
+      final focus = await Navigator.of(context).push<MapFocusRequest>(
+        MaterialPageRoute<MapFocusRequest>(
+          builder: (_) =>
+              GameScreen(mapData: data, controller: game, repository: _saves),
+        ),
+      );
+      if (focus != null && mounted) _applyMapFocus(focus);
+    } finally {
+      _childScreenOpen = false;
+    }
+    if (mounted && _pendingGameRefresh) _syncAfterChild();
   }
 
   void _openDiplomacy() {
@@ -2608,15 +2632,76 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ),
         ),
         const SizedBox(height: 8),
-        FilledButton.tonalIcon(
-          onPressed: () => showGarrisonDialog(
-            context,
-            controller: game,
-            regionId: source.id,
-          ),
-          icon: const Icon(Icons.groups_outlined, size: 18),
-          label: Text('Гарнизон · ${_num(source.troops, 1)} тыс.'),
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: () => showGarrisonDialog(
+                  context,
+                  controller: game,
+                  regionId: source.id,
+                ),
+                icon: const Icon(Icons.groups_outlined, size: 16),
+                label: const Text(
+                  'Гарнизон',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11),
+                ),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'Атака',
+              child: FilledButton.tonal(
+                onPressed: () {
+                  setState(() {
+                    _warAction = _WarAction.attack;
+                    _warTargetId = null;
+                    _redeployTargetId = null;
+                  });
+                },
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(44, 40),
+                  padding: EdgeInsets.zero,
+                  side: BorderSide(
+                    color: _warAction == _WarAction.attack
+                        ? const Color(0x9966D9A8)
+                        : Colors.transparent,
+                  ),
+                ),
+                child: const Icon(Icons.gps_fixed, size: 19),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'Передислокация',
+              child: FilledButton.tonal(
+                onPressed: () {
+                  setState(() {
+                    _warAction = _WarAction.redeploy;
+                    _warTargetId = null;
+                    _redeployTargetId = null;
+                  });
+                },
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(44, 40),
+                  padding: EdgeInsets.zero,
+                  side: BorderSide(
+                    color: _warAction == _WarAction.redeploy
+                        ? const Color(0x9966D9A8)
+                        : Colors.transparent,
+                  ),
+                ),
+                child: const Icon(Icons.swap_horiz, size: 19),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 2),
         Row(
@@ -2698,56 +2783,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ),
           ),
         const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Tooltip(
-              message: 'Атака',
-              child: FilledButton.tonal(
-                onPressed: () {
-                  setState(() {
-                    _warAction = _WarAction.attack;
-                    _warTargetId = null;
-                    _redeployTargetId = null;
-                  });
-                },
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(44, 44),
-                  padding: EdgeInsets.zero,
-                  side: BorderSide(
-                    color: _warAction == _WarAction.attack
-                        ? const Color(0x9966D9A8)
-                        : Colors.transparent,
-                  ),
-                ),
-                child: const Icon(Icons.gps_fixed, size: 20),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Tooltip(
-              message: 'Передислокация',
-              child: FilledButton.tonal(
-                onPressed: () {
-                  setState(() {
-                    _warAction = _WarAction.redeploy;
-                    _warTargetId = null;
-                    _redeployTargetId = null;
-                  });
-                },
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(44, 44),
-                  padding: EdgeInsets.zero,
-                  side: BorderSide(
-                    color: _warAction == _WarAction.redeploy
-                        ? const Color(0x9966D9A8)
-                        : Colors.transparent,
-                  ),
-                ),
-                child: const Icon(Icons.swap_horiz, size: 20),
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }

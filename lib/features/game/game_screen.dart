@@ -1310,7 +1310,7 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _SliderRow extends StatelessWidget {
+class _SliderRow extends StatefulWidget {
   const _SliderRow({
     required this.title,
     required this.valueLabel,
@@ -1334,14 +1334,37 @@ class _SliderRow extends StatelessWidget {
   final String? impact;
 
   @override
+  State<_SliderRow> createState() => _SliderRowState();
+}
+
+class _SliderRowState extends State<_SliderRow> {
+  double? _draft;
+  bool _dragging = false;
+
+  double get _current => (_draft ?? widget.value).clamp(widget.min, widget.max);
+
+  @override
+  void didUpdateWidget(covariant _SliderRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_dragging && oldWidget.value != widget.value) {
+      _draft = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final label = _current == widget.value
+        ? widget.valueLabel
+        : '${(_current * 100).toStringAsFixed(1)}%';
     return Column(
       children: [
         Row(
           children: [
-            Expanded(child: Text(title, style: const TextStyle(fontSize: 12))),
+            Expanded(
+              child: Text(widget.title, style: const TextStyle(fontSize: 12)),
+            ),
             Text(
-              valueLabel,
+              label,
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.6),
                 fontSize: 11,
@@ -1352,30 +1375,35 @@ class _SliderRow extends StatelessWidget {
         SizedBox(
           height: 26,
           child: Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            divisions: divisions,
-            label: valueLabel,
-            onChanged: onChanged,
+            value: _current,
+            min: widget.min,
+            max: widget.max,
+            divisions: widget.divisions,
+            label: label,
+            onChangeStart: (_) => _dragging = true,
+            onChanged: (value) => setState(() => _draft = value),
+            onChangeEnd: (value) {
+              _dragging = false;
+              widget.onChanged(value);
+            },
           ),
         ),
-        if (hint != null)
+        if (widget.hint != null)
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              hint!,
+              widget.hint!,
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.35),
                 fontSize: 9,
               ),
             ),
           ),
-        if (impact != null)
+        if (widget.impact != null)
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              'Шаг вверх: $impact',
+              'Шаг вверх: ${widget.impact}',
               style: TextStyle(
                 color: const Color(0xFF9FE3B0).withValues(alpha: 0.75),
                 fontSize: 9,
