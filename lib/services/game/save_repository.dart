@@ -26,6 +26,11 @@ class SaveRepository {
   static const MethodChannel _channel = MethodChannel('geopolitica/updater');
 
   String? _lastError;
+  Future<void> _writeChain = Future<void>.value();
+
+  /// Все доступные слоты: автосейв и ручные.
+  static List<int> get slots =>
+      List<int>.generate(manualSlots + 1, (index) => index);
 
   /// Причина последней неудачной загрузки; null — ошибки не было.
   String? get lastError => _lastError;
@@ -51,16 +56,32 @@ class SaveRepository {
     return File('${directory.path}${Platform.pathSeparator}$name');
   }
 
-  Future<void> save(int slot, sim.WorldState state) async {
-    final file = await _file(slot);
+  Future<void> save(int slot, sim.WorldState state) {
+    // Записи в один слот выполняются строго по очереди: иначе автосейв,
+    // запущенный во время ручного сохранения, может перетереть `.tmp`.
     final encoded = jsonEncode(sim.SaveCodec.encode(state));
+    final task = _writeChain.then((_) => _write(slot, encoded));
+    _writeChain = task.catchError((_) {});
+    return task;
+  }
+
+  Future<void> _write(int slot, String encoded) async {
+    final file = await _file(slot);
     final bytes = GZipCodec().encode(utf8.encode(encoded));
-    final temp = File('${file.path}.tmp');
+    final temp = File('${file.path}.$pid.tmp');
     await temp.writeAsBytes(bytes, flush: true);
     if (await file.exists()) {
       await file.copy('${file.path}.bak');
     }
     await temp.rename(file.path);
+  }
+
+  Future<void> delete(int slot) async {
+    final file = await _file(slot);
+    for (final path in [file.path, '${file.path}.bak']) {
+      final target = File(path);
+      if (await target.exists()) await target.delete();
+    }
   }
 
   Future<void> autosave(sim.WorldState state) => save(autosaveSlot, state);
@@ -102,5 +123,14 @@ class SaveRepository {
       date: state.date,
       isAutosave: slot == autosaveSlot,
     );
+  }
+
+  /// Информация по всем слотам для главного экрана.
+  Future<List<SaveSlotInfo?>> listInfos() async {
+    final result = <SaveSlotInfo?>[];
+    for (final slot in slots) {
+      result.add(await info(slot));
+    }
+    return result;
   }
 }

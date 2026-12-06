@@ -5,51 +5,78 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/format.dart';
 
 Future<void> showHistoryDialog(
   BuildContext context,
   GameController controller,
 ) async {
-  final points = controller.state.history;
-  if (points.isEmpty) return;
+  if (controller.state.history.isEmpty) return;
   await showDialog<void>(
     context: context,
-    builder: (context) => _HistoryDialog(points: points),
+    builder: (context) => _HistoryDialog(controller: controller),
   );
 }
 
-class _HistoryDialog extends StatelessWidget {
-  const _HistoryDialog({required this.points});
+class _HistoryDialog extends StatefulWidget {
+  const _HistoryDialog({required this.controller});
 
-  final List<sim.HistoryPoint> points;
+  final GameController controller;
+
+  @override
+  State<_HistoryDialog> createState() => _HistoryDialogState();
+}
+
+class _HistoryDialogState extends State<_HistoryDialog> {
+  int _range = 90;
 
   @override
   Widget build(BuildContext context) {
-    final shown = points.length > 365
-        ? points.sublist(points.length - 365)
+    final controller = widget.controller;
+    final points = controller.state.history;
+    final shown = points.length > _range
+        ? points.sublist(points.length - _range)
         : points;
+    final comparison = _comparison(controller);
+    final first = shown.first;
+    final last = shown.last;
+
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.show_chart, color: Color(0xFF9DB8FF)),
-          SizedBox(width: 10),
-          Text('Динамика страны'),
+          const Icon(Icons.show_chart, color: Color(0xFF9DB8FF)),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Динамика страны')),
+          for (final range in const [30, 90, 365])
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: ChoiceChip(
+                label: Text('$range дн.'),
+                selected: _range == range,
+                onSelected: (_) => setState(() => _range = range),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
         ],
       ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 560),
+        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 580),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Последние ${shown.length} дней',
+                'Последние ${shown.length} дней · '
+                'ВВП ${_signedPct(first.gdp, last.gdp)} · '
+                'армия ${_signedPct(first.army, last.army)}',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: Colors.white.withValues(alpha: 0.6),
                   fontSize: 11,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              _ComparisonCard(comparison: comparison),
+              const SizedBox(height: 10),
               _ChartCard(
                 title: 'ВВП',
                 value: (point) => point.gdp,
@@ -94,6 +121,118 @@ class _HistoryDialog extends StatelessWidget {
       ],
     );
   }
+
+  _Comparison _comparison(GameController controller) {
+    final state = controller.state;
+    final player = controller.country;
+    final sovereign = state.countries.values
+        .where((country) => country.sovereign && !country.collapsed)
+        .toList(growable: false);
+    final worldAverage = sovereign.isEmpty
+        ? 0.0
+        : sovereign.fold<double>(0, (sum, c) => sum + c.gdp) / sovereign.length;
+    final neighborIds = <String>{};
+    for (final region in controller.regionsControlledBy(player.id)) {
+      for (final neighborId in region.neighbors) {
+        final neighbor = state.regions[neighborId];
+        if (neighbor == null || neighbor.controllerId == player.id) continue;
+        neighborIds.add(neighbor.controllerId);
+      }
+    }
+    final neighbors = neighborIds
+        .map((id) => state.countries[id])
+        .whereType<sim.CountryState>()
+        .toList(growable: false);
+    final neighborAverage = neighbors.isEmpty
+        ? 0.0
+        : neighbors.fold<double>(0, (sum, c) => sum + c.gdp) / neighbors.length;
+    return _Comparison(
+      playerGdp: player.gdp,
+      worldAverage: worldAverage,
+      neighborAverage: neighborAverage,
+      neighborCount: neighbors.length,
+      rank: controller.playerScore?.rank,
+      total: controller.worldRanking.total,
+    );
+  }
+}
+
+class _ComparisonCard extends StatelessWidget {
+  const _ComparisonCard({required this.comparison});
+
+  final _Comparison comparison;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Wrap(
+        spacing: 18,
+        runSpacing: 6,
+        children: [
+          _ComparisonMetric(
+            label: 'Вы',
+            value: formatMoney(comparison.playerGdp),
+            accent: true,
+          ),
+          _ComparisonMetric(
+            label: 'Среднее по миру',
+            value: formatMoney(comparison.worldAverage),
+          ),
+          _ComparisonMetric(
+            label: 'Соседи (${comparison.neighborCount})',
+            value: formatMoney(comparison.neighborAverage),
+          ),
+          if (comparison.rank != null)
+            _ComparisonMetric(
+              label: 'Место',
+              value: '#${comparison.rank} из ${comparison.total}',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ComparisonMetric extends StatelessWidget {
+  const _ComparisonMetric({
+    required this.label,
+    required this.value,
+    this.accent = false,
+  });
+
+  final String label;
+  final String value;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.45),
+            fontSize: 10,
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: accent ? const Color(0xFF9DB8FF) : Colors.white,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _ChartCard extends StatelessWidget {
@@ -121,6 +260,7 @@ class _ChartCard extends StatelessWidget {
     final safeMax = maxValue <= minValue ? minValue + 1 : maxValue;
     final safeMin = maxOverride == null ? minValue : 0.0;
     final current = values.last;
+    final delta = values.last - values.first;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
@@ -150,25 +290,84 @@ class _ChartCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              const SizedBox(width: 10),
+              Text(
+                '${delta >= 0 ? '+' : ''}${_format(delta)}',
+                style: TextStyle(
+                  color: delta >= 0
+                      ? const Color(0xFF9FE3B0)
+                      : const Color(0xFFFFB4A9),
+                  fontSize: 10,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),
-          SizedBox(
-            height: 54,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _LinePainter(
-                values: values,
-                minValue: safeMin,
-                maxValue: safeMax,
-                color: color,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 44,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      _format(safeMax),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.35),
+                        fontSize: 8,
+                      ),
+                    ),
+                    const SizedBox(height: 26),
+                    Text(
+                      _format(safeMin),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.35),
+                        fontSize: 8,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: SizedBox(
+                  height: 58,
+                  child: CustomPaint(
+                    painter: _LinePainter(
+                      values: values,
+                      minValue: safeMin,
+                      maxValue: safeMax,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+class _Comparison {
+  const _Comparison({
+    required this.playerGdp,
+    required this.worldAverage,
+    required this.neighborAverage,
+    required this.neighborCount,
+    required this.rank,
+    required this.total,
+  });
+
+  final double playerGdp;
+  final double worldAverage;
+  final double neighborAverage;
+  final int neighborCount;
+  final int? rank;
+  final int total;
 }
 
 class _LinePainter extends CustomPainter {
@@ -234,4 +433,10 @@ String _format(double value) {
   if (value.abs() >= 1000) return value.toStringAsFixed(0);
   if (value.abs() >= 10) return value.toStringAsFixed(1);
   return value.toStringAsFixed(2);
+}
+
+String _signedPct(double from, double to) {
+  if (from.abs() < 1e-9) return '0%';
+  final value = (to - from) / from * 100;
+  return '${value >= 0 ? '+' : ''}${value.toStringAsFixed(1)}%';
 }

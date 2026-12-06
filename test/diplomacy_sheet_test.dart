@@ -122,9 +122,12 @@ void main() {
     await tester.scrollUntilVisible(sanctions, 200);
     await tester.tap(sanctions);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Подтвердить'));
+    await tester.pumpAndSettle();
 
     expect(game.state.sanctions, hasLength(1));
     expect(game.state.treaties, isEmpty);
+    await tester.scrollUntilVisible(find.text('Ваши санкции действуют'), 200);
     expect(find.text('Ваши санкции действуют'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

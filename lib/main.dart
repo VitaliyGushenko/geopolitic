@@ -8,11 +8,13 @@ import 'features/tutorial/tutorial_dialog.dart';
 import 'features/updates/update_page.dart';
 import 'services/game/save_repository.dart';
 import 'services/game/world_factory.dart';
+import 'services/settings/app_settings.dart';
 import 'services/update/update_models.dart';
 import 'services/update/update_service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppSettings.instance.load();
   SystemChrome.setPreferredOrientations(const [
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
@@ -31,16 +33,31 @@ class GeopoliticaApp extends StatelessWidget {
       brightness: Brightness.dark,
     );
 
-    return MaterialApp(
-      title: 'Геополитика',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorScheme: scheme,
-        scaffoldBackgroundColor: const Color(0xFF0B1020),
+    return AnimatedBuilder(
+      animation: AppSettings.instance,
+      builder: (context, _) => MaterialApp(
+        title: 'Геополитика',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: scheme,
+          scaffoldBackgroundColor: const Color(0xFF0B1020),
+        ),
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          final systemScale = media.textScaler.scale(1);
+          return MediaQuery(
+            data: media.copyWith(
+              textScaler: TextScaler.linear(
+                systemScale * AppSettings.instance.textScale,
+              ),
+            ),
+            child: child!,
+          );
+        },
+        home: const HomePage(),
       ),
-      home: const HomePage(),
     );
   }
 }
@@ -57,6 +74,7 @@ class _HomePageState extends State<HomePage> {
   final SaveRepository _saves = SaveRepository();
   AppVersion? _version;
   bool _hasAutosave = false;
+  List<SaveSlotInfo?> _slotInfos = const [];
   sim.AiDifficulty _difficulty = sim.AiDifficulty.normal;
   WorldScenario _scenario = WorldScenario.standard;
 
@@ -66,12 +84,50 @@ class _HomePageState extends State<HomePage> {
     _updates.currentVersion().then((value) {
       if (mounted) setState(() => _version = value);
     });
-    _refreshAutosave();
+    _refreshSaves();
   }
 
-  Future<void> _refreshAutosave() async {
-    final has = await _saves.hasAutosave();
-    if (mounted) setState(() => _hasAutosave = has);
+  Future<void> _refreshSaves() async {
+    final infos = await _saves.listInfos();
+    if (!mounted) return;
+    setState(() {
+      _slotInfos = infos;
+      _hasAutosave = infos.isNotEmpty && infos.first != null;
+    });
+  }
+
+  Future<void> _loadSlot(int slot) async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => MapScreen(loadSlot: slot)));
+    await _refreshSaves();
+  }
+
+  Future<void> _deleteSlot(int slot) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Удалить сохранение?'),
+        content: Text(
+          slot == SaveRepository.autosaveSlot
+              ? 'Автосохранение будет удалено. Партию нельзя будет продолжить.'
+              : 'Слот $slot будет очищен.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _saves.delete(slot);
+    await _refreshSaves();
   }
 
   @override
@@ -87,7 +143,7 @@ class _HomePageState extends State<HomePage> {
             MapScreen(aiDifficulty: _difficulty, scenario: _scenario),
       ),
     );
-    await _refreshAutosave();
+    await _refreshSaves();
   }
 
   Future<void> _continueGame() async {
@@ -96,7 +152,7 @@ class _HomePageState extends State<HomePage> {
         builder: (_) => const MapScreen(continueGame: true),
       ),
     );
-    await _refreshAutosave();
+    await _refreshSaves();
   }
 
   void _openUpdates() {
@@ -126,6 +182,8 @@ class _HomePageState extends State<HomePage> {
                   _buildHeader(),
                   const SizedBox(height: 28),
                   _buildPrimaryCard(),
+                  const SizedBox(height: 16),
+                  _buildSavesCard(),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -370,6 +428,122 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSavesCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0x99151B2E),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.save_outlined,
+                color: Color(0xFF9DB8FF),
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Сохранения',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              Text(
+                'Автосейв и 3 слота',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final slot in SaveRepository.slots)
+            _buildSlotTile(
+              slot,
+              slot < _slotInfos.length ? _slotInfos[slot] : null,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSlotTile(int slot, SaveSlotInfo? info) {
+    final isAutosave = slot == SaveRepository.autosaveSlot;
+    final title = isAutosave ? 'Автосохранение' : 'Слот $slot';
+    final subtitle = info == null
+        ? 'Пусто'
+        : '${info.countryName} · день ${info.day + 1} · '
+              '${info.date.day}.${info.date.month.toString().padLeft(2, '0')}.${info.date.year}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Icon(
+                  isAutosave ? Icons.autorenew : Icons.folder_outlined,
+                  size: 16,
+                  color: info == null
+                      ? Colors.white.withValues(alpha: 0.3)
+                      : const Color(0xFF9DB8FF),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.45),
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (info != null) ...[
+            TextButton(
+              onPressed: () => _loadSlot(slot),
+              child: const Text('Загрузить'),
+            ),
+            IconButton(
+              onPressed: () => _deleteSlot(slot),
+              icon: const Icon(Icons.delete_outline, size: 18),
+              tooltip: 'Удалить сохранение',
+            ),
+          ] else
+            Text(
+              '—',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.3),
+                fontSize: 12,
+              ),
+            ),
         ],
       ),
     );

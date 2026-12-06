@@ -18,12 +18,16 @@ class WarSheet extends StatefulWidget {
     super.key,
     required this.controller,
     this.mapEnabled = false,
+    this.initialIndex = 0,
   });
 
   final GameController controller;
 
   /// Показывать ли кнопку «Показать на карте».
   final bool mapEnabled;
+
+  /// Начальная вкладка: войны, конфликты, союзы, рейтинг, мир.
+  final int initialIndex;
 
   @override
   State<WarSheet> createState() => _WarSheetState();
@@ -55,6 +59,7 @@ class _WarSheetState extends State<WarSheet> {
           top: false,
           child: DefaultTabController(
             length: 5,
+            initialIndex: widget.initialIndex.clamp(0, 4),
             child: ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
@@ -289,6 +294,16 @@ class _WarSheetState extends State<WarSheet> {
                 height: 1.3,
               ),
             ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: (controller.warGoalProgress(war.id) / 100).clamp(0, 1),
+                minHeight: 5,
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                color: const Color(0xFFFFD166),
+              ),
+            ),
           ],
           if (controller.blockadeAgainst(playerId)?.enemyId == enemyId) ...[
             const SizedBox(height: 4),
@@ -368,11 +383,58 @@ class _WarSheetState extends State<WarSheet> {
           const SizedBox(height: 14),
           const _SectionTitle('Фронт'),
           const SizedBox(height: 8),
+          if (controller.warFronts.isEmpty)
+            Text(
+              'Линия соприкосновения не найдена: нет общей границы или '
+              'активных боёв. Используй морскую высадку и экспедиции.',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.5),
+                fontSize: 11,
+                height: 1.35,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final front in controller.warFronts.take(6))
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                    ),
+                    child: Text(
+                      '${front.name} · ${_num(front.troops, 0)} тыс.',
+                      style: const TextStyle(fontSize: 10),
+                    ),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 6),
           Text(
-            'Бои ведутся на карте: включи режим «Война», выбери свою '
-            'область с гарнизоном и цель. Здесь — только мир и союзники.',
+            'Снабжение ${sim.warSupplyFor(controller.state, war, playerId).round()}% · '
+            'мораль ${sim.warMoraleFor(controller.state, war, playerId).round()}% · '
+            'фронтов ${controller.warFronts.length}. '
+            'Потеря столицы и портов снижает снабжение.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _expectedPeace(war),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
               fontSize: 11,
               height: 1.35,
             ),
@@ -540,6 +602,19 @@ class _WarSheetState extends State<WarSheet> {
         ],
       ),
     );
+  }
+
+  String _expectedPeace(sim.War war) {
+    final best = controller.bestPeaceOffer(war.id);
+    if (best == null) return 'Ожидаемые условия мира: нет данных.';
+    final (offer, chance) = best;
+    final score = controller.warScore(war.id);
+    final hint = score > 25
+        ? 'Вы диктуете условия.'
+        : score < -25
+        ? 'Противник диктует условия.'
+        : 'Позиции примерно равны.';
+    return 'Ожидаемый мир: ${offer.label} с шансом $chance% · счёт $score. $hint';
   }
 
   String _politicsHint(sim.War war, String playerId) {

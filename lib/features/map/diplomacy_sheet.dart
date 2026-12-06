@@ -6,6 +6,7 @@ import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../diplomacy/official_letter_dialog.dart';
+import '../diplomacy/negotiation_dialog.dart';
 import 'intel_section.dart';
 import 'map_data.dart';
 
@@ -376,13 +377,22 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  _SectionTitle('Договоры'),
+                  _SectionTitle('Чего хочет страна'),
                   const SizedBox(height: 8),
-                  for (final type in sim.TreatyType.values.where(
-                    (type) =>
-                        type == sim.TreatyType.tradeAgreement ||
-                        type == sim.TreatyType.nonAggressionPact,
-                  )) ...[
+                  _buildWantsCard(),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      const Expanded(child: _SectionTitle('Договоры')),
+                      TextButton.icon(
+                        onPressed: () => _openNegotiation(context),
+                        icon: const Icon(Icons.tune, size: 16),
+                        label: const Text('Конструктор сделки'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final type in sim.TreatyType.values) ...[
                     _buildTreatyRow(context, type, relation, influence),
                     const SizedBox(height: 8),
                   ],
@@ -423,6 +433,118 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
             },
           ),
         ),
+      ),
+    );
+  }
+
+  Future<void> _confirmAndRun(
+    BuildContext context, {
+    required String title,
+    required String body,
+    required Future<void> Function() action,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Подтвердить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) await action();
+  }
+
+  Future<void> _openNegotiation(BuildContext context) async {
+    final outcome = await showNegotiationDialog(
+      context,
+      controller: game,
+      countryId: countryId,
+    );
+    if (outcome == null || !context.mounted) return;
+    await _run(context, outcome);
+  }
+
+  Widget _buildWantsCard() {
+    sim.TreatyType? bestType;
+    sim.DiplomaticDecision? bestDecision;
+    for (final type in sim.TreatyType.values) {
+      final decision = game.treatyDecisionWith(countryId, type);
+      if (bestDecision == null ||
+          decision.confidence > bestDecision.confidence) {
+        bestType = type;
+        bestDecision = decision;
+      }
+    }
+    if (bestType == null || bestDecision == null) {
+      return Text(
+        'Недостаточно данных о предпочтениях страны.',
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: 0.5),
+          fontSize: 11,
+        ),
+      );
+    }
+    final positives = bestDecision.positiveFactors.take(3).toList();
+    final negatives = bestDecision.negativeFactors.take(2).toList();
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFF9DB8FF).withValues(alpha: 0.25),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Сейчас вероятнее всего: ${bestType.label} '
+            '(${bestDecision.confidence}%)',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          if (positives.isEmpty && negatives.isEmpty)
+            Text(
+              'Страна нейтральна: решают отношения и сила.',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.5),
+                fontSize: 11,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                for (final factor in positives)
+                  Text(
+                    '+ ${factor.label} (${factor.weight})',
+                    style: const TextStyle(
+                      color: Color(0xFF9FE3B0),
+                      fontSize: 10,
+                    ),
+                  ),
+                for (final factor in negatives)
+                  Text(
+                    '− ${factor.label} (${factor.weight.abs()})',
+                    style: const TextStyle(
+                      color: Color(0xFFFFB4A9),
+                      fontSize: 10,
+                    ),
+                  ),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -587,7 +709,15 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               'будут разорваны.',
           action: FilledButton.tonal(
             onPressed: influence > 0
-                ? () => _run(context, game.imposeSanctions(countryId))
+                ? () => _confirmAndRun(
+                    context,
+                    title: 'Ввести санкции?',
+                    body:
+                        'Санкции ударят по росту ВВП цели, но ухудшат отношения '
+                        'и разорвут торговое соглашение.',
+                    action: () =>
+                        _run(context, game.imposeSanctions(countryId)),
+                  )
                 : null,
             child: const Text('Ввести · 1'),
           ),
@@ -635,7 +765,14 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               'и её рост, но обрывает торговлю.',
           action: FilledButton.tonal(
             onPressed: influence > 0
-                ? () => _run(context, game.imposeEmbargo(countryId))
+                ? () => _confirmAndRun(
+                    context,
+                    title: 'Ввести эмбарго?',
+                    body:
+                        'Эмбарго снизит снабжение цели, но обернётся потерей '
+                        'торговли и ухудшением отношений.',
+                    action: () => _run(context, game.imposeEmbargo(countryId)),
+                  )
                 : null,
             child: const Text('Эмбарго · 1'),
           ),
@@ -899,13 +1036,15 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
         : 'Противник значительно сильнее.';
 
     final cause = game.casusBelliFor(countryId);
-    final defenderRegions = game.state.regions.values
-        .where((region) => region.ownerId == countryId)
-        .toList(growable: false)
-      ..sort((a, b) => b.gdp.compareTo(a.gdp));
+    final defenderRegions =
+        game.state.regions.values
+            .where((region) => region.ownerId == countryId)
+            .toList(growable: false)
+          ..sort((a, b) => b.gdp.compareTo(a.gdp));
     var selectedGoal = sim.WarGoalType.territory;
-    String? selectedRegionId =
-        defenderRegions.isEmpty ? null : defenderRegions.first.id;
+    String? selectedRegionId = defenderRegions.isEmpty
+        ? null
+        : defenderRegions.first.id;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -1033,8 +1172,9 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
         game.declareWar(
           countryId,
           goalType: selectedGoal,
-          goalRegionId:
-              selectedGoal == sim.WarGoalType.territory ? selectedRegionId : null,
+          goalRegionId: selectedGoal == sim.WarGoalType.territory
+              ? selectedRegionId
+              : null,
         ),
       );
     }

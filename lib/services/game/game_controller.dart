@@ -1,6 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 
+import 'game_analysis.dart';
+
+export 'game_analysis.dart';
+
 /// Верхнеуровневая функция для расчёта дня в отдельном isolate.
 sim.WorldTickResult _advanceWorld(sim.WorldState state) =>
     sim.advanceDay(state);
@@ -16,13 +20,29 @@ enum BudgetPreset {
 }
 
 class GameController extends ChangeNotifier {
-  GameController(this._state);
+  GameController(this._state) {
+    _savedState = _state;
+  }
 
   sim.WorldState _state;
   sim.DaySummary? _lastSummary;
   bool _advancing = false;
+  sim.WorldState? _rankingState;
+  sim.WorldRanking? _rankingCache;
+  sim.WorldState? _forecastState;
+  List<BudgetForecast>? _forecastCache;
+  sim.WorldState? _savedState;
 
   sim.WorldState get state => _state;
+
+  /// Есть ли изменения после последнего автосохранения.
+  bool get hasUnsavedChanges =>
+      !identical(_savedState, _state) && _savedState != null;
+
+  void markSaved() {
+    _savedState = _state;
+    notifyListeners();
+  }
 
   bool get isAdvancing => _advancing;
 
@@ -64,27 +84,69 @@ class GameController extends ChangeNotifier {
 
   sim.DaySummary? get lastSummary => _lastSummary;
 
-  sim.DaySummary get preview => sim.previewCountryDay(
-    _state.player,
-    _state.config,
-    day: _state.day + 1,
-    growthBonus:
-        sim.diplomacyGrowthBonus(_state, _state.playerCountryId) -
-        sim.intelGrowthPenalty(_state, _state.playerCountryId) +
-        sim.resourceGrowthBonus(_state, _state.playerCountryId),
-    techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
-    stabilityBonus:
-        -sim.intelStabilityPenalty(_state, _state.playerCountryId) -
-        sim.warWeariness(_state, _state.playerCountryId) -
-        sim.regionalUnrestPenalty(_state, _state.playerCountryId),
-    extraRevenue:
-        sim.occupationIncome(_state, _state.playerCountryId) +
-        sim.tradeIncome(_state, _state.playerCountryId),
-    extraSpending: sim.occupationLoss(_state, _state.playerCountryId),
-    armyShareCap: _state.wars.any((war) => war.involves(_state.playerCountryId))
-        ? sim.wartimeArmyShare
-        : sim.peacetimeArmyShare,
-  );
+  sim.DaySummary get preview => _previewForPlayer(_state.player);
+
+  sim.DaySummary _previewForPlayer(sim.CountryState player) =>
+      sim.previewCountryDay(
+        player,
+        _state.config,
+        day: _state.day + 1,
+        growthBonus:
+            sim.diplomacyGrowthBonus(_state, _state.playerCountryId) -
+            sim.intelGrowthPenalty(_state, _state.playerCountryId) +
+            sim.resourceGrowthBonus(_state, _state.playerCountryId),
+        techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
+        stabilityBonus:
+            -sim.intelStabilityPenalty(_state, _state.playerCountryId) -
+            sim.warWeariness(_state, _state.playerCountryId) -
+            sim.regionalUnrestPenalty(_state, _state.playerCountryId),
+        extraRevenue:
+            sim.occupationIncome(_state, _state.playerCountryId) +
+            sim.tradeIncome(_state, _state.playerCountryId),
+        extraSpending: sim.occupationLoss(_state, _state.playerCountryId),
+        armyShareCap:
+            _state.wars.any((war) => war.involves(_state.playerCountryId))
+            ? sim.wartimeArmyShare
+            : sim.peacetimeArmyShare,
+      );
+
+  /// Эффект изменения бюджета: сравнивает текущий день с гипотетическим.
+  BudgetImpact budgetImpactOf(sim.CountryState candidate) {
+    final base = preview;
+    final changed = _previewForPlayer(candidate);
+    return budgetImpact(base, changed);
+  }
+
+  /// Прогноз на 1/3/5 лет при текущей политике.
+  List<BudgetForecast> get forecast {
+    if (identical(_forecastState, _state) && _forecastCache != null) {
+      return _forecastCache!;
+    }
+    _forecastState = _state;
+    _forecastCache = forecastBudget(
+      _state.player,
+      _state.config,
+      growthBonus:
+          sim.diplomacyGrowthBonus(_state, _state.playerCountryId) -
+          sim.intelGrowthPenalty(_state, _state.playerCountryId) +
+          sim.resourceGrowthBonus(_state, _state.playerCountryId),
+      techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
+      stabilityBonus:
+          -sim.intelStabilityPenalty(_state, _state.playerCountryId) -
+          sim.warWeariness(_state, _state.playerCountryId) -
+          sim.regionalUnrestPenalty(_state, _state.playerCountryId),
+      extraRevenue:
+          sim.occupationIncome(_state, _state.playerCountryId) +
+          sim.tradeIncome(_state, _state.playerCountryId),
+      extraSpending: sim.occupationLoss(_state, _state.playerCountryId),
+      armyShareCap:
+          _state.wars.any((war) => war.involves(_state.playerCountryId))
+          ? sim.wartimeArmyShare
+          : sim.peacetimeArmyShare,
+      startDay: _state.day,
+    );
+    return _forecastCache!;
+  }
 
   void setTaxRate(double value) {
     _updatePlayer(_state.player.copyWith(taxRate: value.clamp(0.15, 0.45)));
@@ -290,10 +352,250 @@ class GameController extends ChangeNotifier {
     sim.leaveAlliance(_state, allianceId, _state.playerCountryId),
   );
 
-  sim.WorldRanking get worldRanking => sim.buildWorldRanking(_state);
+  sim.WorldRanking get worldRanking {
+    if (identical(_rankingState, _state) && _rankingCache != null) {
+      return _rankingCache!;
+    }
+    _rankingState = _state;
+    _rankingCache = sim.buildWorldRanking(_state);
+    return _rankingCache!;
+  }
 
   sim.CountryScore? get playerScore =>
       worldRanking.scoreOf(_state.playerCountryId);
+
+  sim.WorldState? _aggregateState;
+  Map<String, List<sim.RegionState>> _regionsByOwner = const {};
+  Map<String, List<sim.RegionState>> _regionsByController = const {};
+  Map<String, double> _unrestSum = const {};
+  Map<String, int> _unrestCount = const {};
+  Map<String, double> _troopsByOwner = const {};
+  Map<String, double> _gdpByOwner = const {};
+
+  void _refreshAggregates() {
+    if (identical(_aggregateState, _state)) return;
+    _aggregateState = _state;
+    final byOwner = <String, List<sim.RegionState>>{};
+    final byController = <String, List<sim.RegionState>>{};
+    final unrestSum = <String, double>{};
+    final unrestCount = <String, int>{};
+    final troops = <String, double>{};
+    final gdp = <String, double>{};
+    for (final region in _state.regions.values) {
+      byOwner.putIfAbsent(region.ownerId, () => []).add(region);
+      byController.putIfAbsent(region.controllerId, () => []).add(region);
+      unrestSum[region.ownerId] =
+          (unrestSum[region.ownerId] ?? 0) + region.unrest;
+      unrestCount[region.ownerId] = (unrestCount[region.ownerId] ?? 0) + 1;
+      troops[region.ownerId] = (troops[region.ownerId] ?? 0) + region.troops;
+      gdp[region.ownerId] = (gdp[region.ownerId] ?? 0) + region.gdp;
+    }
+    _regionsByOwner = byOwner;
+    _regionsByController = byController;
+    _unrestSum = unrestSum;
+    _unrestCount = unrestCount;
+    _troopsByOwner = troops;
+    _gdpByOwner = gdp;
+  }
+
+  List<sim.RegionState> regionsOwnedBy(String countryId) {
+    _refreshAggregates();
+    return _regionsByOwner[countryId] ?? const [];
+  }
+
+  List<sim.RegionState> regionsControlledBy(String countryId) {
+    _refreshAggregates();
+    return _regionsByController[countryId] ?? const [];
+  }
+
+  double averageUnrestOf(String countryId) {
+    _refreshAggregates();
+    final count = _unrestCount[countryId] ?? 0;
+    return count == 0 ? 0 : (_unrestSum[countryId] ?? 0) / count;
+  }
+
+  double troopsInRegionsOf(String countryId) {
+    _refreshAggregates();
+    return _troopsByOwner[countryId] ?? 0;
+  }
+
+  double regionalGdpOf(String countryId) {
+    _refreshAggregates();
+    return _gdpByOwner[countryId] ?? 0;
+  }
+
+  /// Сводка входящих: сначала то, что требует решения, затем важное.
+  List<InboxItem> get inboxItems {
+    final items = <InboxItem>[];
+    final state = _state;
+    final playerId = state.playerCountryId;
+
+    if (state.gameEnd != null && !state.gameEndAcknowledged) {
+      items.add(
+        const InboxItem(
+          id: 'game-end',
+          kind: InboxKind.gameEnd,
+          priority: InboxPriority.critical,
+          title: 'Партия завершена',
+          body: 'Подведи итоги и посмотри свой результат.',
+          actionLabel: 'Открыть итоги',
+        ),
+      );
+    }
+    if (state.pendingPeace != null) {
+      items.add(
+        InboxItem(
+          id: 'peace-offer',
+          kind: InboxKind.peace,
+          priority: InboxPriority.critical,
+          title: 'Мирное предложение',
+          body: state.pendingPeace!.text,
+          actionLabel: 'Ответить',
+        ),
+      );
+    }
+    if (state.pendingNote != null) {
+      items.add(
+        InboxItem(
+          id: 'note',
+          kind: InboxKind.note,
+          priority: InboxPriority.high,
+          title: 'Официальное письмо',
+          body: state.pendingNote!.text,
+          actionLabel: 'Прочитать',
+        ),
+      );
+    }
+    if (state.pendingEvent != null) {
+      items.add(
+        InboxItem(
+          id: 'event',
+          kind: InboxKind.event,
+          priority: InboxPriority.high,
+          title: 'Событие требует решения',
+          body: 'Открой событие и выбери вариант ответа.',
+          actionLabel: 'Решить',
+        ),
+      );
+    }
+    if (newspaperIssue != null) {
+      items.add(
+        const InboxItem(
+          id: 'newspaper',
+          kind: InboxKind.newspaper,
+          priority: InboxPriority.normal,
+          title: 'Свежий номер газеты',
+          body: 'Главные события мира за последние дни.',
+          actionLabel: 'Читать',
+        ),
+      );
+    }
+    final crisis = playerCrisis;
+    if (crisis != null) {
+      items.add(
+        InboxItem(
+          id: 'crisis',
+          kind: InboxKind.crisis,
+          priority: InboxPriority.critical,
+          title: 'Политический кризис',
+          body:
+              '${crisis.cause.label}. Серьёзность ${politicalCrisisSeverity(playerId).round()}/100.',
+          actionLabel: 'Реагировать',
+        ),
+      );
+    }
+    final election = daysToElection;
+    if (election != null && election <= 60) {
+      items.add(
+        InboxItem(
+          id: 'election',
+          kind: InboxKind.election,
+          priority: InboxPriority.high,
+          title: 'Скоро выборы',
+          body:
+              'До выборов $election дн. Легитимность ${_state.player.legitimacy.toStringAsFixed(0)}, '
+              'поддержка элит ${_state.player.eliteSupport.toStringAsFixed(0)}.',
+          actionLabel: 'Политика',
+        ),
+      );
+    }
+    for (final war in activeWars) {
+      final enemy = state.countries[war.opponentLeaderOf(playerId)];
+      items.add(
+        InboxItem(
+          id: 'war-${war.id}',
+          kind: InboxKind.war,
+          priority: InboxPriority.high,
+          title: 'Война с ${enemy?.name ?? war.opponentLeaderOf(playerId)}',
+          body:
+              'Счёт ${warScore(war.id)}, снабжение ${sim.warSupplyFor(state, war, playerId).round()}%, '
+              'мораль ${sim.warMoraleFor(state, war, playerId).round()}%.',
+          actionLabel: 'Штаб',
+        ),
+      );
+    }
+    final requests = pendingAllianceRequests;
+    if (requests.isNotEmpty) {
+      items.add(
+        InboxItem(
+          id: 'alliance-requests',
+          kind: InboxKind.alliance,
+          priority: InboxPriority.normal,
+          title: 'Заявки и голосования союзов',
+          body: 'Ожидают решения: ${requests.length}.',
+          actionLabel: 'Союзы',
+        ),
+      );
+    }
+    final unrest = averageUnrestOf(playerId);
+    if (unrest >= 55) {
+      items.add(
+        InboxItem(
+          id: 'unrest',
+          kind: InboxKind.unrest,
+          priority: InboxPriority.normal,
+          title: 'Высокое недовольство',
+          body:
+              'Среднее по регионам ${unrest.round()}%. Возможен сепаратизм и кризис.',
+          actionLabel: 'Экономика',
+        ),
+      );
+    }
+    final previewNow = preview;
+    if (previewNow.balance < 0) {
+      items.add(
+        InboxItem(
+          id: 'deficit',
+          kind: InboxKind.economy,
+          priority: InboxPriority.normal,
+          title: 'Дефицит бюджета',
+          body:
+              'Минус ${previewNow.balance.abs().toStringAsFixed(2)} млрд в день. Долг растёт.',
+          actionLabel: 'Бюджет',
+        ),
+      );
+    }
+    if (state.day < 7) {
+      items.add(
+        InboxItem(
+          id: 'onboarding',
+          kind: InboxKind.onboarding,
+          priority: InboxPriority.low,
+          title: 'Чек-лист первой недели',
+          body:
+              '1) Проверь доходы и расходы в «Экономике». '
+              '2) Открой карточку соседа и предложи договор. '
+              '3) Заверши день и прочитай итоги. '
+              '4) Следи за недовольством регионов.',
+        ),
+      );
+    }
+    items.sort((a, b) => a.priority.index.compareTo(b.priority.index));
+    return items;
+  }
+
+  int get inboxActionCount =>
+      inboxItems.where((item) => item.requiresAction).length;
 
   sim.AmbitionResult get ambitionResult =>
       sim.evaluateAmbition(_state, worldRanking);
@@ -432,10 +734,9 @@ class GameController extends ChangeNotifier {
   List<sim.Embargo> embargoesBy(String other) =>
       sim.activeEmbargoesBy(_state, other);
 
-  List<sim.ResourceKind> get exportResources =>
-      sim
-          .resourceExports(_state.playerCountryId, state: _state)
-          .toList(growable: false);
+  List<sim.ResourceKind> get exportResources => sim
+      .resourceExports(_state.playerCountryId, state: _state)
+      .toList(growable: false);
 
   double resourceSecurityOf(String countryId) =>
       sim.resourceSecurity(_state, countryId);
@@ -485,6 +786,11 @@ class GameController extends ChangeNotifier {
 
   int treatyChance(String other, sim.TreatyType type) =>
       sim.diplomacyAcceptanceChance(_state, other, type);
+
+  sim.DiplomaticDecision treatyDecisionWith(
+    String other,
+    sim.TreatyType type,
+  ) => sim.treatyDecision(_state, other, type);
 
   sim.IntelOutcome runIntelOperation(
     String other,
@@ -542,6 +848,20 @@ class GameController extends ChangeNotifier {
     final war = sim.warById(_state, warId);
     if (war == null) return const [];
     return sim.warOccupiedRegions(_state, war, byAttacker: byAttacker);
+  }
+
+  /// Регионы игрока на линии соприкосновения с противником.
+  List<sim.RegionState> get warFronts =>
+      sim.warFrontRegions(_state, _state.playerCountryId);
+
+  /// Лучшее по шансу мирное предложение для войны.
+  (sim.PeaceOffer, int)? bestPeaceOffer(String warId) {
+    (sim.PeaceOffer, int)? best;
+    for (final offer in sim.PeaceOffer.values) {
+      final chance = peaceChance(warId, offer);
+      if (best == null || chance > best.$2) best = (offer, chance);
+    }
+    return best;
   }
 
   sim.War? warWith(String other) =>
@@ -898,6 +1218,7 @@ class GameController extends ChangeNotifier {
 
   void replace(sim.WorldState state) {
     _state = state;
+    _savedState = state;
     _lastSummary = null;
     notifyListeners();
   }

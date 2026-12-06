@@ -5,20 +5,51 @@ import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 
-/// Рейтинг стран по индексу влияния.
-class WorldRankingTab extends StatelessWidget {
+/// Рейтинг стран по индексу влияния с поиском и динамикой.
+class WorldRankingTab extends StatefulWidget {
   const WorldRankingTab({super.key, required this.controller});
 
   final GameController controller;
 
   @override
+  State<WorldRankingTab> createState() => _WorldRankingTabState();
+}
+
+class _WorldRankingTabState extends State<WorldRankingTab> {
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => setState(() => _query = _search.text));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: widget.controller,
       builder: (context, _) {
+        final controller = widget.controller;
         final ranking = controller.worldRanking;
         final playerId = controller.state.playerCountryId;
-        final entries = ranking.entries.take(25).toList(growable: false);
+        final query = _query.trim().toLowerCase();
+        final entries = ranking.entries
+            .where((entry) {
+              if (query.isEmpty) return true;
+              final country = controller.state.countries[entry.countryId];
+              if (country == null) return false;
+              return country.name.toLowerCase().contains(query) ||
+                  country.id.toLowerCase().contains(query);
+            })
+            .take(60)
+            .toList(growable: false);
         final player = ranking.scoreOf(playerId);
         final playerShown = entries.any((entry) => entry.countryId == playerId);
 
@@ -44,7 +75,39 @@ class WorldRankingTab extends StatelessWidget {
                 height: 1.35,
               ),
             ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _search,
+              decoration: const InputDecoration(
+                isDense: true,
+                prefixIcon: Icon(Icons.search, size: 18),
+                hintText: 'Найти страну в рейтинге',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(12)),
+                ),
+              ),
+            ),
+            if (player != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Ваше место: #${player.rank} · индекс '
+                '${player.score.toStringAsFixed(1)}',
+                style: const TextStyle(
+                  color: Color(0xFF9DB8FF),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
+            if (entries.isEmpty)
+              Text(
+                'Страна не найдена.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.5),
+                  fontSize: 12,
+                ),
+              ),
             for (final entry in entries) ...[
               _RankingRow(
                 entry: entry,
@@ -53,7 +116,7 @@ class WorldRankingTab extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
-            if (player != null && !playerShown) ...[
+            if (player != null && !playerShown && query.isEmpty) ...[
               const SizedBox(height: 4),
               const Divider(color: Colors.white24),
               _RankingRow(

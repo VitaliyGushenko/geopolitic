@@ -184,9 +184,12 @@ class WorldMapData {
   /// При пересечении контуров выбирает регион с меньшим bounding box:
   /// так анклавы и небольшие территории получают приоритет.
   MapRegion? regionAt(ui.Offset point) {
+    final cells = _spatialIndex;
+    final gx = (point.dx * _gridSize).floor().clamp(0, _gridSize - 1);
+    final gy = (point.dy * _gridSize).floor().clamp(0, _gridSize - 1);
     MapRegion? best;
     var bestArea = double.infinity;
-    for (final region in regions) {
+    for (final region in cells[gy * _gridSize + gx]) {
       if (!region.bounds.contains(point)) continue;
       if (!region.path.contains(point)) continue;
       final area = region.bounds.width * region.bounds.height;
@@ -196,6 +199,42 @@ class WorldMapData {
       }
     }
     return best;
+  }
+
+  static const int _gridSize = 64;
+
+  /// Пространственный индекс: регион попадает во все ячейки своего bbox.
+  late final List<List<MapRegion>> _spatialIndex = _buildSpatialIndex();
+
+  List<List<MapRegion>> _buildSpatialIndex() {
+    final cells = List<List<MapRegion>>.generate(
+      _gridSize * _gridSize,
+      (_) => <MapRegion>[],
+    );
+    for (final region in regions) {
+      final minX = (region.bounds.left * _gridSize).floor().clamp(
+        0,
+        _gridSize - 1,
+      );
+      final maxX = (region.bounds.right * _gridSize).floor().clamp(
+        0,
+        _gridSize - 1,
+      );
+      final minY = (region.bounds.top * _gridSize).floor().clamp(
+        0,
+        _gridSize - 1,
+      );
+      final maxY = (region.bounds.bottom * _gridSize).floor().clamp(
+        0,
+        _gridSize - 1,
+      );
+      for (var y = minY; y <= maxY; y += 1) {
+        for (var x = minX; x <= maxX; x += 1) {
+          cells[y * _gridSize + x].add(region);
+        }
+      }
+    }
+    return cells;
   }
 }
 

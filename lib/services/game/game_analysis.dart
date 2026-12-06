@@ -1,0 +1,151 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+
+/// Приоритет входящего сообщения. Чем выше, тем раньше оно показывается.
+enum InboxPriority { critical, high, normal, low }
+
+/// Тип входящего сообщения: определяет иконку и раздел игры.
+enum InboxKind {
+  gameEnd,
+  peace,
+  note,
+  event,
+  newspaper,
+  crisis,
+  election,
+  war,
+  alliance,
+  unrest,
+  economy,
+  onboarding,
+}
+
+/// Одна запись инбокса: требует решения, внимания или просто информирует.
+class InboxItem {
+  const InboxItem({
+    required this.id,
+    required this.kind,
+    required this.priority,
+    required this.title,
+    required this.body,
+    this.actionLabel = '',
+  });
+
+  final String id;
+  final InboxKind kind;
+  final InboxPriority priority;
+  final String title;
+  final String body;
+  final String actionLabel;
+
+  bool get requiresAction =>
+      priority == InboxPriority.critical || priority == InboxPriority.high;
+}
+
+/// Горизонт бюджетного прогноза.
+class BudgetForecast {
+  const BudgetForecast({
+    required this.years,
+    required this.gdp,
+    required this.debt,
+    required this.treasury,
+    required this.debtRatio,
+    required this.balance,
+  });
+
+  final int years;
+  final double gdp;
+  final double debt;
+  final double treasury;
+  final double debtRatio;
+  final double balance;
+}
+
+/// Маржинальный эффект изменения одного бюджетного параметра.
+class BudgetImpact {
+  const BudgetImpact({
+    required this.revenueDelta,
+    required this.spendingDelta,
+    required this.balanceDelta,
+    required this.growthDelta,
+  });
+
+  final double revenueDelta;
+  final double spendingDelta;
+  final double balanceDelta;
+  final double growthDelta;
+
+  bool get isNeutral =>
+      revenueDelta.abs() < 1e-9 &&
+      spendingDelta.abs() < 1e-9 &&
+      balanceDelta.abs() < 1e-9 &&
+      growthDelta.abs() < 1e-9;
+}
+
+/// Приблизительный бюджетный прогноз без учёта случайных событий.
+///
+/// Использует тот же детерминированный дневной расчёт, что и `preview`,
+/// поэтому цифры совпадают с ближайшим ходом, а не с отдельной формулой.
+List<BudgetForecast> forecastBudget(
+  sim.CountryState country,
+  sim.EconomyConfig config, {
+  int upToYears = 5,
+  double growthBonus = 0,
+  double techBonus = 0,
+  double stabilityBonus = 0,
+  double extraRevenue = 0,
+  double extraSpending = 0,
+  double armyShareCap = sim.peacetimeArmyShare,
+  int startDay = 0,
+}) {
+  var candidate = country;
+  final result = <BudgetForecast>[];
+  for (var year = 1; year <= upToYears; year += 1) {
+    sim.DaySummary summary = sim.previewCountryDay(
+      candidate,
+      config,
+      day: startDay,
+      growthBonus: growthBonus,
+      techBonus: techBonus,
+      stabilityBonus: stabilityBonus,
+      extraRevenue: extraRevenue,
+      extraSpending: extraSpending,
+      armyShareCap: armyShareCap,
+    );
+    for (var day = 0; day < 365; day += 1) {
+      final step = sim.applyCountryDay(
+        candidate,
+        config,
+        day: startDay + day,
+        growthBonus: growthBonus,
+        techBonus: techBonus,
+        stabilityBonus: stabilityBonus,
+        extraRevenue: extraRevenue,
+        extraSpending: extraSpending,
+        armyShareCap: armyShareCap,
+      );
+      candidate = step.country;
+      summary = step.summary;
+    }
+    result.add(
+      BudgetForecast(
+        years: year,
+        gdp: candidate.gdp,
+        debt: candidate.debt,
+        treasury: candidate.treasury,
+        debtRatio: candidate.gdp <= 0 ? 0 : candidate.debt / candidate.gdp,
+        balance: summary.balance,
+      ),
+    );
+  }
+  return result;
+}
+
+/// Разница между текущим днём и днём с изменённым параметром.
+BudgetImpact budgetImpact(sim.DaySummary base, sim.DaySummary changed) {
+  return BudgetImpact(
+    revenueDelta: changed.revenue - base.revenue,
+    spendingDelta: changed.spending - base.spending,
+    balanceDelta: changed.balance - base.balance,
+    growthDelta: changed.growthAnnual - base.growthAnnual,
+  );
+}

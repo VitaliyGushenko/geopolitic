@@ -10,15 +10,16 @@ import '../../services/game/world_factory.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../common/game_hud.dart';
-import '../diplomacy/note_dialog.dart';
-import '../endgame/game_end_dialog.dart';
 import '../map/map_focus.dart';
-import '../events/event_dialog.dart';
 import '../map/map_data.dart';
-import '../news/newspaper_dialog.dart';
-import '../war/peace_dialog.dart';
+import '../settings/settings_dialog.dart';
+import '../tutorial/tutorial_dialog.dart';
+import 'command_center.dart';
+import 'day_summary_sheet.dart';
 import 'diplomacy_overview_sheet.dart';
+import 'game_flow.dart';
 import 'history_dialog.dart';
+import 'inbox_sheet.dart';
 import 'intel_overview_sheet.dart';
 import 'politics_dialog.dart';
 import 'resources_dialog.dart';
@@ -54,6 +55,7 @@ class _GameScreenState extends State<GameScreen> {
   bool _overlayBusy = false;
   bool _overlayScheduled = false;
   String _newsFilter = 'all';
+  GameSection _section = GameSection.economy;
 
   @override
   void initState() {
@@ -121,11 +123,22 @@ class _GameScreenState extends State<GameScreen> {
     if (controller == null || controller.isAdvancing) return;
     FeedbackService.tap();
     try {
+      final before = controller.state;
       await controller.advanceDayAsync();
       if (!mounted) return;
       await _saves.autosave(controller.state);
+      controller.markSaved();
       _scheduleOverlays();
       FeedbackService.success();
+      final noPendingOverlay =
+          controller.state.pendingEvent == null &&
+          controller.state.pendingPeace == null &&
+          controller.state.pendingNote == null &&
+          controller.state.gameEnd == null &&
+          controller.newspaperIssue == null;
+      if (noPendingOverlay && mounted) {
+        await showDaySummary(context, controller: controller, before: before);
+      }
     } catch (error) {
       if (!mounted) return;
       FeedbackService.warning();
@@ -163,6 +176,7 @@ class _GameScreenState extends State<GameScreen> {
     if (confirmed != true || !mounted) return;
     controller.finishGameEarly();
     _saves.autosave(controller.state);
+    controller.markSaved();
     _scheduleOverlays();
   }
 
@@ -262,60 +276,16 @@ class _GameScreenState extends State<GameScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _overlayScheduled = false;
       if (!mounted) return;
-      await _showOverlays();
-    });
-  }
-
-  Future<void> _showOverlays() async {
-    if (_overlayBusy) return;
-    _overlayBusy = true;
-    try {
       final controller = _controller;
-      if (controller == null || !mounted) return;
-
-      if (controller.state.gameEnd != null &&
-          !controller.state.gameEndAcknowledged) {
-        final newGame = await showGameEndDialog(context, controller);
-        if (!mounted) return;
-        controller.acknowledgeGameEnd();
-        _saves.autosave(controller.state);
-        if (newGame) {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-          return;
-        }
+      if (controller == null) return;
+      if (_overlayBusy) return;
+      _overlayBusy = true;
+      try {
+        await showGameOverlays(context, controller: controller, saves: _saves);
+      } finally {
+        _overlayBusy = false;
       }
-
-      while (controller.state.pendingPeace != null && mounted) {
-        await showPendingPeaceDialog(context, controller);
-        if (!mounted) return;
-        _saves.autosave(controller.state);
-      }
-
-      if (controller.state.pendingNote != null) {
-        final message = await showPendingNoteDialog(context, controller);
-        if (!mounted) return;
-        _saves.autosave(controller.state);
-        if (message != null) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(message)));
-        }
-      }
-
-      if (controller.state.pendingEvent != null) {
-        await showPendingEventDialog(context, controller);
-        if (!mounted) return;
-        _saves.autosave(controller.state);
-      }
-
-      if (controller.newspaperIssue != null) {
-        await showNewspaperDialog(context, controller);
-        if (!mounted) return;
-        _saves.autosave(controller.state);
-      }
-    } finally {
-      _overlayBusy = false;
-    }
+    });
   }
 
   void _openDiplomacy() {
@@ -354,6 +324,57 @@ class _GameScreenState extends State<GameScreen> {
     if (focus == null || !mounted) return;
     if (mapEnabled) {
       Navigator.of(context).pop(focus);
+    }
+  }
+
+  Future<void> _openWorld() async {
+    final controller = _controller;
+    if (controller == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => WarSheet(controller: controller, initialIndex: 4),
+    );
+  }
+
+  Future<void> _openInbox() async {
+    final controller = _controller;
+    if (controller == null) return;
+    await showInboxSheet(
+      context,
+      controller: controller,
+      onSection: _onSection,
+    );
+  }
+
+  void _openHelp() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => TutorialDialog(onFinish: () {}),
+    );
+  }
+
+  void _onSection(GameSection section) {
+    switch (section) {
+      case GameSection.map:
+        Navigator.of(context).pop();
+        return;
+      case GameSection.economy:
+        setState(() => _section = GameSection.economy);
+        return;
+      case GameSection.diplomacy:
+        _openDiplomacy();
+        return;
+      case GameSection.war:
+        _openWar();
+        return;
+      case GameSection.intel:
+        _openIntel();
+        return;
+      case GameSection.world:
+        _openWorld();
+        return;
     }
   }
 
@@ -530,6 +551,26 @@ class _GameScreenState extends State<GameScreen> {
                   ],
                 ),
               ),
+              IconButton(
+                onPressed: _save,
+                icon: const Icon(Icons.save_outlined),
+                tooltip: 'Сохранить',
+              ),
+              IconButton(
+                onPressed: _load,
+                icon: const Icon(Icons.folder_open),
+                tooltip: 'Загрузить',
+              ),
+              IconButton(
+                onPressed: () => showSettingsDialog(context),
+                icon: const Icon(Icons.tune),
+                tooltip: 'Настройки',
+              ),
+              IconButton(
+                onPressed: _openHelp,
+                icon: const Icon(Icons.school_outlined),
+                tooltip: 'Как играть',
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -540,6 +581,8 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   double _averageUnrest(sim.WorldState state, String countryId) {
+    final game = _controller;
+    if (game != null) return game.averageUnrestOf(countryId);
     var total = 0.0;
     var count = 0;
     for (final region in state.regions.values) {
@@ -548,6 +591,122 @@ class _GameScreenState extends State<GameScreen> {
       count += 1;
     }
     return count == 0 ? 0 : total / count;
+  }
+
+  String _budgetImpact(GameController controller, sim.CountryState candidate) {
+    final impact = controller.budgetImpactOf(candidate);
+    if (impact.isNeutral) return 'без изменений';
+    final parts = <String>[];
+    if (impact.revenueDelta.abs() >= 0.005) {
+      parts.add('доход ${_signed(impact.revenueDelta)}/д');
+    }
+    if (impact.spendingDelta.abs() >= 0.005) {
+      parts.add('расход ${_signed(impact.spendingDelta)}/д');
+    }
+    if (impact.balanceDelta.abs() >= 0.005) {
+      parts.add('баланс ${_signed(impact.balanceDelta)}/д');
+    }
+    if (impact.growthDelta.abs() >= 0.0005) {
+      parts.add('рост ${_signed(impact.growthDelta * 100, digits: 2)} п.п.');
+    }
+    return parts.join(' · ');
+  }
+
+  String _signed(double value, {int digits = 2}) {
+    final text = value.toStringAsFixed(digits);
+    return value > 0 ? '+$text' : text;
+  }
+
+  Widget _buildForecastCard(GameController controller) {
+    final forecast = controller.forecast;
+    final country = controller.country;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Прогноз бюджета',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'долговая нагрузка '
+                  '${(controller.preview.interest / controller.preview.revenue * 100).clamp(0, 999).toStringAsFixed(1)}%',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final point in forecast)
+                if (point.years == 1 || point.years == 3 || point.years == 5)
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${point.years} год',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.45),
+                            fontSize: 10,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'ВВП ${_money(point.gdp)}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          'долг ${(point.debtRatio * 100).toStringAsFixed(0)}% ВВП',
+                          style: TextStyle(
+                            color: point.debtRatio > 0.8
+                                ? const Color(0xFFFFB4A9)
+                                : Colors.white.withValues(alpha: 0.55),
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Прогноз без случайных событий и войн. Сейчас: '
+            '${_money(country.gdp)}, долг '
+            '${(country.debtRatio * 100).toStringAsFixed(0)}% ВВП.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.35),
+              fontSize: 9,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildEconomyPanel(GameController controller) {
@@ -751,6 +910,8 @@ class _GameScreenState extends State<GameScreen> {
                 ),
               ),
             const SizedBox(height: 12),
+            _buildForecastCard(controller),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 6,
               runSpacing: 4,
@@ -790,6 +951,12 @@ class _GameScreenState extends State<GameScreen> {
               divisions: 30,
               onChanged: controller.setTaxRate,
               hint: 'Доходы растут, но высокая ставка бьёт по стабильности.',
+              impact: _budgetImpact(
+                controller,
+                country.copyWith(
+                  taxRate: (country.taxRate + 0.01).clamp(0.15, 0.45),
+                ),
+              ),
             ),
             const SizedBox(height: 10),
             _SliderRow(
@@ -801,6 +968,15 @@ class _GameScreenState extends State<GameScreen> {
               divisions: 18,
               onChanged: controller.setMilitaryShare,
               hint: 'Больше армии — больше содержания и меньше социальных расходов.',
+              impact: _budgetImpact(
+                controller,
+                country.copyWith(
+                  militaryShare: (country.militaryShare + 0.005).clamp(
+                    0.01,
+                    0.10,
+                  ),
+                ),
+              ),
             ),
             _SliderRow(
               title: 'Социальная сфера',
@@ -811,6 +987,12 @@ class _GameScreenState extends State<GameScreen> {
               divisions: 40,
               onChanged: controller.setSocialShare,
               hint: 'Снижает недовольство и поддерживает легитимность.',
+              impact: _budgetImpact(
+                controller,
+                country.copyWith(
+                  socialShare: (country.socialShare + 0.005).clamp(0.05, 0.25),
+                ),
+              ),
             ),
             const SizedBox(height: 6),
             Text(
@@ -830,6 +1012,12 @@ class _GameScreenState extends State<GameScreen> {
               divisions: 18,
               onChanged: controller.setIntelShare,
               hint: 'Повышает шансы разведки и контрразведки.',
+              impact: _budgetImpact(
+                controller,
+                country.copyWith(
+                  intelShare: (country.intelShare + 0.001).clamp(0.002, 0.02),
+                ),
+              ),
             ),
             _SliderRow(
               title: 'Инфраструктура',
@@ -840,6 +1028,12 @@ class _GameScreenState extends State<GameScreen> {
               divisions: 14,
               onChanged: controller.setInfraShare,
               hint: 'Долгосрочный рост ВВП и развитие регионов.',
+              impact: _budgetImpact(
+                controller,
+                country.copyWith(
+                  infraShare: (country.infraShare + 0.005).clamp(0.01, 0.08),
+                ),
+              ),
             ),
             _SliderRow(
               title: 'Наука',
@@ -850,6 +1044,15 @@ class _GameScreenState extends State<GameScreen> {
               divisions: 28,
               onChanged: controller.setResearchShare,
               hint: 'Технологии усиливают экономику и армию.',
+              impact: _budgetImpact(
+                controller,
+                country.copyWith(
+                  researchShare: (country.researchShare + 0.001).clamp(
+                    0.002,
+                    0.03,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 6),
             Text(
@@ -870,155 +1073,146 @@ class _GameScreenState extends State<GameScreen> {
         .where((item) => _matchesNewsFilter(item, _newsFilter))
         .toList(growable: false);
     return _Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxHeight < 150;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Новости',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              const Spacer(),
-              Text(
-                '${filtered.length}/${state.news.length}',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 30,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+              Row(
                 children: [
-                  for (final entry in const {
-                    'all': 'Все',
-                    'war': 'Война',
-                    'economy': 'Экономика',
-                    'diplomacy': 'Дипломатия',
-                    'politics': 'Политика',
-                  }.entries) ...[
-                    ChoiceChip(
-                      label: Text(
-                        entry.value,
-                        style: const TextStyle(fontSize: 10),
-                      ),
-                      selected: _newsFilter == entry.key,
-                      onSelected: (_) =>
-                          setState(() => _newsFilter = entry.key),
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  const Text(
+                    'Новости',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${filtered.length}/${state.news.length}',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      fontSize: 12,
                     ),
-                    const SizedBox(width: 6),
-                  ],
+                  ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Text(
-                      'В этой категории пока тихо.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.45),
-                        fontSize: 12,
-                      ),
+              if (!compact) ...[
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 32,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final entry in const {
+                          'all': 'Все',
+                          'war': 'Война',
+                          'economy': 'Экономика',
+                          'diplomacy': 'Дипломатия',
+                          'politics': 'Политика',
+                        }.entries) ...[
+                          ChoiceChip(
+                            label: Text(
+                              entry.value,
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                            selected: _newsFilter == entry.key,
+                            onSelected: (_) =>
+                                setState(() => _newsFilter = entry.key),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                      ],
                     ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final item = filtered[index];
-                      return _NewsCard(item: item);
-                    },
                   ),
-          ),
-        ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Text(
+                          'В этой категории пока тихо.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.45),
+                            fontSize: 12,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final item = filtered[index];
+                          return _NewsCard(item: item);
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   bool _matchesNewsFilter(sim.NewsItem item, String filter) {
     return switch (filter) {
-      'war' => item.type == 'war' ||
-          item.type == 'military' ||
-          item.type == 'alliance',
+      'war' =>
+        item.type == 'war' ||
+            item.type == 'military' ||
+            item.type == 'alliance',
       'economy' => item.type == 'economy' || item.type == 'tech',
-      'diplomacy' => item.type == 'diplomacy' ||
-          item.type == 'intel' ||
-          item.type == 'security',
-      'politics' => item.type == 'politics' ||
-          item.type == 'event' ||
-          item.type == 'disaster',
+      'diplomacy' =>
+        item.type == 'diplomacy' ||
+            item.type == 'intel' ||
+            item.type == 'security',
+      'politics' =>
+        item.type == 'politics' ||
+            item.type == 'event' ||
+            item.type == 'disaster',
       _ => true,
     };
   }
 
   Widget _buildBottomBar(GameController controller) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      child: Row(
-        children: [
-          const Spacer(),
-          GameActionButton(
-            icon: Icons.handshake_outlined,
-            tooltip: 'Договоры и санкции',
-            onPressed: _openDiplomacy,
-          ),
-          const SizedBox(width: 4),
-          GameActionButton(
-            icon: Icons.radar,
-            tooltip: 'Разведка',
-            onPressed: _openIntel,
-          ),
-          const SizedBox(width: 4),
-          GameActionButton(
-            icon: Icons.military_tech_outlined,
-            tooltip: 'Войны и союзы',
-            onPressed: _openWar,
-          ),
-          const SizedBox(width: 4),
-          GameActionButton(
-            icon: Icons.save_outlined,
-            tooltip: 'Сохранить',
-            onPressed: _save,
-          ),
-          const SizedBox(width: 4),
-          GameActionButton(
-            icon: Icons.folder_open,
-            tooltip: 'Загрузить',
-            onPressed: _load,
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: controller.isAdvancing ? null : _advanceDay,
-            icon: controller.isAdvancing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.skip_next, size: 20),
-            label: Text(controller.isAdvancing ? 'Считаю…' : 'День'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: CommandCenterBar(
+        active: _section,
+        compact: true,
+        onSelect: _onSection,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InboxButton(
+              count: controller.inboxActionCount,
+              onPressed: _openInbox,
+            ),
+            const SizedBox(width: 6),
+            FilledButton.icon(
+              onPressed: controller.isAdvancing ? null : _advanceDay,
+              icon: controller.isAdvancing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.skip_next, size: 20),
+              label: Text(controller.isAdvancing ? '…' : 'День'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1126,6 +1320,7 @@ class _SliderRow extends StatelessWidget {
     required this.divisions,
     required this.onChanged,
     this.hint,
+    this.impact,
   });
 
   final String title;
@@ -1136,6 +1331,7 @@ class _SliderRow extends StatelessWidget {
   final int divisions;
   final ValueChanged<double> onChanged;
   final String? hint;
+  final String? impact;
 
   @override
   Widget build(BuildContext context) {
@@ -1171,6 +1367,17 @@ class _SliderRow extends StatelessWidget {
               hint!,
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.35),
+                fontSize: 9,
+              ),
+            ),
+          ),
+        if (impact != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Шаг вверх: $impact',
+              style: TextStyle(
+                color: const Color(0xFF9FE3B0).withValues(alpha: 0.75),
                 fontSize: 9,
               ),
             ),
@@ -1269,9 +1476,43 @@ class _SaveSlotsSheetState extends State<_SaveSlotsSheet> {
   Future<void> _save(int slot) async {
     final state = widget.state;
     if (state == null || _busy) return;
+    if (_infos[slot] != null) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Перезаписать сохранение?'),
+          content: Text(
+            'Слот $slot уже содержит партию '
+            '${_infos[slot]!.countryName} (день ${_infos[slot]!.day + 1}).',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Перезаписать'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     setState(() => _busy = true);
-    await widget.repository.save(slot, state);
-    if (mounted) Navigator.of(context).pop();
+    try {
+      await widget.repository.save(slot, state);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Сохранено в слот $slot')));
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Не удалось сохранить: $error')));
+    }
   }
 
   Future<void> _load(int slot) async {

@@ -12,20 +12,18 @@ import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../common/game_hud.dart';
-import '../diplomacy/note_dialog.dart';
-import '../events/event_dialog.dart';
 import '../endgame/ambition_dialog.dart';
-import '../endgame/game_end_dialog.dart';
+import '../game/command_center.dart';
 import '../game/day_summary_sheet.dart';
 import '../game/diplomacy_overview_sheet.dart';
+import '../game/game_flow.dart';
 import '../game/game_screen.dart';
+import '../game/inbox_sheet.dart';
 import '../game/intel_overview_sheet.dart';
 import '../game/war_sheet.dart';
-import '../news/newspaper_dialog.dart';
 import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
 import '../tutorial/tutorial_dialog.dart';
-import '../war/peace_dialog.dart';
 import 'diplomacy_sheet.dart';
 import 'map_data.dart';
 import 'map_effects_painter.dart';
@@ -41,6 +39,7 @@ class MapScreen extends StatefulWidget {
     this.repository,
     this.initialData,
     this.initialGame,
+    this.loadSlot,
     this.aiDifficulty = sim.AiDifficulty.normal,
     this.scenario = WorldScenario.standard,
   });
@@ -49,6 +48,9 @@ class MapScreen extends StatefulWidget {
   final SaveRepository? repository;
   final WorldMapData? initialData;
   final GameController? initialGame;
+
+  /// Загрузить конкретный слот при открытии карты.
+  final int? loadSlot;
   final sim.AiDifficulty aiDifficulty;
   final WorldScenario scenario;
 
@@ -191,8 +193,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _focusCountry(_game!.state.playerCountryId);
         });
-      } else if (widget.continueGame) {
-        await _loadAutosave();
+      } else if (widget.continueGame || widget.loadSlot != null) {
+        await _loadFromSlot(widget.loadSlot ?? SaveRepository.autosaveSlot);
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && !_fitted) _fitWorld();
@@ -207,8 +209,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  Future<void> _loadAutosave() async {
-    var state = await _saves.loadAutosave();
+  Future<void> _loadFromSlot(int slot) async {
+    var state = await _saves.load(slot);
     if (!mounted) return;
     if (state == null) {
       setState(() => _loading = false);
@@ -409,62 +411,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     try {
       final game = _game;
       if (game == null || !mounted) return;
-
-      if (game.state.gameEnd != null && !game.state.gameEndAcknowledged) {
-        final newGame = await showGameEndDialog(context, game);
-        if (!mounted) return;
-        game.acknowledgeGameEnd();
-        _saves.autosave(game.state);
-        if (newGame) {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-          return;
-        }
-      }
-
-      while (game.state.pendingPeace != null && mounted) {
-        await showPendingPeaceDialog(context, game);
-        if (!mounted) return;
-        _saves.autosave(game.state);
-      }
-
-      if (game.state.pendingNote != null) {
-        final message = await showPendingNoteDialog(context, game);
-        if (!mounted) return;
-        _saves.autosave(game.state);
-        if (message != null) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(message)));
-        }
-      }
-
-      if (game.state.pendingEvent != null) {
-        await showPendingEventDialog(context, game);
-        if (!mounted) return;
-        _saves.autosave(game.state);
-      }
-
-      if (game.newspaperIssue != null) {
-        await showNewspaperDialog(context, game);
-        if (!mounted) return;
-        _saves.autosave(game.state);
-      }
-
-      if (_tutorialPending && !game.state.tutorialDone) {
-        _tutorialPending = false;
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (context) => TutorialDialog(
-            onFinish: () {
-              game.completeTutorial();
-              _saves.autosave(game.state);
-            },
-          ),
-        );
-      } else {
-        _tutorialPending = false;
-      }
+      final tutorial = _tutorialPending;
+      _tutorialPending = false;
+      await showGameOverlays(
+        context,
+        controller: game,
+        saves: _saves,
+        tutorialPending: tutorial,
+      );
     } finally {
       _overlayBusy = false;
     }
@@ -821,6 +775,53 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (focus != null && mounted) _applyMapFocus(focus);
   }
 
+  Future<void> _openWorld() async {
+    final game = _game;
+    if (game == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => WarSheet(controller: game, initialIndex: 4),
+    );
+  }
+
+  Future<void> _openInbox() async {
+    final game = _game;
+    if (game == null) return;
+    await showInboxSheet(context, controller: game, onSection: _onSection);
+  }
+
+  void _openHelp() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => TutorialDialog(onFinish: () {}),
+    );
+  }
+
+  void _onSection(GameSection section) {
+    switch (section) {
+      case GameSection.map:
+        if (_warMode) _toggleWarMode();
+        return;
+      case GameSection.economy:
+        _openEconomy();
+        return;
+      case GameSection.diplomacy:
+        _openDiplomacy();
+        return;
+      case GameSection.war:
+        _toggleWarMode();
+        return;
+      case GameSection.intel:
+        _openIntel();
+        return;
+      case GameSection.world:
+        _openWorld();
+        return;
+    }
+  }
+
   void _applyMapFocus(MapFocusRequest focus) {
     final war = focus.war;
     if (war != null) {
@@ -1108,6 +1109,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       await game.advanceDayAsync();
       if (!mounted) return;
       await _saves.autosave(game.state);
+      game.markSaved();
       FeedbackService.success();
       final noPendingOverlay =
           game.state.pendingEvent == null &&
@@ -1116,11 +1118,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           game.state.gameEnd == null &&
           game.newspaperIssue == null;
       if (noPendingOverlay && mounted) {
-        await showDaySummary(
-          context,
-          controller: game,
-          before: before,
-        );
+        await showDaySummary(context, controller: game, before: before);
       }
     } catch (error) {
       if (!mounted) return;
@@ -1211,6 +1209,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     });
     _focusCountry(countryId);
     _saves.autosave(state);
+    game.markSaved();
     _tutorialPending = true;
     _scheduleOverlays();
   }
@@ -1430,8 +1429,129 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ),
           ),
         ),
+        if (_game != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) => _buildCapitalPortOverlay(data),
+              ),
+            ),
+          ),
+        if (_game != null && !_warMode)
+          Positioned(
+            left: 16,
+            bottom: 78,
+            child: SafeArea(
+              top: false,
+              child: IgnorePointer(child: _buildScaleBar()),
+            ),
+          ),
       ],
     );
+  }
+
+  Widget _buildScaleBar() {
+    final km = (80 / math.max(0.05, _cameraScale)) * 19.57;
+    final label = km >= 1000
+        ? '${(km / 1000).toStringAsFixed(1)} тыс. км'
+        : '${km.round()} км';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+      decoration: BoxDecoration(
+        color: const Color(0xB308111F),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 80,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.star, size: 10, color: Color(0xFFFFD166)),
+              SizedBox(width: 3),
+              Text('столица', style: TextStyle(fontSize: 9)),
+              SizedBox(width: 8),
+              Icon(Icons.anchor, size: 10, color: Color(0xFF7FD1FF)),
+              SizedBox(width: 3),
+              Text('порт', style: TextStyle(fontSize: 9)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCapitalPortOverlay(WorldMapData data) {
+    final game = _game;
+    if (game == null || _cameraScale < 0.35) {
+      return const SizedBox.shrink();
+    }
+    final matrix = _controller.value;
+    final showPorts = _cameraScale >= 1.1;
+    final rects = <Rect>[];
+    final children = <Widget>[];
+    for (final region in game.state.regions.values) {
+      if (!region.isCapital && !(showPorts && region.isPort)) continue;
+      final mapRegion = data.regionsById[region.id];
+      if (mapRegion == null) continue;
+      final point = MatrixUtils.transformPoint(
+        matrix,
+        Offset(
+          mapRegion.centroid.dx * _mapSize,
+          mapRegion.centroid.dy * _mapSize,
+        ),
+      );
+      if (point.dx < -20 ||
+          point.dy < -20 ||
+          point.dx > _viewport.width + 20 ||
+          point.dy > _viewport.height + 20) {
+        continue;
+      }
+      final rect = Rect.fromCenter(center: point, width: 16, height: 16);
+      if (rects.any((other) => other.overlaps(rect.inflate(1)))) continue;
+      rects.add(rect);
+      final isCapital = region.isCapital;
+      children.add(
+        Positioned(
+          left: point.dx - 8,
+          top: point.dy - 8,
+          child: Icon(
+            isCapital ? Icons.star : Icons.anchor,
+            size: isCapital ? 14 : 11,
+            color: isCapital
+                ? const Color(0xFFFFD166)
+                : const Color(0xFF7FD1FF),
+            shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 2)],
+          ),
+        ),
+      );
+    }
+    return Stack(clipBehavior: Clip.hardEdge, children: children);
   }
 
   _MapLayerVisuals _layerVisuals(sim.WorldState? state) {
@@ -1523,12 +1643,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             final b = neighbor.controllerId;
             final key = a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
             if (!seenPairs.add(key)) continue;
-            final tension = sim.borderTension(
-              state,
-              a,
-              b,
-              picture: picture,
-            );
+            final tension = sim.borderTension(state, a, b, picture: picture);
             levels[a] = math.max(levels[a] ?? 0, tension.level);
             levels[b] = math.max(levels[b] ?? 0, tension.level);
           }
@@ -1834,28 +1949,30 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  GameActionButton(
-                    icon: Icons.handshake_outlined,
-                    tooltip: 'Договоры и санкции',
-                    onPressed: _openDiplomacy,
-                  ),
-                  const SizedBox(width: 4),
-                  GameActionButton(
-                    icon: Icons.radar,
-                    tooltip: 'Разведка',
-                    onPressed: _openIntel,
-                  ),
-                  const SizedBox(width: 4),
-                  GameActionButton(
-                    icon: Icons.military_tech_outlined,
-                    tooltip: 'Войны и союзы',
+                  IconButton(
                     onPressed: _openWar,
+                    icon: const Icon(Icons.military_tech_outlined),
+                    tooltip: 'Штаб войны',
                   ),
-                  const SizedBox(width: 4),
-                  GameActionButton(
-                    icon: Icons.account_balance_outlined,
-                    tooltip: 'Экономика',
-                    onPressed: _openEconomy,
+                  IconButton(
+                    onPressed: _openLayerPicker,
+                    icon: const Icon(Icons.layers_outlined),
+                    tooltip: 'Слои карты',
+                  ),
+                  IconButton(
+                    onPressed: _openChronicle,
+                    icon: const Icon(Icons.history),
+                    tooltip: 'Хроника мира',
+                  ),
+                  IconButton(
+                    onPressed: () => showSettingsDialog(context),
+                    icon: const Icon(Icons.tune),
+                    tooltip: 'Настройки',
+                  ),
+                  IconButton(
+                    onPressed: _openHelp,
+                    icon: const Icon(Icons.school_outlined),
+                    tooltip: 'Как играть',
                   ),
                 ],
               ),
@@ -2125,67 +2242,40 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Widget _buildGameBottomBar(GameController game) {
     return Positioned(
-      left: 16,
-      right: 16,
-      bottom: 16,
+      left: 12,
+      right: 12,
+      bottom: 10,
       child: SafeArea(
         top: false,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Text(
-                _warMode
-                    ? 'Режим войны: выбери свою область, затем цель на карте'
-                    : 'Своя страна — экономика · чужая — дипломатия и война',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  fontSize: 11,
-                  shadows: const [
-                    Shadow(color: Color(0xCC000000), blurRadius: 4),
-                  ],
+        child: CommandCenterBar(
+          active: _warMode ? GameSection.war : GameSection.map,
+          compact: true,
+          onSelect: _onSection,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InboxButton(count: game.inboxActionCount, onPressed: _openInbox),
+              const SizedBox(width: 6),
+              FilledButton.icon(
+                onPressed: game.isAdvancing ? null : _advanceDay,
+                icon: game.isAdvancing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.skip_next, size: 20),
+                label: Text(game.isAdvancing ? '…' : 'День'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            GameActionButton(
-              icon: Icons.history,
-              tooltip: 'Хроника мира',
-              label: 'Мир',
-              onPressed: _openChronicle,
-            ),
-            const SizedBox(width: 8),
-            GameActionButton(
-              icon: Icons.layers_outlined,
-              tooltip: 'Слои карты',
-              onPressed: _openLayerPicker,
-            ),
-            const SizedBox(width: 8),
-            GameActionButton(
-              icon: _warMode
-                  ? Icons.map_outlined
-                  : Icons.military_tech_outlined,
-              tooltip: _warMode ? 'Вернуться к карте' : 'Режим войны',
-              label: _warMode ? 'Карта' : 'Война',
-              onPressed: _toggleWarMode,
-            ),
-            const SizedBox(width: 8),
-            FloatingActionButton.extended(
-              onPressed: game.isAdvancing ? null : _advanceDay,
-              icon: game.isAdvancing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.skip_next, size: 20),
-              label: Text(game.isAdvancing ? 'Считаю…' : 'День'),
-              tooltip: game.isAdvancing ? 'Идёт расчёт дня' : 'Следующий день',
-              elevation: 3,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2522,10 +2612,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ),
         ),
         Slider(
-          value: (_garrisonRegionId == source.id
-                  ? _garrisonDraft ?? source.troops
-                  : source.troops)
-              .clamp(minTroops, sliderMax),
+          value:
+              (_garrisonRegionId == source.id
+                      ? _garrisonDraft ?? source.troops
+                      : source.troops)
+                  .clamp(minTroops, sliderMax),
           min: minTroops,
           max: sliderMax,
           divisions: maxTroops <= minTroops ? null : 30,
@@ -3040,6 +3131,81 @@ class _CountryPickerState extends State<_CountryPicker> {
     return result;
   }
 
+  Widget _buildRecommended() {
+    final recommended = _sorted
+        .where(
+          (country) =>
+              _countryDifficultyFor(country) == _CountryDifficulty.easy,
+        )
+        .take(4)
+        .toList(growable: false);
+    final list = recommended.isEmpty ? _sorted.take(4).toList() : recommended;
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: list.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final country = list[index];
+          final difficulty = _countryDifficultyFor(country);
+          return InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => Navigator.of(context).pop(country.id),
+            child: Container(
+              width: 170,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1B2440),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFF9DB8FF).withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  CountryFlag(
+                    countryId: country.id,
+                    width: 26,
+                    height: 17,
+                    borderRadius: 3,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          country.nameRu,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '${_difficultyLabel(difficulty)} · ${_goalFor(country)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.5),
+                            fontSize: 9,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final countries = _filtered;
@@ -3086,16 +3252,24 @@ class _CountryPickerState extends State<_CountryPicker> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: TextField(
-                  controller: _search,
-                  autofocus: false,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Название или код (RUS, USA…)',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(14)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildRecommended(),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _search,
+                      autofocus: false,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Название или код (RUS, USA…)',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(14)),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
               const SizedBox(height: 8),
@@ -3206,6 +3380,14 @@ String _difficultyLabel(_CountryDifficulty difficulty) {
     _CountryDifficulty.easy => 'Легко',
     _CountryDifficulty.medium => 'Средне',
     _CountryDifficulty.hard => 'Сложно',
+  };
+}
+
+String _goalFor(MapCountry country) {
+  return switch (_countryDifficultyFor(country)) {
+    _CountryDifficulty.easy => 'цель: региональный лидер',
+    _CountryDifficulty.medium => 'цель: войти в топ-10',
+    _CountryDifficulty.hard => 'цель: выжить и наладить торговлю',
   };
 }
 

@@ -71,6 +71,10 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  _SectionTitle('Матрица отношений'),
+                  const SizedBox(height: 8),
+                  _buildRelationsMatrix(state, playerId),
+                  const SizedBox(height: 18),
                   _SectionTitle('Договоры'),
                   const SizedBox(height: 8),
                   if (treaties.isEmpty)
@@ -169,6 +173,87 @@ class DiplomacyOverviewSheet extends StatelessWidget {
             },
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildRelationsMatrix(sim.WorldState state, String playerId) {
+    final entries =
+        state.countries.values
+            .where((country) => country.id != playerId && country.sovereign)
+            .map(
+              (country) => (
+                country: country,
+                relation: sim.relationBetween(state, playerId, country.id),
+              ),
+            )
+            .toList()
+          ..sort((a, b) => b.relation.abs().compareTo(a.relation.abs()));
+    final top = entries.take(8).toList(growable: false);
+    if (top.isEmpty) {
+      return const _EmptyRow('Пока не с кем сравнивать отношения.');
+    }
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          for (final entry in top)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  CountryFlag(
+                    countryId: entry.country.id,
+                    width: 24,
+                    height: 15,
+                    borderRadius: 3,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      entry.country.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 90,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: ((entry.relation + 100) / 200).clamp(0, 1),
+                        minHeight: 5,
+                        backgroundColor: Colors.white.withValues(alpha: 0.08),
+                        color: entry.relation >= 0
+                            ? const Color(0xFF9FE3B0)
+                            : const Color(0xFFFF8A8A),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 34,
+                    child: Text(
+                      '${entry.relation > 0 ? '+' : ''}${entry.relation}',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: entry.relation >= 0
+                            ? const Color(0xFF9FE3B0)
+                            : const Color(0xFFFFB4A9),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -77,6 +77,18 @@ class SettingsDialog extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
+                  'Размер текста: ${(settings.textScale * 100).round()}%',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                Slider(
+                  value: settings.textScale,
+                  min: 1.0,
+                  max: 1.5,
+                  divisions: 5,
+                  label: '${(settings.textScale * 100).round()}%',
+                  onChanged: (value) => settings.textScale = value,
+                ),
+                Text(
                   'Масштаб текста берётся из системных настроек Android. '
                   'Интерфейс проверен на 640×360 и text scale 1,3.',
                   style: TextStyle(
