@@ -148,6 +148,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('высадка не падает при резерве меньше 1 тыс.', (tester) async {
+    final base = _world();
+    final small = base.copyWith(
+      countries: {
+        ...base.countries,
+        'AAA': base.countries['AAA']!.copyWith(army: 0.5),
+      },
+      regions: {
+        ...base.regions,
+        'AAA-1': base.regions['AAA-1']!.copyWith(troops: 0),
+      },
+    );
+    final controller = GameController(small);
+    final war = controller.state.wars.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () => showDialog<sim.StrategicAttackOutcome>(
+                  context: context,
+                  builder: (_) => StrategicAttackDialog(
+                    controller: controller,
+                    war: war,
+                    mode: sim.StrategicAttackMode.naval,
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Морская высадка'), findsOneWidget);
+    expect(find.text('Ошибка высадки'), findsNothing);
+    expect(find.text('Отправить конвой'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('диалог высадки помещается на телефоне', (tester) async {
     await tester.binding.setSurfaceSize(const Size(640, 360));
     addTearDown(() => tester.binding.setSurfaceSize(null));

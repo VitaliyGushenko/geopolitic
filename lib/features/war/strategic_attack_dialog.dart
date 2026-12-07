@@ -66,7 +66,10 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
     if (!max.isFinite || max <= 0) return 0;
     final suggested = controller.country.army * 0.15;
     if (!suggested.isFinite) return 0;
-    return suggested.clamp(1.0, max).toDouble();
+    // Если резерв меньше 1 тыс., нижняя граница 1.0 окажется выше верхней
+    // и clamp бросит ArgumentError. Для малого резерва берём весь резерв.
+    final lower = math.min(1.0, max);
+    return suggested.clamp(lower, max).toDouble();
   }
 
   @override
