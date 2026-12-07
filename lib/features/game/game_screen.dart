@@ -15,6 +15,7 @@ import '../map/map_data.dart';
 import '../settings/settings_dialog.dart';
 import '../tutorial/tutorial_dialog.dart';
 import 'command_center.dart';
+import 'budget_draft_dialog.dart';
 import 'day_summary_sheet.dart';
 import 'diplomacy_overview_sheet.dart';
 import 'game_flow.dart';
@@ -947,6 +948,21 @@ class _GameScreenState extends State<GameScreen> {
                       style: const TextStyle(fontSize: 10),
                     ),
                   ),
+                OutlinedButton.icon(
+                  onPressed: () => showBudgetDraftDialog(context, controller),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                  ),
+                  icon: const Icon(Icons.edit_note, size: 16),
+                  label: const Text(
+                    'Черновик',
+                    style: TextStyle(fontSize: 10),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 10),

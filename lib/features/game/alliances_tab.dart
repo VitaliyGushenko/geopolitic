@@ -552,6 +552,18 @@ class _AllianceDetailsDialog extends StatelessWidget {
                     label: 'Армия союза',
                     value: '${totalArmy.toStringAsFixed(0)} тыс.',
                   ),
+                  if (sim.institutionRules(alliance.institution).isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        sim.institutionRules(alliance.institution),
+                        style: TextStyle(
+                          color: AppColors.text.withValues(alpha: 0.6),
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   const _SectionTitle('Участники'),
                   const SizedBox(height: 6),
