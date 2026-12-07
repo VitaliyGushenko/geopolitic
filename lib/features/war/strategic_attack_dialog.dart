@@ -64,6 +64,9 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
     );
     final max = estimate.maxTroops;
     if (!max.isFinite || max <= 0) return 0;
+    // Морская высадка — это десантная операция, а не переброска патруля.
+    // По умолчанию предлагаем весь доступный резерв: игрок может уменьшить.
+    if (widget.mode == sim.StrategicAttackMode.naval) return max;
     final suggested = controller.country.army * 0.15;
     if (!suggested.isFinite) return 0;
     // Если резерв меньше 1 тыс., нижняя граница 1.0 окажется выше верхней
@@ -205,6 +208,14 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                       ),
                   ],
                 ),
+                if (estimate.winChance < 50) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Низкий шанс: для десанта нужно значительное '
+                    'превосходство и больше войск.',
+                    style: TextStyle(color: Color(0xFFC0392B), fontSize: 11),
+                  ),
+                ],
                 if (estimate.reason != null) ...[
                   const SizedBox(height: 6),
                   Text(
@@ -219,7 +230,8 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                 Text(
                   widget.mode == sim.StrategicAttackMode.naval
                       ? 'Морская высадка не требует общей границы. При успехе '
-                            'регион становится плацдармом для дальнейших атак.'
+                            'регион становится плацдармом для дальнейших атак. '
+                            'По умолчанию выбран весь доступный резерв.'
                       : 'Экспедиция использует территорию военного союзника '
                             'как плацдарм и не требует вашей общей границы.',
                   style: TextStyle(

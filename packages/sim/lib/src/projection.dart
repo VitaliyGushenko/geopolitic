@@ -242,7 +242,7 @@ StrategicAttackEstimate strategicAttackEstimate(
       math.max(0.1, troops) *
       (0.8 + player.stability / 250) *
       (1 + player.tech * 0.03) *
-      (target.mode == StrategicAttackMode.naval ? 0.75 : 0.88);
+      (target.mode == StrategicAttackMode.naval ? 0.85 : 0.88);
   final defenderSide = war.sideOf(region.controllerId);
   final allyBonus = 1 + 0.03 * math.max(0, defenderSide.length - 1);
   final defensePower =
@@ -554,13 +554,13 @@ WorldState _resolveLanding(WorldState state, War war, ArmyMovement movement) {
                   'naval-loss-a|${war.id}|${target.id}|${movement.id}',
                 ) *
                 0.08
-      : 0.10 +
+      : 0.08 +
             random01(
                   state.seed,
                   state.day,
                   'naval-loss-b|${war.id}|${target.id}|${movement.id}',
                 ) *
-                0.15;
+                0.12;
   final defenderLossFactor = success
       ? 0.10 +
             random01(
@@ -678,7 +678,7 @@ int _landingChance(
       math.max(0.1, movement.troops) *
       (0.8 + attacker.stability / 250) *
       (1 + attacker.tech * 0.03) *
-      0.75 *
+      0.85 *
       armyCompositionBonus(attacker, attack: true);
   final defenderSide = war.sideOf(target.controllerId);
   final allyBonus = 1 + 0.03 * math.max(0, defenderSide.length - 1);
