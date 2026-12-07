@@ -566,8 +566,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  /// Марши, которые игрок имеет право видеть: свои всегда, чужие — после
+  /// успешной разведки по стране.
+  List<sim.ArmyMovement> _visibleMovements(GameController game) {
+    return visibleMovementsFor(
+      movements: game.movements,
+      playerCountryId: game.state.playerCountryId,
+      isIntelRevealed: game.isIntelRevealed,
+    );
+  }
+
   Future<void> _showMovementsDialog(GameController game) async {
-    final movements = [...game.movements]..sort(_sortMovements(game));
+    final movements = [..._visibleMovements(game)]..sort(_sortMovements(game));
     if (movements.isEmpty) {
       _showSnack('Сейчас никто не перемещает войска');
       return;
@@ -839,19 +849,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
 
-    final movementMarker = movementMarkerAt(
-      data: data,
-      movements: game.movements,
-      point: point,
-      cameraScale: _cameraScale,
-      mapSize: _mapSize,
-    );
-    if (movementMarker != null) {
-      _showMovementMarker(game, movementMarker);
-      return;
-    }
-
     if (_warMode) {
+      final movementMarker = movementMarkerAt(
+        data: data,
+        movements: _visibleMovements(game),
+        point: point,
+        cameraScale: _cameraScale,
+        mapSize: _mapSize,
+      );
+      if (movementMarker != null) {
+        _showMovementMarker(game, movementMarker);
+        return;
+      }
       _handleWarTap(region, game);
       _syncWarPulse();
       return;
@@ -1736,20 +1745,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                           ),
                         ),
                       ),
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: CustomPaint(
-                          painter: MovementPainter(
-                            data: data,
-                            movements: _game?.state.movements ?? const [],
-                            colors: _colors!,
-                            playerCountryId: _game?.state.playerCountryId,
-                            cameraScale: _cameraScale,
-                            animated: !AppSettings.instance.reduceMotion,
+                    if (_warMode && _game != null)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: MovementPainter(
+                              data: data,
+                              movements: _visibleMovements(_game!),
+                              colors: _colors!,
+                              playerCountryId: _game!.state.playerCountryId,
+                              cameraScale: _cameraScale,
+                              animated: !AppSettings.instance.reduceMotion,
+                            ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -2708,7 +2718,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final playerId = game.state.playerCountryId;
 
     if (source == null) {
-      final movements = [...game.movements]
+      final movements = [..._visibleMovements(game)]
         ..sort((a, b) {
           final byPlayer =
               (a.countryId == playerId ? 0 : 1) -

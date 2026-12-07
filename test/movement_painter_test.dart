@@ -41,10 +41,11 @@ sim.ArmyMovement _movement({
   required String id,
   required double troops,
   double legProgress = 0,
+  String countryId = 'AAA',
 }) {
   return sim.ArmyMovement(
     id: id,
-    countryId: 'AAA',
+    countryId: countryId,
     troops: troops,
     originRegionId: 'A',
     destinationRegionId: 'B',
@@ -56,6 +57,22 @@ sim.ArmyMovement _movement({
 }
 
 void main() {
+  test('свои марши видны, чужие — только после разведки', () {
+    final movements = [
+      _movement(id: 'own', troops: 5),
+      _movement(id: 'spied', troops: 6, countryId: 'BBB'),
+      _movement(id: 'hidden', troops: 7, countryId: 'CCC'),
+    ];
+
+    final visible = visibleMovementsFor(
+      movements: movements,
+      playerCountryId: 'AAA',
+      isIntelRevealed: (countryId) => countryId == 'BBB',
+    );
+
+    expect(visible.map((movement) => movement.id), ['own', 'spied']);
+  });
+
   test('маркер стоит на прямой между регионами', () {
     final data = _data();
     final markers = buildMovementMarkers(

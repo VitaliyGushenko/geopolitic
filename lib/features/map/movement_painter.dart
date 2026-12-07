@@ -7,6 +7,22 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'map_data.dart';
 import 'map_painter.dart';
 
+/// Колонны, которые игрок имеет право видеть.
+///
+/// Свои — всегда. Чужие — только если по стране есть активная разведка.
+List<sim.ArmyMovement> visibleMovementsFor({
+  required List<sim.ArmyMovement> movements,
+  required String playerCountryId,
+  required bool Function(String countryId) isIntelRevealed,
+}) {
+  return [
+    for (final movement in movements)
+      if (movement.countryId == playerCountryId ||
+          isIntelRevealed(movement.countryId))
+        movement,
+  ];
+}
+
 /// Одна или несколько колонн, которые визуально стоят рядом.
 class MovementMarker {
   const MovementMarker({required this.position, required this.movements});
