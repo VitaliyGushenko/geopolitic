@@ -1287,7 +1287,8 @@ class GameController extends ChangeNotifier {
       // Мир считается за десятки миллисекунд. Передача всего WorldState
       // в отдельный isolate обходится дороже самого расчёта и даёт
       // многомесячную задержку на больших картах, поэтому считаем здесь.
-      await Future<void>.delayed(Duration.zero);
+      // Даём кадру отрисовать индикатор хода до тяжёлого расчёта.
+      await Future<void>.delayed(const Duration(milliseconds: 32));
       final result = _advanceWorld(_state);
       _state = result.state;
       _lastSummary = result.summary;

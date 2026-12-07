@@ -134,8 +134,10 @@ class _GameScreenState extends State<GameScreen> {
       await controller.advanceDayAsync();
       if (!mounted) return;
       final snapshot = controller.state;
-      _saves.autosave(snapshot).then((_) {
-        if (identical(controller.state, snapshot)) controller.markSaved();
+      Future<void>.delayed(const Duration(milliseconds: 120), () {
+        _saves.autosave(snapshot).then((_) {
+          if (identical(controller.state, snapshot)) controller.markSaved();
+        });
       });
       _scheduleOverlays();
       FeedbackService.success();

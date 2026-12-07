@@ -1206,8 +1206,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       await game.advanceDayAsync();
       if (!mounted) return;
       final snapshot = game.state;
-      _saves.autosave(snapshot).then((_) {
-        if (identical(game.state, snapshot)) game.markSaved();
+      Future<void>.delayed(const Duration(milliseconds: 120), () {
+        _saves.autosave(snapshot).then((_) {
+          if (identical(game.state, snapshot)) game.markSaved();
+        });
       });
       FeedbackService.success();
       final noPendingOverlay =
@@ -1430,6 +1432,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildMap(WorldMapData data) {
+    // Пока мир считается, не тратим кадры на карту: сверху всё равно
+    // показывается индикатор хода. Карта вернётся сразу после расчёта.
+    if (_game?.isAdvancing == true) {
+      return Container(color: AppColors.surfaceAlt);
+    }
     _refreshTerritoryCache();
     _rebelRegionIds();
     final revision = Object.hashAll([
