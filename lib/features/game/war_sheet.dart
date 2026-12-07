@@ -757,6 +757,7 @@ class _WarSheetState extends State<WarSheet> {
   ) async {
     final outcome = await showDialog<sim.StrategicAttackOutcome>(
       context: context,
+      useRootNavigator: true,
       builder: (context) =>
           StrategicAttackDialog(controller: controller, war: war, mode: mode),
     );

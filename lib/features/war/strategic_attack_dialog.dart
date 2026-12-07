@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
@@ -24,16 +26,21 @@ class StrategicAttackDialog extends StatefulWidget {
 class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
   String? _targetId;
   double _troops = 0;
+  String? _fatalError;
 
   GameController get controller => widget.controller;
 
   @override
   void initState() {
     super.initState();
-    final targets = _targets;
-    if (targets.isNotEmpty) {
-      _targetId = targets.first.region.id;
-      _troops = _defaultTroops(targets.first);
+    try {
+      final targets = _targets;
+      if (targets.isNotEmpty) {
+        _targetId = targets.first.region.id;
+        _troops = _defaultTroops(targets.first);
+      }
+    } catch (error) {
+      _fatalError = _describeError(error);
     }
   }
 
@@ -56,13 +63,23 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
       mode: widget.mode,
     );
     final max = estimate.maxTroops;
-    if (max <= 0) return 0;
+    if (!max.isFinite || max <= 0) return 0;
     final suggested = controller.country.army * 0.15;
-    return suggested.clamp(1.0, max);
+    if (!suggested.isFinite) return 0;
+    return suggested.clamp(1.0, max).toDouble();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_fatalError != null) return _errorDialog(_fatalError!);
+    try {
+      return _buildDialog(context);
+    } catch (error) {
+      return _errorDialog(_describeError(error));
+    }
+  }
+
+  Widget _buildDialog(BuildContext context) {
     final targets = _targets;
     final selected = _targetById(_targetId);
     final estimate = selected == null
@@ -73,7 +90,9 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
             _troops,
             mode: widget.mode,
           );
-    final maxTroops = estimate?.maxTroops ?? 0;
+    final rawMax = estimate?.maxTroops ?? 0.0;
+    final maxTroops = rawMax.isFinite ? math.max(0.0, rawMax) : 0.0;
+    final safeTroops = _troops.isFinite ? _troops : 0.0;
 
     return AlertDialog(
       scrollable: true,
@@ -88,39 +107,57 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
             if (targets.isEmpty)
               const Text('Нет доступных целей.')
             else ...[
-              DropdownButtonFormField<String>(
-                initialValue: _targetId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Цель',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: [
-                  for (final target in targets)
-                    DropdownMenuItem(
-                      value: target.region.id,
-                      child: Text(
-                        '${target.region.name} · '
-                        '${controller.state.countries[target.region.controllerId]?.name ?? target.region.controllerId}',
-                        overflow: TextOverflow.ellipsis,
+              const Text(
+                'Цель',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: math.min(176, targets.length * 58).toDouble(),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: targets.length,
+                  itemBuilder: (context, index) {
+                    final target = targets[index];
+                    final active = target.region.id == _targetId;
+                    final country =
+                        controller.state.countries[target.region.controllerId];
+                    return ListTile(
+                      dense: true,
+                      selected: active,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      leading: Icon(
+                        active
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        size: 18,
                       ),
-                    ),
-                ],
-                onChanged: (value) {
-                  final target = _targetById(value);
-                  if (target == null) return;
-                  setState(() {
-                    _targetId = value;
-                    _troops = _defaultTroops(target);
-                  });
-                },
+                      title: Text(
+                        target.region.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      subtitle: Text(
+                        '${country?.name ?? target.region.controllerId} · '
+                        'гарнизон ${_num(target.region.troops)} тыс.',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10),
+                      ),
+                      onTap: () => setState(() {
+                        _targetId = target.region.id;
+                        _troops = _defaultTroops(target);
+                      }),
+                    );
+                  },
+                ),
               ),
               if (selected != null && estimate != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
-                  'Резерв: ${controller.armyReserve.toStringAsFixed(1)} тыс. · '
-                  'гарнизон цели: ${selected.region.troops.toStringAsFixed(1)} тыс.',
+                  'Резерв: ${_num(controller.armyReserve)} тыс. · '
+                  'гарнизон цели: ${_num(selected.region.troops)} тыс.',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.55),
                     fontSize: 11,
@@ -128,16 +165,15 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Войск: ${_troops.toStringAsFixed(1)} из '
-                  '${maxTroops.toStringAsFixed(1)} тыс.',
+                  'Войск: ${_num(safeTroops)} из ${_num(maxTroops)} тыс.',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Slider(
-                  value: _troops.clamp(0, maxTroops),
+                  value: safeTroops.clamp(0, maxTroops).toDouble(),
                   min: 0,
                   max: maxTroops <= 0 ? 1 : maxTroops,
                   divisions: maxTroops <= 1 ? null : 20,
-                  label: '${_troops.toStringAsFixed(1)} тыс.',
+                  label: '${_num(safeTroops)} тыс.',
                   onChanged: maxTroops <= 0
                       ? null
                       : (value) => setState(() => _troops = value),
@@ -151,12 +187,12 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     Text(
-                      'Стоимость: ${estimate.cost.toStringAsFixed(2)} млрд',
+                      'Стоимость: ${_num(estimate.cost, digits: 2)} млрд',
                       style: const TextStyle(fontSize: 12),
                     ),
                     Text(
-                      'Потери: ~${estimate.attackerLossEstimate.toStringAsFixed(1)} / '
-                      '~${estimate.defenderLossEstimate.toStringAsFixed(1)} тыс.',
+                      'Потери: ~${_num(estimate.attackerLossEstimate)} / '
+                      '~${_num(estimate.defenderLossEstimate)} тыс.',
                       style: const TextStyle(fontSize: 12),
                     ),
                     if (widget.mode == sim.StrategicAttackMode.naval)
@@ -200,12 +236,12 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
           child: const Text('Отмена'),
         ),
         FilledButton(
-          onPressed: estimate?.canAttack == true
+          onPressed: estimate?.canAttack == true && selected != null
               ? () => Navigator.of(context).pop(
                   controller.strategicAttack(
                     widget.war.id,
-                    selected!.region.id,
-                    _troops,
+                    selected.region.id,
+                    safeTroops,
                     mode: widget.mode,
                   ),
                 )
@@ -218,5 +254,30 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
         ),
       ],
     );
+  }
+
+  Widget _errorDialog(String message) {
+    return AlertDialog(
+      title: const Text('Ошибка высадки'),
+      content: SingleChildScrollView(
+        child: Text(
+          message,
+          style: const TextStyle(fontSize: 12, height: 1.35),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Закрыть'),
+        ),
+      ],
+    );
+  }
+
+  String _describeError(Object error) => error.toString();
+
+  String _num(double? value, {int digits = 1}) {
+    if (value == null || !value.isFinite) return '—';
+    return value.toStringAsFixed(digits);
   }
 }
