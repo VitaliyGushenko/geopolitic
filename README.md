@@ -151,6 +151,7 @@
 - Релиз 0.48.0 (B1: пленные в бою): [RELEASE_0.48.0.md](RELEASE_0.48.0.md)
 - Релиз 0.48.1 (фронт без разрывов): [RELEASE_0.48.1.md](RELEASE_0.48.1.md)
 - Релиз 0.49.0 (B2: пленные как рычаг): [RELEASE_0.49.0.md](RELEASE_0.49.0.md)
+- Релиз 0.50.0 (B3: обмен пленными): [RELEASE_0.50.0.md](RELEASE_0.50.0.md)
 - Описание игры, механик и история разработки: [GAME.md](GAME.md)
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
 - План мировых союзов и газеты событий: [PLAN_ALLIANCES_AND_NEWSPAPER.md](PLAN_ALLIANCES_AND_NEWSPAPER.md)

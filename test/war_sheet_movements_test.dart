@@ -216,6 +216,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('обмен пленными открывается из штаба войны', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = _controllerWithMarch();
+    await tester.pumpWidget(_app(WarSheet(controller: controller)));
+    await tester.pumpAndSettle();
+
+    final exchange = find.byKey(const Key('pow-exchange'));
+    await tester.ensureVisible(exchange);
+    await tester.tap(exchange);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Наши у противника'), findsOneWidget);
+    expect(find.text('Все на всех'), findsOneWidget);
+    expect(find.text('Предложить обмен'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('список маршей помещается на телефоне', (tester) async {
     await tester.binding.setSurfaceSize(const Size(640, 360));
     addTearDown(() => tester.binding.setSurfaceSize(null));

@@ -38,6 +38,7 @@ RegionState _region(String id, {required String owner}) {
 
 WorldState _world({
   List<PowCohort> pows = const [],
+  List<War> wars = const [],
   double aaaTreasury = 100,
   double bbbTreasury = 100,
   double aaaArmy = 100,
@@ -58,6 +59,7 @@ WorldState _world({
     news: const [],
     config: EconomyConfig.defaults,
     pows: pows,
+    wars: wars,
   );
 }
 
@@ -165,6 +167,136 @@ void main() {
 
     expect(decoded.countries['AAA']!.powPressure, greaterThan(0));
     expect(decoded.pows.single.condition, isNot(50));
+    expect(decoded.schemaVersion, currentSaveSchemaVersion);
+  });
+
+  test('обмен возвращает людей в армию и ресурсы за 30 дней', () {
+    var state = _world(
+      pows: [
+        _cohort(holderId: 'AAA', originId: 'BBB', count: 10),
+        _cohort(holderId: 'BBB', originId: 'AAA', count: 12),
+      ],
+    );
+    state = exchangePows(
+      state,
+      aId: 'AAA',
+      bId: 'BBB',
+      aReceivesFromB: 12,
+      bReceivesFromA: 10,
+    );
+
+    expect(state.pows, isEmpty);
+    expect(state.powReturns, hasLength(2));
+
+    for (var day = 0; day < 30; day += 1) {
+      state = advancePowDay(state);
+    }
+    expect(state.powReturns, isEmpty);
+    expect(state.countries['AAA']!.army, closeTo(106, 1e-9));
+    expect(state.countries['BBB']!.army, closeTo(55, 1e-9));
+    expect(state.countries['AAA']!.manpower, closeTo(1 + 12 * 0.0008, 1e-9));
+    expect(state.countries['BBB']!.manpower, closeTo(1 + 10 * 0.0008, 1e-9));
+  });
+
+  test('шанс обмена растёт, если отдать больше своих', () {
+    final war = War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+    final state = _world(
+      pows: [
+        _cohort(holderId: 'AAA', originId: 'BBB', count: 20),
+        _cohort(holderId: 'BBB', originId: 'AAA', count: 20),
+      ],
+      wars: [war],
+    );
+
+    final oneToOne = powExchangeChance(
+      state,
+      war,
+      takeFromEnemy: 10,
+      giveToEnemy: 10,
+    );
+    final twoToOne = powExchangeChance(
+      state,
+      war,
+      takeFromEnemy: 10,
+      giveToEnemy: 20,
+    );
+    final allForAll = powExchangeChance(
+      state,
+      war,
+      takeFromEnemy: 20,
+      giveToEnemy: 20,
+    );
+
+    expect(oneToOne, lessThan(twoToOne));
+    expect(allForAll, greaterThanOrEqualTo(90));
+  });
+
+  test('ИИ предлагает обмен и ценит своих пленных выше', () {
+    final war = War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+    final state = _world(
+      pows: [
+        _cohort(holderId: 'AAA', originId: 'BBB', count: 20),
+        _cohort(holderId: 'BBB', originId: 'AAA', count: 10),
+      ],
+      wars: [war],
+    );
+
+    final next = maybeAiPowExchange(state);
+    final pending = next.pendingPeace;
+
+    expect(pending, isNotNull);
+    expect(pending!.offer, PeaceOffer.prisonerExchange);
+    expect(pending.powFromUs, greaterThan(pending.powFromEnemy));
+    expect(next.wars.first.lastPowExchangeDay, next.day);
+  });
+
+  test('принятие обмена ИИ не завершает войну', () {
+    final war = War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+    final state =
+        _world(
+          pows: [
+            _cohort(holderId: 'AAA', originId: 'BBB', count: 10),
+            _cohort(holderId: 'BBB', originId: 'AAA', count: 10),
+          ],
+          wars: [war],
+        ).copyWith(
+          pendingPeace: const PendingPeace(
+            warId: 'AAA|BBB|0',
+            fromCountryId: 'BBB',
+            day: 0,
+            offer: PeaceOffer.prisonerExchange,
+            powFromEnemy: 10,
+            powFromUs: 10,
+          ),
+        );
+
+    final result = acceptAiPeaceOffer(state);
+
+    expect(result.ok, isTrue);
+    expect(result.state.wars, hasLength(1));
+    expect(result.state.pendingPeace, isNull);
+    expect(result.state.pows, isEmpty);
+    expect(result.state.powReturns, isNotEmpty);
+  });
+
+  test('возврат пленных переживает сохранение', () {
+    var state = _world(
+      pows: [
+        _cohort(holderId: 'AAA', originId: 'BBB', count: 10),
+        _cohort(holderId: 'BBB', originId: 'AAA', count: 10),
+      ],
+    );
+    state = exchangePows(
+      state,
+      aId: 'AAA',
+      bId: 'BBB',
+      aReceivesFromB: 10,
+      bReceivesFromA: 10,
+    );
+    final decoded = SaveCodec.decode(SaveCodec.encode(state));
+
+    expect(decoded.powReturns, hasLength(2));
+    expect(decoded.powReturns.first.daysLeft, 30);
     expect(decoded.schemaVersion, currentSaveSchemaVersion);
   });
 

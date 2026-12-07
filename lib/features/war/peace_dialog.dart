@@ -41,11 +41,14 @@ Future<String?> showPendingPeaceDialog(
             .map((id) => state.regions[id]?.name ?? id)
             .toList(growable: false);
 
-        final title = switch (pending.kind) {
-          sim.PeaceProposalKind.aiOffer => 'Предложение мира',
-          sim.PeaceProposalKind.ceasefireCounter => 'Условие прекращения огня',
-          sim.PeaceProposalKind.mediatorPlan => 'Мирный план посредника',
-        };
+        final title = pending.offer == sim.PeaceOffer.prisonerExchange
+            ? 'Обмен пленными'
+            : switch (pending.kind) {
+                sim.PeaceProposalKind.aiOffer => 'Предложение мира',
+                sim.PeaceProposalKind.ceasefireCounter =>
+                  'Условие прекращения огня',
+                sim.PeaceProposalKind.mediatorPlan => 'Мирный план посредника',
+              };
         final description = pending.text.isNotEmpty
             ? pending.text
             : '${from?.name ?? pending.fromCountryId} '
@@ -93,6 +96,16 @@ Future<String?> showPendingPeaceDialog(
                     value: score > 0 ? '+$score' : '$score',
                   ),
                   _InfoRow(label: 'Предложение', value: pending.offer.label),
+                  if (pending.offer == sim.PeaceOffer.prisonerExchange) ...[
+                    _InfoRow(
+                      label: 'Вернут наших',
+                      value: '${pending.powFromEnemy.toStringAsFixed(1)} тыс.',
+                    ),
+                    _InfoRow(
+                      label: 'Отдадим их',
+                      value: '${pending.powFromUs.toStringAsFixed(1)} тыс.',
+                    ),
+                  ],
                   if (pending.hasTerritories)
                     _InfoRow(
                       label: toPlayer ? 'К вам отходят' : 'От вас отходят',
@@ -116,19 +129,25 @@ Future<String?> showPendingPeaceDialog(
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: pending.round >= pending.maxRounds
-                  ? null
-                  : () => _counterPeace(context, controller, pending, score),
-              child: const Text('Торговаться'),
-            ),
+            if (pending.offer != sim.PeaceOffer.prisonerExchange)
+              TextButton(
+                onPressed: pending.round >= pending.maxRounds
+                    ? null
+                    : () => _counterPeace(context, controller, pending, score),
+                child: const Text('Торговаться'),
+              ),
             TextButton(
               onPressed: () {
                 controller.rejectPeaceOffer();
-                Navigator.of(context).pop('Вы отклонили предложение мира.');
+                Navigator.of(context).pop(
+                  pending.offer == sim.PeaceOffer.prisonerExchange
+                      ? 'Вы отклонили обмен пленными.'
+                      : 'Вы отклонили предложение мира.',
+                );
               },
               child: Text(
-                pending.kind == sim.PeaceProposalKind.aiOffer
+                pending.kind == sim.PeaceProposalKind.aiOffer &&
+                        pending.offer != sim.PeaceOffer.prisonerExchange
                     ? 'Продолжить войну'
                     : 'Отклонить',
               ),
@@ -138,11 +157,16 @@ Future<String?> showPendingPeaceDialog(
                 final outcome = controller.acceptPeaceOffer();
                 Navigator.of(context).pop(outcome.message);
               },
-              child: Text(switch (pending.kind) {
-                sim.PeaceProposalKind.aiOffer => 'Принять мир',
-                sim.PeaceProposalKind.ceasefireCounter => 'Принять условия',
-                sim.PeaceProposalKind.mediatorPlan => 'Принять план',
-              }),
+              child: Text(
+                pending.offer == sim.PeaceOffer.prisonerExchange
+                    ? 'Обменять'
+                    : switch (pending.kind) {
+                        sim.PeaceProposalKind.aiOffer => 'Принять мир',
+                        sim.PeaceProposalKind.ceasefireCounter =>
+                          'Принять условия',
+                        sim.PeaceProposalKind.mediatorPlan => 'Принять план',
+                      },
+              ),
             ),
           ],
         );

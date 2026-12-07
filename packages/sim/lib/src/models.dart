@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 31;
+const int currentSaveSchemaVersion = 32;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -2328,6 +2328,7 @@ enum PeaceOffer {
   reparations('reparations', 'Репарации'),
   annexOccupied('annex', 'Аннексия оккупированного'),
   regionExchange('region_exchange', 'Обмен регионами'),
+  prisonerExchange('prisoner_exchange', 'Обмен пленными'),
   demilitarization('demilitarization', 'Демилитаризация'),
   regimeChange('regime_change', 'Смена режима'),
   capitulate('capitulate', 'Капитуляция');
@@ -2454,6 +2455,59 @@ class PowCohort {
       officers: math.max(0, _asInt(json['officers'])),
       condition: _asDouble(json['condition'], 70).clamp(0.0, 100.0),
       sinceDay: _asInt(json['sinceDay']),
+    );
+  }
+}
+
+/// Возврат бывших пленных в армию и людские ресурсы частями за 30 дней.
+class PowReturn {
+  const PowReturn({
+    required this.id,
+    required this.countryId,
+    required this.armyPerDay,
+    required this.manpowerPerDay,
+    required this.daysLeft,
+  });
+
+  final String id;
+  final String countryId;
+
+  /// Тысяч солдат в день.
+  final double armyPerDay;
+
+  /// Миллионов людей в день.
+  final double manpowerPerDay;
+  final int daysLeft;
+
+  PowReturn copyWith({int? daysLeft}) {
+    return PowReturn(
+      id: id,
+      countryId: countryId,
+      armyPerDay: armyPerDay,
+      manpowerPerDay: manpowerPerDay,
+      daysLeft: daysLeft ?? this.daysLeft,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'countryId': countryId,
+    'armyPerDay': armyPerDay,
+    'manpowerPerDay': manpowerPerDay,
+    'daysLeft': daysLeft,
+  };
+
+  factory PowReturn.fromJson(Map<String, dynamic> json) {
+    final countryId = json['countryId']?.toString() ?? '';
+    if (countryId.isEmpty) {
+      throw const FormatException('Некорректный возврат пленных');
+    }
+    return PowReturn(
+      id: json['id']?.toString() ?? 'pow-return|$countryId',
+      countryId: countryId,
+      armyPerDay: math.max(0.0, _asDouble(json['armyPerDay'])),
+      manpowerPerDay: math.max(0.0, _asDouble(json['manpowerPerDay'])),
+      daysLeft: math.max(1, _asInt(json['daysLeft'], 1)),
     );
   }
 }
@@ -2618,6 +2672,7 @@ class War {
     this.defenderCondemnedBy = const [],
     this.lastCeasefireDemandDay = -1,
     this.lastMediationDay = -1,
+    this.lastPowExchangeDay = -1,
   });
 
   factory War.start({
@@ -2702,6 +2757,9 @@ class War {
   /// День последнего мирного плана от посредника; −1 — планов не было.
   final int lastMediationDay;
 
+  /// День последнего предложения обмена пленными; −1 — не предлагали.
+  final int lastPowExchangeDay;
+
   CasusBelliType? get casusBelliType => CasusBelliType.fromCode(casusBelliCode);
 
   int get totalBattles => attackerVictories + defenderVictories;
@@ -2771,6 +2829,7 @@ class War {
     List<String>? defenderCondemnedBy,
     int? lastCeasefireDemandDay,
     int? lastMediationDay,
+    int? lastPowExchangeDay,
   }) {
     return War(
       id: id,
@@ -2804,6 +2863,7 @@ class War {
       lastCeasefireDemandDay:
           lastCeasefireDemandDay ?? this.lastCeasefireDemandDay,
       lastMediationDay: lastMediationDay ?? this.lastMediationDay,
+      lastPowExchangeDay: lastPowExchangeDay ?? this.lastPowExchangeDay,
     );
   }
 
@@ -2834,6 +2894,7 @@ class War {
     'defenderCondemnedBy': defenderCondemnedBy,
     'lastCeasefireDemandDay': lastCeasefireDemandDay,
     'lastMediationDay': lastMediationDay,
+    'lastPowExchangeDay': lastPowExchangeDay,
   };
 
   factory War.fromJson(Map<String, dynamic> json) {
@@ -2903,6 +2964,7 @@ class War {
       defenderCondemnedBy: allies('defenderCondemnedBy'),
       lastCeasefireDemandDay: _asInt(json['lastCeasefireDemandDay'], -1),
       lastMediationDay: _asInt(json['lastMediationDay'], -1),
+      lastPowExchangeDay: _asInt(json['lastPowExchangeDay'], -1),
     );
   }
 }
@@ -3053,6 +3115,8 @@ class PendingPeace {
     this.sweetener = '',
     this.text = '',
     this.affectedCountryId = '',
+    this.powFromEnemy = 0,
+    this.powFromUs = 0,
     this.round = 1,
     this.maxRounds = 3,
   });
@@ -3083,6 +3147,12 @@ class PendingPeace {
   /// Кто исполняет условие: демилитаризация, режим или репарации.
   final String affectedCountryId;
 
+  /// Сколько наших пленных противник возвращает при обмене.
+  final double powFromEnemy;
+
+  /// Сколько пленных противника мы возвращаем при обмене.
+  final double powFromUs;
+
   /// Текущий раунд переговоров.
   final int round;
   final int maxRounds;
@@ -3101,6 +3171,8 @@ class PendingPeace {
     'sweetener': sweetener,
     'text': text,
     'affectedCountryId': affectedCountryId,
+    'powFromEnemy': powFromEnemy,
+    'powFromUs': powFromUs,
     'round': round,
     'maxRounds': maxRounds,
   };
@@ -3127,6 +3199,8 @@ class PendingPeace {
       sweetener: json['sweetener']?.toString() ?? '',
       text: json['text']?.toString() ?? '',
       affectedCountryId: json['affectedCountryId']?.toString() ?? '',
+      powFromEnemy: _asDouble(json['powFromEnemy']),
+      powFromUs: _asDouble(json['powFromUs']),
       round: _asInt(json['round'], 1).clamp(1, 10),
       maxRounds: _asInt(json['maxRounds'], 3).clamp(1, 10),
     );
@@ -3548,6 +3622,7 @@ class WorldState {
     this.alliances = const [],
     this.movements = const [],
     this.pows = const [],
+    this.powReturns = const [],
     this.aiDecisions = const [],
     this.newspaperReadDay = -1,
     this.aiDifficulty = AiDifficulty.normal,
@@ -3627,6 +3702,9 @@ class WorldState {
 
   /// Военнопленные, удерживаемые странами мира.
   final List<PowCohort> pows;
+
+  /// Бывшие пленные, которые возвращаются в строй частями.
+  final List<PowReturn> powReturns;
 
   /// Журнал решений ИИ: причины войн, мира, договоров и разведки.
   final List<AiDecisionRecord> aiDecisions;
@@ -3708,6 +3786,7 @@ class WorldState {
     List<Alliance>? alliances,
     List<ArmyMovement>? movements,
     List<PowCohort>? pows,
+    List<PowReturn>? powReturns,
     List<AiDecisionRecord>? aiDecisions,
     int? newspaperReadDay,
     AiDifficulty? aiDifficulty,
@@ -3753,6 +3832,7 @@ class WorldState {
       alliances: alliances ?? this.alliances,
       movements: movements ?? this.movements,
       pows: pows ?? this.pows,
+      powReturns: powReturns ?? this.powReturns,
       aiDecisions: aiDecisions ?? this.aiDecisions,
       newspaperReadDay: newspaperReadDay ?? this.newspaperReadDay,
       aiDifficulty: aiDifficulty ?? this.aiDifficulty,
@@ -3805,6 +3885,7 @@ class WorldState {
     'alliances': [for (final alliance in alliances) alliance.toJson()],
     'movements': [for (final movement in movements) movement.toJson()],
     'pows': [for (final pow in pows) pow.toJson()],
+    'powReturns': [for (final item in powReturns) item.toJson()],
     'aiDecisions': [for (final decision in aiDecisions) decision.toJson()],
     'newspaperReadDay': newspaperReadDay,
     'aiDifficulty': aiDifficulty.code,
@@ -4076,6 +4157,20 @@ class WorldState {
       }
     }
 
+    final powReturns = <PowReturn>[];
+    final rawPowReturns = json['powReturns'];
+    if (rawPowReturns is List) {
+      for (final item in rawPowReturns) {
+        if (item is Map<String, dynamic>) {
+          try {
+            powReturns.add(PowReturn.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённый возврат.
+          }
+        }
+      }
+    }
+
     final aiDecisions = <AiDecisionRecord>[];
     final rawDecisions = json['aiDecisions'];
     if (rawDecisions is List) {
@@ -4187,6 +4282,7 @@ class WorldState {
       alliances: alliances,
       movements: movements.take(200).toList(growable: false),
       pows: pows.take(200).toList(growable: false),
+      powReturns: powReturns.take(200).toList(growable: false),
       aiDecisions: aiDecisions.take(1200).toList(growable: false),
       newspaperReadDay: _asInt(json['newspaperReadDay'], -1),
       aiDifficulty:

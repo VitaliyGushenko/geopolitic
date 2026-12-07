@@ -209,6 +209,20 @@ double powAverageCondition(WorldState state, String holderId) {
 WorldState advancePowDay(WorldState state) {
   final countries = <String, CountryState>{...state.countries};
   final pows = <PowCohort>[...state.pows];
+  final returns = <PowReturn>[];
+
+  for (final item in state.powReturns) {
+    final country = countries[item.countryId];
+    if (country != null && !country.collapsed) {
+      countries[item.countryId] = country.copyWith(
+        army: country.army + item.armyPerDay,
+        manpower: country.manpower + item.manpowerPerDay,
+      );
+    }
+    if (item.daysLeft > 1) {
+      returns.add(item.copyWith(daysLeft: item.daysLeft - 1));
+    }
+  }
 
   if (pows.isNotEmpty) {
     final indexesByHolder = <String, List<int>>{};
@@ -279,7 +293,7 @@ WorldState advancePowDay(WorldState state) {
     }
   }
 
-  return state.copyWith(pows: pows, countries: countries);
+  return state.copyWith(pows: pows, countries: countries, powReturns: returns);
 }
 
 /// Освобождает пленных страны [originId] без выкупа.
@@ -482,6 +496,78 @@ PowActionResult improvePowConditions(
         '${total.toStringAsFixed(1)} тыс. пленных за '
         '${cost.toStringAsFixed(1)} млрд.',
   );
+}
+
+/// Планирует возврат бывших пленных в армию и людские ресурсы за 30 дней.
+WorldState schedulePowReturn(
+  WorldState state,
+  String countryId,
+  double count, {
+  int days = 30,
+}) {
+  if (!count.isFinite || count <= 0.001) return state;
+  final horizon = days.clamp(1, 120);
+  final item = PowReturn(
+    id: 'pow-return|$countryId|${state.day}|${state.powReturns.length}',
+    countryId: countryId,
+    armyPerDay: count * 0.5 / horizon,
+    manpowerPerDay: count * 0.0008 / horizon,
+    daysLeft: horizon,
+  );
+  return state.copyWith(
+    powReturns: [...state.powReturns, item].take(200).toList(growable: false),
+  );
+}
+
+/// Обменивает пленных между двумя странами и планирует их возврат.
+WorldState exchangePows(
+  WorldState state, {
+  required String aId,
+  required String bId,
+  required double aReceivesFromB,
+  required double bReceivesFromA,
+}) {
+  final aReceives = math.min(
+    math.max(0.0, aReceivesFromB),
+    powsHeldBy(state, bId, origins: {aId}),
+  );
+  final bReceives = math.min(
+    math.max(0.0, bReceivesFromA),
+    powsHeldBy(state, aId, origins: {bId}),
+  );
+  if (aReceives <= 0.001 && bReceives <= 0.001) return state;
+
+  var next = _removePowCount(
+    state,
+    holderId: bId,
+    originId: aId,
+    amount: aReceives,
+  );
+  next = _removePowCount(next, holderId: aId, originId: bId, amount: bReceives);
+  next = schedulePowReturn(next, aId, aReceives);
+  next = schedulePowReturn(next, bId, bReceives);
+  return next;
+}
+
+WorldState _removePowCount(
+  WorldState state, {
+  required String holderId,
+  required String originId,
+  required double amount,
+}) {
+  if (amount <= 0.001) return state;
+  final pows = <PowCohort>[...state.pows];
+  final index = pows.indexWhere(
+    (item) => item.holderId == holderId && item.originId == originId,
+  );
+  if (index < 0) return state;
+  final cohort = pows[index];
+  if (amount >= cohort.count - 1e-9) {
+    pows.removeAt(index);
+  } else {
+    pows[index] = cohort.copyWith(count: cohort.count - amount);
+  }
+  return state.copyWith(pows: pows);
 }
 
 PowCohort? _cohortFor(WorldState state, String holderId, String originId) {

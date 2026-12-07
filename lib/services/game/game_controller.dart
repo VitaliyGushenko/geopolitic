@@ -746,6 +746,37 @@ class GameController extends ChangeNotifier {
     List<String> regionIds,
   ) => _applyPeace(sim.proposeRegionExchange(_state, warId, regionIds));
 
+  /// Сколько наших пленных держит противник в этой войне.
+  double powsHeldByEnemy(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return 0;
+    final enemy = war.opponentLeaderOf(_state.playerCountryId);
+    return sim.powsHeldBy(_state, enemy, origins: {_state.playerCountryId});
+  }
+
+  /// Сколько пленных противника держим мы.
+  double powsHeldByPlayer(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return 0;
+    final enemy = war.opponentLeaderOf(_state.playerCountryId);
+    return sim.powsHeldBy(_state, _state.playerCountryId, origins: {enemy});
+  }
+
+  /// Предлагает обмен пленными: сколько наших вернуть и сколько их отдать.
+  sim.PeaceOutcome proposePowExchange(
+    String warId, {
+    required double takeFromEnemy,
+    required double giveToEnemy,
+  }) => _applyPeace(
+    sim.proposePeace(
+      _state,
+      warId,
+      sim.PeaceOffer.prisonerExchange,
+      powFromEnemy: takeFromEnemy,
+      powFromUs: giveToEnemy,
+    ),
+  );
+
   void rejectPeaceOffer() {
     _state = sim.rejectAiPeaceOffer(_state);
     notifyListeners();
@@ -959,6 +990,7 @@ class GameController extends ChangeNotifier {
   (sim.PeaceOffer, int)? bestPeaceOffer(String warId) {
     (sim.PeaceOffer, int)? best;
     for (final offer in sim.PeaceOffer.values) {
+      if (offer == sim.PeaceOffer.prisonerExchange) continue;
       final chance = peaceChance(warId, offer);
       if (best == null || chance > best.$2) best = (offer, chance);
     }

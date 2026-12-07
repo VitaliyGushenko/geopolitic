@@ -112,6 +112,59 @@ Future<void> _pump(WidgetTester tester, GameController controller) async {
 }
 
 void main() {
+  testWidgets('предложение обмена пленными принимается без мира', (
+    tester,
+  ) async {
+    final pending = const sim.PendingPeace(
+      warId: 'AAA|BBB|0',
+      fromCountryId: 'BBB',
+      day: 20,
+      offer: sim.PeaceOffer.prisonerExchange,
+      powFromEnemy: 10,
+      powFromUs: 8,
+      text: 'Предлагаем обменять пленных.',
+    );
+    final base = _world(pendingPeace: pending);
+    final state = base.copyWith(
+      pows: const [
+        sim.PowCohort(
+          id: 'pow|AAA|BBB',
+          holderId: 'AAA',
+          originId: 'BBB',
+          count: 8,
+          officers: 1,
+          sinceDay: 0,
+        ),
+        sim.PowCohort(
+          id: 'pow|BBB|AAA',
+          holderId: 'BBB',
+          originId: 'AAA',
+          count: 10,
+          officers: 2,
+          sinceDay: 0,
+        ),
+      ],
+    );
+    final controller = GameController(state);
+    await _pump(tester, controller);
+
+    await tester.tap(find.text('Открыть предложение'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Обмен пленными'), findsWidgets);
+    expect(find.text('Обменять'), findsOneWidget);
+    expect(find.text('Вернут наших'), findsOneWidget);
+
+    await tester.tap(find.text('Обменять'));
+    await tester.pumpAndSettle();
+
+    expect(controller.state.wars, hasLength(1));
+    expect(controller.state.pendingPeace, isNull);
+    expect(controller.state.pows, isEmpty);
+    expect(controller.state.powReturns, isNotEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('предложение мира с территориями передаёт регионы игроку', (
     tester,
   ) async {

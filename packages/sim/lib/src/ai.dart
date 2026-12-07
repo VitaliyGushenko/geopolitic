@@ -812,6 +812,7 @@ WorldState advanceAi(WorldState state) {
   next = _aiBattles(next);
   next = _aiPeace(next);
   next = aiMediateWars(next);
+  next = maybeAiPowExchange(next);
   next = maybeAiPeaceOffer(next);
   next = maybeAiMediation(next);
   next = advanceWarPolitics(next);

@@ -8,6 +8,7 @@ import '../common/country_flag.dart';
 import '../diplomacy/official_letter_dialog.dart';
 import '../map/map_focus.dart';
 import '../war/region_exchange_dialog.dart';
+import '../war/pow_exchange_dialog.dart';
 import '../war/strategic_attack_dialog.dart';
 import '../war/army_composition_dialog.dart';
 import 'alliances_tab.dart';
@@ -501,7 +502,7 @@ class _WarSheetState extends State<WarSheet> {
               ),
             ],
           ),
-          _buildPowsBlock(playerSide, enemySide),
+          _buildPowsBlock(war, playerSide, enemySide),
           if (navalTargets.isNotEmpty || expeditionTargets.isNotEmpty) ...[
             const SizedBox(height: 14),
             const _SectionTitle('Дальний театр'),
@@ -768,7 +769,11 @@ class _WarSheetState extends State<WarSheet> {
     );
   }
 
-  Widget _buildPowsBlock(Set<String> playerSide, Set<String> enemySide) {
+  Widget _buildPowsBlock(
+    sim.War war,
+    Set<String> playerSide,
+    Set<String> enemySide,
+  ) {
     final playerId = controller.state.playerCountryId;
     var takenByUs = 0.0;
     var takenFromUs = 0.0;
@@ -855,6 +860,14 @@ class _WarSheetState extends State<WarSheet> {
                 icon: const Icon(Icons.health_and_safety_outlined, size: 16),
                 label: const Text('Улучшить условия'),
               ),
+              if (takenByUs > 0.001 && takenFromUs > 0.001)
+                OutlinedButton.icon(
+                  key: const Key('pow-exchange'),
+                  onPressed: () =>
+                      showPowExchangeDialog(context, controller, war),
+                  icon: const Icon(Icons.swap_horiz, size: 16),
+                  label: const Text('Обмен пленными'),
+                ),
             ],
           ),
         ],

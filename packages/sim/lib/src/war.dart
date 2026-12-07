@@ -1922,6 +1922,30 @@ int warGoalProgress(WorldState state, War war, String countryId) {
   }
 }
 
+/// Шанс, что противник согласится на обмен пленными.
+int powExchangeChance(
+  WorldState state,
+  War war, {
+  required double takeFromEnemy,
+  required double giveToEnemy,
+}) {
+  if (!war.involves(state.playerCountryId)) return 0;
+  final playerId = state.playerCountryId;
+  final enemyLeader = war.opponentLeaderOf(playerId);
+  final ourAvailable = powsHeldBy(state, enemyLeader, origins: {playerId});
+  final theirAvailable = powsHeldBy(state, playerId, origins: {enemyLeader});
+  final take = takeFromEnemy.clamp(0.0, ourAvailable);
+  final give = giveToEnemy.clamp(0.0, theirAvailable);
+  if (take <= 0.001 && give <= 0.001) return 0;
+  final allForAll =
+      (take - ourAvailable).abs() <= 0.01 &&
+      (give - theirAvailable).abs() <= 0.01;
+  if (allForAll) return 92;
+  final score = warScoreFor(state, war, playerId);
+  final ratio = give / math.max(take, 0.01);
+  return (ratio * 70 + score * 0.2 - 10).clamp(0, 95).round();
+}
+
 int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
   if (!war.involves(state.playerCountryId)) return 0;
   final score = warScoreFor(state, war, state.playerCountryId);
@@ -1967,6 +1991,21 @@ int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
       return (20 + score * 0.7 + pressure + crisisPressure + warPressure)
           .clamp(0, 90)
           .round();
+    case PeaceOffer.prisonerExchange:
+      return powExchangeChance(
+        state,
+        war,
+        takeFromEnemy: powsHeldBy(
+          state,
+          enemyLeader,
+          origins: {state.playerCountryId},
+        ),
+        giveToEnemy: powsHeldBy(
+          state,
+          state.playerCountryId,
+          origins: {enemyLeader},
+        ),
+      );
     case PeaceOffer.demilitarization:
       if (score <= 20) return 0;
       return (20 + score * 0.6 + pressure + crisisPressure + warPressure)
@@ -2170,6 +2209,8 @@ PeaceOutcome proposePeace(
   PeaceOffer offer, {
   List<String>? selectedRegionIds,
   List<String>? giveRegionIds,
+  double? powFromEnemy,
+  double? powFromUs,
 }) {
   final war = warById(state, warId);
   if (war == null || !war.involves(state.playerCountryId)) {
@@ -2182,6 +2223,70 @@ PeaceOutcome proposePeace(
 
   final score = warScoreFor(state, war, state.playerCountryId);
   final enemyLeader = war.opponentLeaderOf(state.playerCountryId);
+
+  if (offer == PeaceOffer.prisonerExchange) {
+    final ourAvailable = powsHeldBy(
+      state,
+      enemyLeader,
+      origins: {state.playerCountryId},
+    );
+    final theirAvailable = powsHeldBy(
+      state,
+      state.playerCountryId,
+      origins: {enemyLeader},
+    );
+    final take = (powFromEnemy ?? 0).clamp(0.0, ourAvailable);
+    final give = (powFromUs ?? 0).clamp(0.0, theirAvailable);
+    if (take <= 0.001 && give <= 0.001) {
+      return _peaceFailure(state, 'Не выбрано количество пленных для обмена');
+    }
+    final chance = powExchangeChance(
+      state,
+      war,
+      takeFromEnemy: take,
+      giveToEnemy: give,
+    );
+    final accepted =
+        chance >= 100 ||
+        random01(state.seed, state.day, 'pow-exchange|${war.id}|$take|$give') <
+            chance / 100;
+    if (!accepted) {
+      final next = _withNews(
+        state,
+        title: 'Обмен пленными отклонён',
+        body:
+            '${_countryName(state, enemyLeader)} отклонила обмен '
+            '${take.toStringAsFixed(1)} на ${give.toStringAsFixed(1)} тыс.',
+      );
+      return _peaceSuccess(
+        next,
+        '${_countryName(next, enemyLeader)} отклонила обмен '
+        '(шанс был $chance%).',
+        accepted: false,
+      );
+    }
+    var next = exchangePows(
+      state,
+      aId: state.playerCountryId,
+      bId: enemyLeader,
+      aReceivesFromB: take,
+      bReceivesFromA: give,
+    );
+    next = _withNews(
+      next,
+      title: 'Обмен пленными',
+      body:
+          '${_countryName(next, state.playerCountryId)} и '
+          '${_countryName(next, enemyLeader)} обменялись пленными: '
+          '${take.toStringAsFixed(1)} на ${give.toStringAsFixed(1)} тыс.',
+      importance: NewsImportance.major,
+    );
+    return _peaceSuccess(
+      next,
+      'Обмен пленными состоялся: возвращено '
+      '${take.toStringAsFixed(1)} наших и ${give.toStringAsFixed(1)} их.',
+    );
+  }
 
   if (offer == PeaceOffer.whitePeace) {
     final chance = peaceAcceptanceChance(state, war, offer);
@@ -3090,6 +3195,58 @@ String _regionNames(WorldState state, Iterable<String> regionIds) {
   return regionIds.map((id) => state.regions[id]?.name ?? id).join(', ');
 }
 
+/// ИИ предлагает обмен пленными, если обе стороны кого-то держат.
+WorldState maybeAiPowExchange(WorldState state) {
+  if (state.pendingPeace != null) return state;
+  final playerId = state.playerCountryId;
+  for (final war in state.wars) {
+    if (!war.involves(playerId)) continue;
+    final ai = war.opponentLeaderOf(playerId);
+    if (ai == playerId) continue;
+    if (war.lastPowExchangeDay >= 0 &&
+        state.day - war.lastPowExchangeDay < 15) {
+      continue;
+    }
+    final ourHeld = powsHeldBy(state, ai, origins: {playerId});
+    final theirHeld = powsHeldBy(state, playerId, origins: {ai});
+    if (ourHeld <= 0.5 || theirHeld <= 0.5) continue;
+
+    // ИИ ценит своих пленных выше: просит до 1.2 своих за одного чужого.
+    final playerReceives = math.min(ourHeld, theirHeld);
+    final aiReceives = math.min(theirHeld, playerReceives * 1.2);
+    if (playerReceives <= 0.5 || aiReceives <= 0.5) continue;
+
+    final updatedWar = war.copyWith(lastPowExchangeDay: state.day);
+    var next = _replaceWar(state, updatedWar);
+    next = next.copyWith(
+      pendingPeace: PendingPeace(
+        warId: war.id,
+        fromCountryId: ai,
+        day: state.day,
+        offer: PeaceOffer.prisonerExchange,
+        kind: PeaceProposalKind.aiOffer,
+        powFromEnemy: playerReceives,
+        powFromUs: aiReceives,
+        text:
+            '${_countryName(state, ai)} предлагает обменять пленных: '
+            'вернуть ${playerReceives.toStringAsFixed(1)} тыс. ваших '
+            'в обмен на ${aiReceives.toStringAsFixed(1)} тыс. наших.',
+      ),
+    );
+    next = _withNews(
+      next,
+      title: 'Предложение обмена пленными',
+      body:
+          '${_countryName(next, ai)} предлагает обмен: '
+          '${playerReceives.toStringAsFixed(1)} на '
+          '${aiReceives.toStringAsFixed(1)} тыс. пленных.',
+      importance: NewsImportance.major,
+    );
+    return next;
+  }
+  return state;
+}
+
 WorldState maybeAiPeaceOffer(WorldState state) {
   if (state.gameEnd != null) return state;
   if (state.pendingPeace != null) return state;
@@ -3298,6 +3455,33 @@ PeaceOutcome acceptAiPeaceOffer(WorldState state) {
   }
 
   final aiLeader = pending.fromCountryId;
+  if (pending.offer == PeaceOffer.prisonerExchange) {
+    final playerId = state.playerCountryId;
+    var next = exchangePows(
+      state,
+      aId: playerId,
+      bId: aiLeader,
+      aReceivesFromB: pending.powFromEnemy,
+      bReceivesFromA: pending.powFromUs,
+    );
+    next = _withNews(
+      next,
+      title: 'Обмен пленными',
+      body:
+          '${_countryName(next, playerId)} и '
+          '${_countryName(next, aiLeader)} обменялись пленными: '
+          '${pending.powFromEnemy.toStringAsFixed(1)} на '
+          '${pending.powFromUs.toStringAsFixed(1)} тыс.',
+      importance: NewsImportance.major,
+    );
+    next = next.copyWith(clearPendingPeace: true);
+    return _peaceSuccess(
+      next,
+      'Обмен пленными состоялся: возвращено '
+      '${pending.powFromEnemy.toStringAsFixed(1)} наших и '
+      '${pending.powFromUs.toStringAsFixed(1)} их.',
+    );
+  }
   var next = state;
   var reparations = 0.0;
   if (pending.offer == PeaceOffer.capitulate) {
@@ -3412,6 +3596,16 @@ WorldState rejectAiPeaceOffer(WorldState state) {
   final pending = state.pendingPeace;
   if (pending == null) return state;
   var next = state.copyWith(clearPendingPeace: true);
+  if (pending.offer == PeaceOffer.prisonerExchange) {
+    next = _withNews(
+      next,
+      title: 'Обмен пленными отклонён',
+      body:
+          '${_countryName(next, pending.fromCountryId)} получила отказ. '
+          'Война продолжается.',
+    );
+    return next;
+  }
   var mediatorNote = '';
   if (pending.mediatorId.isNotEmpty) {
     next = _changeRelation(next, pending.mediatorId, -5);
