@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -270,30 +271,30 @@ class WorldMapPainter extends CustomPainter {
     final portPaint = ui.Paint()..color = const ui.Color(0xFF1F6FB2);
     final outline = ui.Paint()
       ..style = ui.PaintingStyle.stroke
-      ..strokeWidth = 1.2
+      ..strokeWidth = (1.2 / cameraScale).clamp(0.08, 2.0)
       ..color = ui.Color(0xFFFFFFFF);
+    final capitalRadius = (4.2 / cameraScale).clamp(0.45, 6.0);
+    final portRadius = (2.6 / cameraScale).clamp(0.35, 4.0);
     for (final capital in sites.capitals.values) {
-      final region = data.regionsById[capital.regionId];
-      if (region == null) continue;
-      final center = ui.Offset(
-        region.centroid.dx * size.width,
-        region.centroid.dy * size.height,
-      );
-      canvas.drawCircle(center, 4.2, capitalPaint);
-      canvas.drawCircle(center, 4.2, outline);
+      final center = _projectSite(capital.lat, capital.lon, size);
+      canvas.drawCircle(center, capitalRadius, capitalPaint);
+      canvas.drawCircle(center, capitalRadius, outline);
     }
     if (cameraScale < 0.9) return;
     for (final list in sites.ports.values) {
       for (final port in list) {
-        final region = data.regionsById[port.regionId];
-        if (region == null) continue;
-        final center = ui.Offset(
-          region.centroid.dx * size.width,
-          region.centroid.dy * size.height,
-        );
-        canvas.drawCircle(center, 2.6, portPaint);
+        final center = _projectSite(port.lat, port.lon, size);
+        canvas.drawCircle(center, portRadius, portPaint);
       }
     }
+  }
+
+  ui.Offset _projectSite(double lat, double lon, ui.Size size) {
+    final rad = lat * math.pi / 180;
+    final x = (lon + 180) / 360;
+    final y =
+        (1 - math.log(math.tan(math.pi / 4 + rad / 2)) / math.pi) / 2;
+    return ui.Offset(x * size.width, y * size.height);
   }
 
   void _paintRegionLabels(
@@ -317,18 +318,19 @@ class WorldMapPainter extends CustomPainter {
           center.dy > size.height) {
         continue;
       }
+      final fontSize = (12.0 / cameraScale).clamp(1.2, 20.0);
       final painter = TextPainter(
         text: TextSpan(
           text: region.name,
-          style: const TextStyle(
-            color: ui.Color(0xFF1C2638),
-            fontSize: 12,
+          style: TextStyle(
+            color: const ui.Color(0xFF1C2638),
+            fontSize: fontSize,
             fontWeight: FontWeight.w600,
             shadows: [
               ui.Shadow(
-                color: ui.Color(0xE6FFFFFF),
-                blurRadius: 4,
-                offset: ui.Offset(0, 1),
+                color: const ui.Color(0xE6FFFFFF),
+                blurRadius: (4 / cameraScale).clamp(0.5, 8.0),
+                offset: ui.Offset(0, (1 / cameraScale).clamp(0.2, 2.0)),
               ),
             ],
           ),
@@ -336,12 +338,12 @@ class WorldMapPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
-      )..layout(maxWidth: 150);
+      )..layout(maxWidth: (150 / cameraScale).clamp(24.0, 500.0));
       final rect = ui.Rect.fromCenter(
         center: center,
         width: painter.width,
         height: painter.height,
-      ).inflate(2);
+      ).inflate((2 / cameraScale).clamp(0.3, 4.0));
       if (placed.any((item) => item.overlaps(rect))) continue;
       placed.add(rect);
       painter.paint(
@@ -644,7 +646,7 @@ class WorldMapPainter extends CustomPainter {
   }
 
   void _paintRegionLabel(ui.Canvas canvas, ui.Size size, MapRegion region) {
-    final fontSize = (12.0 / cameraScale).clamp(8.0, 28.0);
+    final fontSize = (12.0 / cameraScale).clamp(1.2, 28.0);
     final painter = TextPainter(
       text: TextSpan(
         text: region.name,
@@ -652,11 +654,11 @@ class WorldMapPainter extends CustomPainter {
           color: AppColors.text,
           fontSize: fontSize,
           fontWeight: FontWeight.w600,
-          shadows: const [
+          shadows: [
             ui.Shadow(
-              color: ui.Color(0xCCFFFFFF),
-              blurRadius: 4,
-              offset: ui.Offset(0, 1),
+              color: const ui.Color(0xCCFFFFFF),
+              blurRadius: (4 / cameraScale).clamp(0.5, 8.0),
+              offset: ui.Offset(0, (1 / cameraScale).clamp(0.2, 2.0)),
             ),
           ],
         ),
@@ -664,7 +666,7 @@ class WorldMapPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
-    )..layout(maxWidth: 160);
+    )..layout(maxWidth: (160 / cameraScale).clamp(24.0, 500.0));
 
     final center = ui.Offset(
       region.centroid.dx * size.width,
