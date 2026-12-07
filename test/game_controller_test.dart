@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geopolitica/features/map/map_data.dart';
+import 'package:geopolitica/services/game/world_factory.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:geopolitica/services/game/game_controller.dart';
 
@@ -23,6 +28,7 @@ sim.CountryState country(String id) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('дипломатия тратит влияние и не уходит в минус', () {
     final state = sim.WorldState(
       seed: 1,
@@ -85,4 +91,19 @@ void main() {
     expect(controller.state.day, 1);
     expect(controller.isAdvancing, isFalse);
   });
+
+  test('большой мир считается через isolate и возвращает сводку', () async {
+    final map = WorldMapData.fromJson(
+      jsonDecode(File('assets/map/world.json').readAsStringSync())
+          as Map<String, dynamic>,
+    );
+    final state = WorldFactory.create(map, 'DEU', seed: 20271231);
+    final controller = GameController(state);
+
+    await controller.advanceDayAsync();
+
+    expect(controller.state.day, 1);
+    expect(controller.lastSummary, isNotNull);
+    expect(controller.isAdvancing, isFalse);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

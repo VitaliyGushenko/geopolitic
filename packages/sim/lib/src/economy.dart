@@ -35,6 +35,43 @@ class DaySummary {
   final double debtRatio;
   final double gdpPerCapita;
   final double armyRecruited;
+
+  Map<String, dynamic> toJson() => {
+    'day': day,
+    'countryId': countryId,
+    'revenue': revenue,
+    'spending': spending,
+    'interest': interest,
+    'balance': balance,
+    'gdp': gdp,
+    'growthAnnual': growthAnnual,
+    'stability': stability,
+    'debt': debt,
+    'treasury': treasury,
+    'debtRatio': debtRatio,
+    'gdpPerCapita': gdpPerCapita,
+    'armyRecruited': armyRecruited,
+  };
+
+  factory DaySummary.fromJson(Map<String, dynamic> json) {
+    double read(String key) => (json[key] as num?)?.toDouble() ?? 0;
+    return DaySummary(
+      day: (json['day'] as num?)?.toInt() ?? 0,
+      countryId: json['countryId']?.toString() ?? '',
+      revenue: read('revenue'),
+      spending: read('spending'),
+      interest: read('interest'),
+      balance: read('balance'),
+      gdp: read('gdp'),
+      growthAnnual: read('growthAnnual'),
+      stability: read('stability'),
+      debt: read('debt'),
+      treasury: read('treasury'),
+      debtRatio: read('debtRatio'),
+      gdpPerCapita: read('gdpPerCapita'),
+      armyRecruited: read('armyRecruited'),
+    );
+  }
 }
 
 class CountryDayResult {

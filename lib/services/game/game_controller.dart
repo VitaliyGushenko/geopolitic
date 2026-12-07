@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 
@@ -8,6 +10,19 @@ export 'game_analysis.dart';
 /// Верхнеуровневая функция для расчёта дня в отдельном isolate.
 sim.WorldTickResult _advanceWorld(sim.WorldState state) =>
     sim.advanceDay(state);
+
+/// Расчёт дня через компактную JSON-строку, а не через передачу всего
+/// WorldState между isolate. Такой обмен быстрее и не блокирует UI.
+String _advanceEncoded(String encoded) {
+  var state = sim.SaveCodec.decode(
+    jsonDecode(encoded) as Map<String, dynamic>,
+  );
+  final result = sim.advanceDay(state);
+  return jsonEncode({
+    'state': sim.SaveCodec.encode(result.state),
+    'summary': result.summary?.toJson(),
+  });
+}
 
 enum BudgetPreset {
   economy('Экономия'),
@@ -1284,14 +1299,25 @@ class GameController extends ChangeNotifier {
     _advancing = true;
     notifyListeners();
     try {
-      // Мир считается за десятки миллисекунд. Передача всего WorldState
-      // в отдельный isolate обходится дороже самого расчёта и даёт
-      // многомесячную задержку на больших картах, поэтому считаем здесь.
       // Даём кадру отрисовать индикатор хода до тяжёлого расчёта.
       await Future<void>.delayed(const Duration(milliseconds: 32));
-      final result = _advanceWorld(_state);
-      _state = result.state;
-      _lastSummary = result.summary;
+      if (_state.regions.length < 500) {
+        final result = _advanceWorld(_state);
+        _state = result.state;
+        _lastSummary = result.summary;
+      } else {
+        // В isolate уходит только JSON-строка, а не весь граф WorldState.
+        final encoded = jsonEncode(sim.SaveCodec.encode(_state));
+        final response = await compute(_advanceEncoded, encoded);
+        final payload = jsonDecode(response) as Map<String, dynamic>;
+        _state = sim.SaveCodec.decode(
+          payload['state'] as Map<String, dynamic>,
+        );
+        final rawSummary = payload['summary'];
+        _lastSummary = rawSummary is Map<String, dynamic>
+            ? sim.DaySummary.fromJson(rawSummary)
+            : null;
+      }
     } finally {
       _advancing = false;
       notifyListeners();
