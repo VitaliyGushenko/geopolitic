@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geopolitica/features/game/war_sheet.dart';
+import 'package:geopolitica/features/war/strategic_attack_dialog.dart';
 import 'package:geopolitica/services/game/game_controller.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
@@ -100,6 +101,93 @@ void main() {
     expect(find.text('Морская высадка'), findsOneWidget);
     expect(find.text('Отправить конвой'), findsOneWidget);
     expect(find.textContaining('BBB-1'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('высадка открывается из шторки мировой политики', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = GameController(_world());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) =>
+                      WarSheet(controller: controller, mapEnabled: true),
+                ),
+                child: const Text('open sheet'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open sheet'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('Высадка'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Морская высадка'), findsOneWidget);
+    expect(find.text('Отправить конвой'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('диалог высадки помещается на телефоне', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = GameController(_world());
+    final war = controller.state.wars.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () => showDialog<sim.StrategicAttackOutcome>(
+                  context: context,
+                  builder: (_) => StrategicAttackDialog(
+                    controller: controller,
+                    war: war,
+                    mode: sim.StrategicAttackMode.naval,
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Морская высадка'), findsOneWidget);
+    expect(find.text('Отправить конвой'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

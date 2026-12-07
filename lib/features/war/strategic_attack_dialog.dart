@@ -76,6 +76,8 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
     final maxTroops = estimate?.maxTroops ?? 0;
 
     return AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       title: Text(widget.mode.label),
       content: SizedBox(
         width: 520,
