@@ -92,6 +92,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Map<String, Set<String>> _controlledCache = const {};
   Set<String> _changedTerritoryCache = const {};
   Map<String, ui.Path> _ownerBorderCache = const {};
+  sim.WorldState? _rebelState;
+  Set<String> _rebelCache = const {};
 
   late final AnimationController _warPulse;
   late final AnimationController _territoryPulse;
@@ -1119,10 +1121,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Set<String> _rebelRegionIds() {
     final game = _game;
     if (game == null) return const {};
-    return {
+    if (identical(_rebelState, game.state)) return _rebelCache;
+    _rebelState = game.state;
+    _rebelCache = {
       for (final region in game.state.regions.values)
         if (region.rebelControl) region.id,
     };
+    return _rebelCache;
   }
 
   Set<String> _attackableRegionIds() {

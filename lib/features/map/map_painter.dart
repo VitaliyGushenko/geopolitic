@@ -154,9 +154,6 @@ class WorldMapPainter extends CustomPainter {
     ..style = ui.PaintingStyle.stroke
     ..strokeCap = ui.StrokeCap.round
     ..strokeJoin = ui.StrokeJoin.round;
-  final ui.Paint _hatch = ui.Paint()
-    ..style = ui.PaintingStyle.stroke
-    ..strokeCap = ui.StrokeCap.butt;
   final ui.Paint _arrowLine = ui.Paint()
     ..style = ui.PaintingStyle.stroke
     ..strokeCap = ui.StrokeCap.round;
@@ -648,12 +645,10 @@ class WorldMapPainter extends CustomPainter {
     double pixelsPerUnit,
   ) {
     if (occupations.isEmpty) return;
-    final step = (8 / pixelsPerUnit).clamp(0.0005, 0.02);
     for (final region in data.regions) {
       if (!region.bounds.overlaps(visible)) continue;
       final occupier = occupations[region.id];
       if (occupier == null) continue;
-      final owner = owners[region.id] ?? region.country;
       final bounds = region.bounds;
 
       canvas.save();
@@ -661,20 +656,10 @@ class WorldMapPainter extends CustomPainter {
       _fill.color = _countryColor(occupier);
       canvas.drawRect(bounds, _fill);
 
-      _hatch
-        ..color = _countryColor(owner).withAlpha(120)
-        ..strokeWidth = (1.4 / pixelsPerUnit).clamp(0.00001, 0.02);
-      for (
-        var x = bounds.left - bounds.height;
-        x < bounds.right + bounds.height;
-        x += step
-      ) {
-        canvas.drawLine(
-          ui.Offset(x, bounds.bottom),
-          ui.Offset(x + bounds.height, bounds.top),
-          _hatch,
-        );
-      }
+      _highlight
+        ..color = _countryColor(occupier)
+        ..strokeWidth = (1.8 / pixelsPerUnit).clamp(0.00001, 0.03);
+      canvas.drawPath(region.path, _highlight);
       canvas.restore();
     }
   }
