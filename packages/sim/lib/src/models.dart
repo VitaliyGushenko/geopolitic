@@ -1,6 +1,6 @@
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 24;
+const int currentSaveSchemaVersion = 25;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -1224,6 +1224,8 @@ class RegionState {
     this.destruction = 0,
     this.refugees = 0,
     this.separatism = 0,
+    this.rebelControl = false,
+    this.rebelStrength = 0,
   });
 
   final String id;
@@ -1287,6 +1289,15 @@ class RegionState {
   /// Поддержка отделения: 0–100.
   final double separatism;
 
+  /// Регион контролируется повстанцами в гражданской войне.
+  final bool rebelControl;
+
+  /// Сила повстанцев в регионе: 0–100.
+  final double rebelStrength;
+
+  /// Лояльность региону власти: обратная величина сепаратизма.
+  double get loyalty => (100 - separatism).clamp(0.0, 100.0);
+
   bool get isOccupied => occupierId.isNotEmpty && occupierId != ownerId;
 
   String get controllerId => occupierId.isEmpty ? ownerId : occupierId;
@@ -1314,6 +1325,8 @@ class RegionState {
     double? destruction,
     double? refugees,
     double? separatism,
+    bool? rebelControl,
+    double? rebelStrength,
   }) {
     return RegionState(
       id: id,
@@ -1340,6 +1353,8 @@ class RegionState {
       destruction: destruction ?? this.destruction,
       refugees: refugees ?? this.refugees,
       separatism: separatism ?? this.separatism,
+      rebelControl: rebelControl ?? this.rebelControl,
+      rebelStrength: rebelStrength ?? this.rebelStrength,
     );
   }
 
@@ -1368,6 +1383,8 @@ class RegionState {
     'destruction': destruction,
     'refugees': refugees,
     'separatism': separatism,
+    'rebelControl': rebelControl,
+    'rebelStrength': rebelStrength,
   };
 
   factory RegionState.fromJson(Map<String, dynamic> json) {
@@ -1401,6 +1418,8 @@ class RegionState {
       destruction: _asDouble(json['destruction']).clamp(0.0, 100.0),
       refugees: _asDouble(json['refugees']).clamp(0.0, 10000.0),
       separatism: _asDouble(json['separatism']).clamp(0.0, 100.0),
+      rebelControl: json['rebelControl'] == true,
+      rebelStrength: _asDouble(json['rebelStrength']).clamp(0.0, 100.0),
     );
   }
 }

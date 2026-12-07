@@ -144,13 +144,30 @@ class _PoliticsDialog extends StatelessWidget {
                       child: Row(
                         children: [
                           SizedBox(
-                            width: 150,
-                            child: Text(
-                              party.label,
-                              style: TextStyle(
-                                color: AppColors.text.withValues(alpha: 0.65),
-                                fontSize: 11,
-                              ),
+                            width: 190,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  party.label,
+                                  style: TextStyle(
+                                    color: AppColors.text.withValues(
+                                      alpha: 0.65,
+                                    ),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                Text(
+                                  sim.partyProgram(party),
+                                  style: TextStyle(
+                                    color: AppColors.text.withValues(
+                                      alpha: 0.4,
+                                    ),
+                                    fontSize: 10,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           Expanded(
@@ -186,10 +203,20 @@ class _PoliticsDialog extends StatelessWidget {
                       fontSize: 11,
                     ),
                   ),
+                  Text(
+                    'Курс: рост +${(sim.coalitionGrowthBonus(country) * 100).toStringAsFixed(2)} % в год · '
+                    'стабильность +${(sim.coalitionStabilityBonus(country) * 30).toStringAsFixed(2)} в месяц',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.55),
+                      fontSize: 11,
+                    ),
+                  ),
                   if (country.civilWar) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Гражданская война: экономика и армия несут потери.',
+                      'Гражданская война: '
+                      '${controller.state.regions.values.where((region) => region.ownerId == country.id && region.rebelControl).length} '
+                      'регион(ов) под контролем повстанцев.',
                       style: TextStyle(
                         color: const Color(0xFFC0392B),
                         fontSize: 11,

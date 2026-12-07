@@ -215,6 +215,17 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String suppressRebels(String regionId) {
+    final outcome = sim.suppressRebelsFor(
+      _state,
+      _state.playerCountryId,
+      regionId,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome.message;
+  }
+
   void applyBudgetPreset(BudgetPreset preset) {
     final country = _state.player;
     final updated = switch (preset) {

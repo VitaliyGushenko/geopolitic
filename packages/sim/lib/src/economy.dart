@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'models.dart';
+import 'politics.dart';
 
 class DaySummary {
   const DaySummary({
@@ -62,6 +63,9 @@ CountryDayResult applyCountryDay(
   double armyShareCap = peacetimeArmyShare,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
+  final coalitionGrowth = coalitionGrowthBonus(country);
+  final coalitionStability = coalitionStabilityBonus(country);
+  final coalitionTech = coalitionTechBonus(country);
   final legitimacyFactor = 0.85 + country.legitimacy / 100 * 0.15;
   final corruptionFactor = 1 - country.corruption / 500;
   final civilWarFactor = country.civilWar ? 0.72 : 1.0;
@@ -168,7 +172,8 @@ CountryDayResult applyCountryDay(
       (technologyShare - 0.10) * 0.04 -
       (debtRatio > config.maxDebtRatioForPenalty ? 0.01 : 0.0) +
       growthBonus -
-      country.mobilization.growthPenalty;
+      country.mobilization.growthPenalty +
+      coalitionGrowth;
   final growthAnnual = rawGrowth.clamp(config.minGrowth, config.maxGrowth);
   final gdp = math.max(0.1, country.gdp * (1 + growthAnnual / 365));
 
@@ -184,6 +189,7 @@ CountryDayResult applyCountryDay(
   if (stability > 85) stability -= (stability - 85) * 0.006;
   if (stability > 90) stability -= (stability - 90) * 0.004;
   stability += stabilityBonus;
+  stability += coalitionStability;
   if (country.legitimacy < 25) stability -= 0.02;
   if (country.legitimacy > 75) stability += 0.005;
   if (unemployment > 10) stability -= (unemployment - 10) * 0.002;
@@ -265,7 +271,8 @@ CountryDayResult applyCountryDay(
     ResearchFocus.balanced => 1.0,
   };
   final researchEffect = ((country.researchShare - 0.005) / 0.01) * 0.0003;
-  var tech = (country.tech + techBonus + researchEffect).clamp(1.0, 10.0);
+  var tech = (country.tech + techBonus + researchEffect + coalitionTech)
+      .clamp(1.0, 10.0);
   var researchPoints =
       country.researchPoints + country.researchShare * 180 * focusFactor;
   if (researchPoints >= 100) {

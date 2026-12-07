@@ -33,6 +33,7 @@ WorldTickResult advanceDay(WorldState state) {
   final occupationIncomeByCountry = <String, double>{};
   final occupationLossByCountry = <String, double>{};
   final occupationUpkeepByCountry = <String, double>{};
+  final rebelLossByCountry = <String, double>{};
   final unrestSumByCountry = <String, double>{};
   final unrestCountByCountry = <String, int>{};
   for (final region in state.regions.values) {
@@ -47,6 +48,11 @@ WorldTickResult advanceDay(WorldState state) {
       occupationUpkeepByCountry[region.occupierId] =
           (occupationUpkeepByCountry[region.occupierId] ?? 0) +
           region.gdp * 0.025 / 365;
+    }
+    if (region.rebelControl) {
+      rebelLossByCountry[region.ownerId] =
+          (rebelLossByCountry[region.ownerId] ?? 0) +
+          region.gdp * 0.50 / 365;
     }
     unrestSumByCountry[region.ownerId] =
         (unrestSumByCountry[region.ownerId] ?? 0) + region.unrest;
@@ -87,7 +93,8 @@ WorldTickResult advanceDay(WorldState state) {
           tradeIncome(state, country.id),
       extraSpending:
           (occupationLossByCountry[country.id] ?? 0) +
-          (occupationUpkeepByCountry[country.id] ?? 0),
+          (occupationUpkeepByCountry[country.id] ?? 0) +
+          (rebelLossByCountry[country.id] ?? 0),
       armyShareCap: atWar ? wartimeArmyShare : peacetimeArmyShare,
     );
     countries[country.id] = result.country;
@@ -180,6 +187,7 @@ WorldTickResult advanceDay(WorldState state) {
   next = advanceAllianceWarJoins(next);
   next = maybeAiOffensiveAllianceJoins(next);
   next = advanceAi(next);
+  next = advanceCivilWar(next);
   next = advanceInternalPolitics(next);
   next = maybeTriggerEvent(next);
   next = maybeStartEventChain(next);

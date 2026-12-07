@@ -172,7 +172,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   void _onTransformChanged() {
     final scale = _controller.value.getMaxScaleOnAxis();
-    if ((scale - _cameraScale).abs() > 0.004) {
+    // Перерисовываем карту не на каждый пиксель жеста, а при заметном
+    // изменении масштаба: подписи и слои не должны тормозить панораму.
+    if ((scale - _cameraScale).abs() > 0.02) {
       setState(() => _cameraScale = scale);
     }
   }
@@ -1097,6 +1099,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return _ownersCache;
   }
 
+  Set<String> _rebelRegionIds() {
+    final game = _game;
+    if (game == null) return const {};
+    return {
+      for (final region in game.state.regions.values)
+        if (region.rebelControl) region.id,
+    };
+  }
+
   Set<String> _attackableRegionIds() {
     final game = _game;
     if (game == null ||
@@ -1390,7 +1401,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ? _controlledRegionIds(_selectedCountry)
         : const <String>{};
     final layerVisuals = _layerVisuals(_game?.state);
-    return Stack(
+    return Semantics(
+      container: true,
+      label:
+          'Карта мира. Для выбора страны используйте кнопку «Страна» '
+          'или список стран.',
+      child: Stack(
       clipBehavior: Clip.hardEdge,
       children: [
         GestureDetector(
@@ -1438,6 +1454,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               layer: _mapLayer,
                               layerCountryColors: layerVisuals.countryColors,
                               layerRegionColors: layerVisuals.regionColors,
+                              rebelRegionIds: _rebelRegionIds(),
                               drawWarArrows: false,
                             ),
                           ),
@@ -1534,6 +1551,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ),
         ),
       ],
+      ),
     );
   }
 

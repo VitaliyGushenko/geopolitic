@@ -236,6 +236,53 @@ Map<String, double> nextPartySupport(CountryState country, {required bool atWar}
   return current;
 }
 
+/// Программа партии для интерфейса и коалиционных эффектов.
+String partyProgram(PoliticalParty party) {
+  return switch (party) {
+    PoliticalParty.order => 'Порядок: стабильность и силовые структуры.',
+    PoliticalParty.business => 'Бизнес: рост, инвестиции и низкие налоги.',
+    PoliticalParty.social => 'Социал-демократы: занятость и равенство.',
+    PoliticalParty.regional => 'Регионы: децентрализация и местные элиты.',
+    PoliticalParty.green => 'Зелёные: технологии и инфраструктура.',
+  };
+}
+
+/// Вклад правящей коалиции в годовой рост.
+double coalitionGrowthBonus(CountryState country) {
+  var bonus = 0.0;
+  if (country.coalition.contains(PoliticalParty.business.code)) {
+    bonus += 0.0015;
+  }
+  if (country.coalition.contains(PoliticalParty.green.code)) {
+    bonus += 0.0005;
+  }
+  if (country.coalition.contains(PoliticalParty.social.code) &&
+      country.unemployment > 10) {
+    bonus += 0.0005;
+  }
+  return bonus;
+}
+
+/// Вклад коалиции в стабильность.
+double coalitionStabilityBonus(CountryState country) {
+  var bonus = 0.0;
+  if (country.coalition.contains(PoliticalParty.order.code)) bonus += 0.005;
+  if (country.coalition.contains(PoliticalParty.social.code) &&
+      country.socialShare >= 0.12) {
+    bonus += 0.004;
+  }
+  if (country.coalition.contains(PoliticalParty.regional.code) &&
+      country.infrastructure >= 50) {
+    bonus += 0.003;
+  }
+  return bonus;
+}
+
+/// Вклад коалиции в технологии.
+double coalitionTechBonus(CountryState country) {
+  return country.coalition.contains(PoliticalParty.green.code) ? 0.0004 : 0.0;
+}
+
 List<String> coalitionForSupport(Map<String, double> support) {
   final sorted = support.entries.toList()
     ..sort((a, b) => b.value.compareTo(a.value));
@@ -627,6 +674,204 @@ WorldState resolvePlayerCrisis(
   );
 }
 
+class CivilWarOutcome {
+  const CivilWarOutcome({
+    required this.state,
+    required this.ok,
+    required this.message,
+  });
+
+  final WorldState state;
+  final bool ok;
+  final String message;
+}
+
+/// Ежедневное развитие гражданской войны: повстанцы удерживают регионы,
+/// правительство давит их армией, при слабости повстанцы расширяются.
+WorldState advanceCivilWar(WorldState state) {
+  var regions = <String, RegionState>{...state.regions};
+  final countries = <String, CountryState>{...state.countries};
+  var news = state.news;
+  var changed = false;
+
+  for (final entry in state.countries.entries) {
+    final country = entry.value;
+    if (!country.civilWar || country.collapsed) continue;
+    final rebels = regions.values
+        .where((region) => region.ownerId == country.id && region.rebelControl)
+        .toList(growable: false);
+    if (rebels.isEmpty) {
+      countries[country.id] = country.copyWith(
+        civilWar: false,
+        civilWarDay: -1,
+        stability: (country.stability + 3).clamp(0.0, 100.0),
+      );
+      news = [
+        NewsItem(
+          day: state.day,
+          title: 'Гражданская война завершена',
+          body: '${country.name}: повстанцы потеряли последний регион.',
+          type: 'politics',
+          importance: NewsImportance.major,
+          cause: 'Подавление мятежа',
+        ),
+        ...news,
+      ].take(80).toList(growable: false);
+      changed = true;
+      continue;
+    }
+
+    final armyRatio = (country.army / math.max(1, country.population * 5))
+        .clamp(0.0, 0.6);
+    final governmentStrength =
+        (country.stability / 100 * 0.5 + armyRatio * 0.5)
+            .clamp(0.15, 0.85)
+            .toDouble();
+    for (final region in rebels) {
+      final roll = random01(
+        state.seed,
+        state.day,
+        'civil-war-battle|${country.id}|${region.id}',
+      );
+      if (roll < 0.05 + governmentStrength * 0.10) {
+        final nextStrength =
+            (region.rebelStrength - (4 + governmentStrength * 10)).clamp(
+              0.0,
+              100.0,
+            );
+        if (nextStrength <= 0) {
+          regions[region.id] = region.copyWith(
+            rebelControl: false,
+            rebelStrength: 0,
+            separatism: (region.separatism - 25).clamp(0.0, 100.0),
+            unrest: (region.unrest - 20).clamp(0.0, 100.0),
+          );
+          countries[country.id] = country.copyWith(
+            stability: (country.stability + 1).clamp(0.0, 100.0),
+          );
+        } else {
+          regions[region.id] = region.copyWith(rebelStrength: nextStrength);
+        }
+        changed = true;
+      } else {
+        final nextStrength = (region.rebelStrength + 1.5).clamp(0.0, 100.0);
+        regions[region.id] = region.copyWith(rebelStrength: nextStrength);
+        changed = true;
+        if (nextStrength >= 80 &&
+            random01(
+                  state.seed,
+                  state.day,
+                  'civil-war-spread|${country.id}|${region.id}',
+                ) <
+                0.03) {
+          for (final neighborId in region.neighbors) {
+            final neighbor = regions[neighborId];
+            if (neighbor == null ||
+                neighbor.ownerId != country.id ||
+                neighbor.rebelControl ||
+                neighbor.separatism < 55) {
+              continue;
+            }
+            regions[neighborId] = neighbor.copyWith(
+              rebelControl: true,
+              rebelStrength: 40,
+              unrest: 85,
+            );
+            news = [
+              NewsItem(
+                day: state.day,
+                title: 'Мятеж расширяется',
+                body: '${country.name}: повстанцы взяли ${neighbor.name}.',
+                type: 'politics',
+                importance: NewsImportance.major,
+                cause: 'Слабость власти',
+              ),
+              ...news,
+            ].take(80).toList(growable: false);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return changed
+      ? state.copyWith(regions: regions, countries: countries, news: news)
+      : state;
+}
+
+/// Подавление мятежа в конкретном регионе за казну.
+CivilWarOutcome suppressRebelsFor(
+  WorldState state,
+  String countryId,
+  String regionId,
+) {
+  final country = state.countries[countryId];
+  final region = state.regions[regionId];
+  if (country == null || region == null) {
+    return CivilWarOutcome(state: state, ok: false, message: 'Регион не найден');
+  }
+  if (!country.civilWar || !region.rebelControl) {
+    return CivilWarOutcome(
+      state: state,
+      ok: false,
+      message: 'В регионе нет активного мятежа',
+    );
+  }
+  final cost = math.max(0.001, country.gdp * 0.002);
+  if (country.treasury < cost) {
+    return CivilWarOutcome(
+      state: state,
+      ok: false,
+      message: 'В казне недостаточно средств',
+    );
+  }
+  final armyRatio = (country.army / math.max(1, country.population * 5))
+      .clamp(0.0, 0.6);
+  final damage = (18 + armyRatio * 40 + country.stability * 0.1).clamp(
+    18.0,
+    60.0,
+  );
+  final strength = (region.rebelStrength - damage).clamp(0.0, 100.0);
+  final nextRegion = strength <= 0
+      ? region.copyWith(
+          rebelControl: false,
+          rebelStrength: 0,
+          separatism: (region.separatism - 30).clamp(0.0, 100.0),
+          unrest: (region.unrest - 25).clamp(0.0, 100.0),
+        )
+      : region.copyWith(rebelStrength: strength);
+  final next = state.copyWith(
+    regions: {...state.regions, regionId: nextRegion},
+    countries: {
+      ...state.countries,
+      countryId: country.copyWith(
+        treasury: country.treasury - cost,
+        stability: (country.stability + 1).clamp(0.0, 100.0),
+      ),
+    },
+    news: [
+      NewsItem(
+        day: state.day,
+        title: 'Операция против мятежников',
+        body:
+            '${country.name}: ${region.name}. Сила повстанцев '
+            '${nextRegion.rebelStrength.toStringAsFixed(0)}%.',
+        type: 'politics',
+        importance: NewsImportance.normal,
+      ),
+      ...state.news,
+    ].take(80).toList(growable: false),
+  );
+  return CivilWarOutcome(
+    state: next,
+    ok: true,
+    message: strength <= 0
+        ? 'Регион возвращён под контроль'
+        : 'Сила повстанцев снижена',
+  );
+}
+
 WorldState advanceInternalPolitics(WorldState state) {
   final countries = <String, CountryState>{...state.countries};
   Map<String, RegionState>? regions;
@@ -664,6 +909,16 @@ WorldState advanceInternalPolitics(WorldState state) {
           civilWarDay: -1,
           stability: (current.stability + 3).clamp(0.0, 100.0),
         );
+        regions ??= {...state.regions};
+        for (final region in state.regions.values) {
+          if (region.ownerId != current.id || !region.rebelControl) continue;
+          regions[region.id] = region.copyWith(
+            rebelControl: false,
+            rebelStrength: 0,
+            separatism: (region.separatism - 25).clamp(0.0, 100.0),
+            unrest: (region.unrest - 20).clamp(0.0, 100.0),
+          );
+        }
         news = [
           NewsItem(
             day: state.day,
@@ -696,6 +951,23 @@ WorldState advanceInternalPolitics(WorldState state) {
           stability: (current.stability - 10).clamp(0.0, 100.0),
           legitimacy: (current.legitimacy - 8).clamp(0.0, 100.0),
         );
+        regions ??= {...state.regions};
+        final owned =
+            state.regions.values
+                .where((region) => region.ownerId == current.id)
+                .toList(growable: false)
+              ..sort((a, b) => b.separatism.compareTo(a.separatism));
+        final rebelCount = owned
+            .where((region) => region.separatism >= 60)
+            .length
+            .clamp(1, 4);
+        for (final region in owned.take(rebelCount)) {
+          regions[region.id] = region.copyWith(
+            rebelControl: true,
+            rebelStrength: 45,
+            unrest: 85,
+          );
+        }
         news = [
           NewsItem(
             day: state.day,

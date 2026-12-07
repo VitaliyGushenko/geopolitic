@@ -260,4 +260,64 @@ void main() {
       expect(decoded.schemaVersion, currentSaveSchemaVersion);
     });
   });
+
+  group('гражданская война', () {
+    test('подавление мятежа снижает силу и тратит казну', () {
+      final base = _world(
+        player: _country('AAA', stability: 25, legitimacy: 25),
+      );
+      final state = base.copyWith(
+        countries: {
+          ...base.countries,
+          'AAA': base.countries['AAA']!.copyWith(
+            civilWar: true,
+            civilWarDay: 0,
+          ),
+        },
+        regions: {
+          ...base.regions,
+          'AAA-1': base.regions['AAA-1']!.copyWith(
+            rebelControl: true,
+            rebelStrength: 50,
+            separatism: 80,
+          ),
+        },
+      );
+      final before = state.countries['AAA']!.treasury;
+      final result = suppressRebelsFor(state, 'AAA', 'AAA-1');
+      final region = result.state.regions['AAA-1']!;
+
+      expect(result.ok, isTrue);
+      expect(result.state.countries['AAA']!.treasury, lessThan(before));
+      expect(
+        region.rebelStrength < 50 || !region.rebelControl,
+        isTrue,
+      );
+    });
+
+    test('день гражданской войны меняет силу повстанцев', () {
+      final base = _world();
+      final state = base.copyWith(
+        countries: {
+          ...base.countries,
+          'AAA': base.countries['AAA']!.copyWith(
+            civilWar: true,
+            civilWarDay: 0,
+          ),
+        },
+        regions: {
+          ...base.regions,
+          'AAA-1': base.regions['AAA-1']!.copyWith(
+            rebelControl: true,
+            rebelStrength: 50,
+            separatism: 80,
+          ),
+        },
+      );
+      final next = advanceCivilWar(state);
+      final region = next.regions['AAA-1']!;
+
+      expect(region.rebelStrength != 50 || !region.rebelControl, isTrue);
+    });
+  });
 }

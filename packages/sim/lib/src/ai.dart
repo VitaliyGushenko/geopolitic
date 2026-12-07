@@ -738,6 +738,20 @@ WorldState advanceAi(WorldState state) {
     }
     final atWar = state.wars.any((war) => war.involves(current.id));
 
+    // Страна в гражданской войне тратит силы на подавление мятежа.
+    if (refreshed.civilWar) {
+      RegionState? rebel;
+      for (final region in next.regions.values) {
+        if (region.ownerId == current.id && region.rebelControl) {
+          rebel = region;
+          break;
+        }
+      }
+      if (rebel != null) {
+        next = suppressRebelsFor(next, current.id, rebel.id).state;
+      }
+    }
+
     // «Кабинет» страны собирается раз в неделю: бюджет и дипломатия
     // обновляются каждую седьмую итерацию, а не раз в 21 день, как было
     // при пересечении day % 3 и (day + index) % 7. Воюющие страны

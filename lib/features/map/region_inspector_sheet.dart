@@ -171,6 +171,19 @@ class _RegionInspectorSheet extends StatelessWidget {
                         danger: intelKnown && region.separatism > 60,
                       ),
                       _Metric(
+                        label: 'Лояльность',
+                        value: intelKnown
+                            ? '${region.loyalty.toStringAsFixed(0)}%'
+                            : 'скрыто',
+                        danger: intelKnown && region.loyalty < 35,
+                      ),
+                      if (region.rebelControl)
+                        _Metric(
+                          label: 'Повстанцы',
+                          value: '${region.rebelStrength.toStringAsFixed(0)}%',
+                          danger: true,
+                        ),
+                      _Metric(
                         label: 'Гарнизон',
                         value: intelKnown
                             ? '${formatNumber(region.troops, digits: 1)} тыс.'
@@ -219,6 +232,17 @@ class _RegionInspectorSheet extends StatelessWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        if (region.rebelControl)
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              final message = controller.suppressRebels(
+                                region.id,
+                              );
+                              _showMessage(context, message);
+                            },
+                            icon: const Icon(Icons.gavel, size: 18),
+                            label: const Text('Подавить мятеж'),
+                          ),
                         FilledButton.tonalIcon(
                           onPressed: () {
                             final outcome = controller.investInRegion(

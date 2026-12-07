@@ -96,6 +96,7 @@ class WorldMapPainter extends CustomPainter {
     this.layer = MapLayer.political,
     this.layerCountryColors = const {},
     this.layerRegionColors = const {},
+    this.rebelRegionIds = const {},
     this.drawWarArrows = true,
   });
 
@@ -138,6 +139,9 @@ class WorldMapPainter extends CustomPainter {
   final MapLayer layer;
   final Map<String, ui.Color> layerCountryColors;
   final Map<String, ui.Color> layerRegionColors;
+
+  /// Регионы под контролем повстанцев в гражданской войне.
+  final Set<String> rebelRegionIds;
   final bool drawWarArrows;
 
   final ui.Paint _ocean = ui.Paint()..color = AppColors.ocean;
@@ -675,6 +679,25 @@ class WorldMapPainter extends CustomPainter {
     }
   }
 
+  void _paintRebels(
+    ui.Canvas canvas,
+    ui.Rect visible,
+    double pixelsPerUnit,
+  ) {
+    if (rebelRegionIds.isEmpty) return;
+    for (final id in rebelRegionIds) {
+      final region = data.regionsById[id];
+      if (region == null || !region.bounds.overlaps(visible)) continue;
+      _paintRegionOverlay(
+        canvas,
+        region,
+        const ui.Color(0xFFC0392B),
+        pixelsPerUnit,
+        fillAlpha: 0.35,
+      );
+    }
+  }
+
   void _paintRegions(
     ui.Canvas canvas,
     ui.Rect visible,
@@ -689,6 +712,7 @@ class WorldMapPainter extends CustomPainter {
     }
 
     _paintOccupations(canvas, visible, pixelsPerUnit);
+    _paintRebels(canvas, visible, pixelsPerUnit);
 
     _border
       ..color = AppColors.mapBorder.withValues(alpha: 0.55)
@@ -753,6 +777,7 @@ class WorldMapPainter extends CustomPainter {
         oldDelegate.layer != layer ||
         !mapEquals(oldDelegate.layerCountryColors, layerCountryColors) ||
         !mapEquals(oldDelegate.layerRegionColors, layerRegionColors) ||
+        !setEquals(oldDelegate.rebelRegionIds, rebelRegionIds) ||
         oldDelegate.drawWarArrows != drawWarArrows;
   }
 }
