@@ -80,6 +80,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Size _viewport = Size.zero;
   bool _overlayBusy = false;
   bool _overlayScheduled = false;
+  bool _modalOpen = false;
   bool _allowPop = false;
   bool _tutorialPending = false;
   bool _childScreenOpen = false;
@@ -761,17 +762,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return _changedTerritoryCache.contains(countryId);
   }
 
-  void _showRegionInspector(String regionId) {
+  Future<void> _showRegionInspector(String regionId) async {
     final game = _game;
     final data = _data;
     if (game == null || data == null) return;
-    showRegionInspector(
-      context,
-      controller: game,
-      data: data,
-      regionId: regionId,
-      onOpenEconomy: _openEconomy,
-    );
+    setState(() => _modalOpen = true);
+    try {
+      await showRegionInspector(
+        context,
+        controller: game,
+        data: data,
+        regionId: regionId,
+        onOpenEconomy: _openEconomy,
+      );
+    } finally {
+      if (mounted) setState(() => _modalOpen = false);
+    }
   }
 
   Future<void> _openEconomy() async {
@@ -1022,17 +1028,28 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     });
   }
 
-  void _showForeignCountry(String countryId) {
+  Future<void> _showForeignCountry(String countryId) async {
     final game = _game;
     final data = _data;
     if (game == null || data == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) =>
-          ForeignCountrySheet(game: game, data: data, countryId: countryId),
-    );
+    setState(() => _modalOpen = true);
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useRootNavigator: true,
+        backgroundColor: AppColors.surface,
+        barrierColor: Colors.black.withValues(alpha: 0.25),
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (context) =>
+            ForeignCountrySheet(game: game, data: data, countryId: countryId),
+      );
+    } finally {
+      if (mounted) setState(() => _modalOpen = false);
+    }
   }
 
   void _refreshTerritoryCache() {
@@ -1482,53 +1499,56 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       ),
                     ),
                   ),
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: AnimatedBuilder(
-                        animation: _warPulse,
-                        builder: (context, _) {
-                          final targetId = _warTargetId ?? _redeployTargetId;
-                          return SizedBox.expand(
-                            child: CustomPaint(
-                              painter: WarArrowPainter(
-                                data: data,
-                                sourceRegionId: _warSourceId,
-                                targetRegionId: targetId,
-                                color: _warTargetId != null
-                                    ? const Color(0xFFFF5252)
-                                    : const Color(0xFF66D9A8),
-                                cameraScale: _cameraScale,
-                                phase: _warPulse.value,
-                                animated: !AppSettings.instance.reduceMotion,
+                  if (!_modalOpen)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: AnimatedBuilder(
+                          animation: _warPulse,
+                          builder: (context, _) {
+                            final targetId = _warTargetId ?? _redeployTargetId;
+                            return SizedBox.expand(
+                              child: CustomPaint(
+                                painter: WarArrowPainter(
+                                  data: data,
+                                  sourceRegionId: _warSourceId,
+                                  targetRegionId: targetId,
+                                  color: _warTargetId != null
+                                      ? const Color(0xFFFF5252)
+                                      : const Color(0xFF66D9A8),
+                                  cameraScale: _cameraScale,
+                                  phase: _warPulse.value,
+                                  animated: !AppSettings.instance.reduceMotion,
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
           ),
         ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) =>
-                  _buildTroopLabelsOverlay(data, troopLabels, attackableIds),
+        if (!_modalOpen)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) =>
+                    _buildTroopLabelsOverlay(data, troopLabels, attackableIds),
+              ),
             ),
           ),
-        ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) => _buildCountryLabelsOverlay(),
+        if (!_modalOpen)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) => _buildCountryLabelsOverlay(),
+              ),
             ),
           ),
-        ),
         if (_game != null && !_warMode)
           Positioned(
             left: 16,
