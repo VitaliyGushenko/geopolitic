@@ -1237,6 +1237,22 @@ class GameController extends ChangeNotifier {
       .where((movement) => movement.countryId == countryId)
       .toList(growable: false);
 
+  /// Объявленный фронт игрока: только ещё контролируемые регионы.
+  List<String> get frontRegionIds => _state.player.frontRegionIds
+      .where((id) => _state.regions[id]?.controllerId == _state.playerCountryId)
+      .toList(growable: false);
+
+  sim.ArmyOrderResult formFront(List<String> regionIds) {
+    final outcome = sim.formFront(
+      _state,
+      countryId: _state.playerCountryId,
+      targetRegionIds: regionIds,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
   String regionName(String regionId) =>
       _state.regions[regionId]?.name ?? regionId;
 

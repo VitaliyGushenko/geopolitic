@@ -175,6 +175,7 @@ void main() {
       expect(result.ok, isTrue);
       expect(result.state.movements, isNotEmpty);
       expect(result.state.countries['AAA']!.armyMovementUsed, greaterThan(0));
+      expect(result.state.countries['AAA']!.frontRegionIds, ['A1', 'A2', 'A3']);
 
       var next = result.state;
       for (var day = 0; day < 3; day += 1) {
@@ -204,6 +205,7 @@ void main() {
       expect(next.movements, isNotEmpty);
       expect(next.regions['A3']!.troops, 0);
       expect(next.countries['AAA']!.armyMovementUsed, greaterThan(0));
+      expect(next.countries['AAA']!.frontRegionIds, contains('A3'));
 
       final arrived = advanceArmyMovements(
         advanceArmyMovements(advanceArmyMovements(next)),
@@ -252,6 +254,18 @@ void main() {
         ),
         closeTo(6, 0.001),
       );
+    });
+
+    test('объявленный фронт переживает сохранение', () {
+      final front = formFront(
+        _world(),
+        countryId: 'AAA',
+        targetRegionIds: const ['A1', 'A2', 'A3'],
+      ).state;
+      final decoded = SaveCodec.decode(SaveCodec.encode(front));
+
+      expect(decoded.countries['AAA']!.frontRegionIds, ['A1', 'A2', 'A3']);
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
     });
 
     test('колонны переживают сохранение', () {

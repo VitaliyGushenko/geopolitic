@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 26;
+const int currentSaveSchemaVersion = 27;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -760,6 +760,7 @@ class CountryState {
     this.lastInvestmentDay = -1,
     this.warPreparationDay = -1,
     this.recentDecisions = const [],
+    this.frontRegionIds = const [],
   });
 
   final String id;
@@ -905,6 +906,9 @@ class CountryState {
   /// Последние решения ИИ по этой стране (для карточки и таймлайна).
   final List<AiDecisionRecord> recentDecisions;
 
+  /// Объявленный фронт: регионы, куда страна стягивает армию.
+  final List<String> frontRegionIds;
+
   /// Дневной лимит перемещения войск, тыс.
   double get armyMovementCapacity {
     final value = army * 0.15;
@@ -980,6 +984,7 @@ class CountryState {
     int? lastInvestmentDay,
     int? warPreparationDay,
     List<AiDecisionRecord>? recentDecisions,
+    List<String>? frontRegionIds,
   }) {
     return CountryState(
       id: id,
@@ -1036,6 +1041,7 @@ class CountryState {
       lastInvestmentDay: lastInvestmentDay ?? this.lastInvestmentDay,
       warPreparationDay: warPreparationDay ?? this.warPreparationDay,
       recentDecisions: recentDecisions ?? this.recentDecisions,
+      frontRegionIds: frontRegionIds ?? this.frontRegionIds,
     );
   }
 
@@ -1096,6 +1102,7 @@ class CountryState {
     'recentDecisions': [
       for (final decision in recentDecisions) decision.toJson(),
     ],
+    'frontRegionIds': frontRegionIds,
   };
 
   factory CountryState.fromJson(Map<String, dynamic> json) {
@@ -1171,6 +1178,11 @@ class CountryState {
       lastInvestmentDay: _asInt(json['lastInvestmentDay'], -1),
       warPreparationDay: _asInt(json['warPreparationDay'], -1),
       recentDecisions: _readDecisions(json['recentDecisions']),
+      frontRegionIds: json['frontRegionIds'] is List
+          ? (json['frontRegionIds'] as List)
+                .map((value) => value.toString())
+                .toList(growable: false)
+          : const [],
     );
   }
 }

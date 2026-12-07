@@ -451,7 +451,15 @@ WorldState deployArmyToWarFronts(
       .length;
   if (active >= 12) return state;
 
-  var fronts = warFrontRegions(state, countryId);
+  // Если страна уже объявила фронт, ИИ держится его, пока регионы свои.
+  final declared = country.frontRegionIds
+      .map((id) => state.regions[id])
+      .whereType<RegionState>()
+      .where((region) => region.controllerId == countryId)
+      .toList(growable: false);
+  var fronts = declared.isNotEmpty
+      ? declared
+      : warFrontRegions(state, countryId);
   if (fronts.isEmpty) {
     // Морская война без общей границы: собираем войска в портах.
     if (isLandlockedCountry(state, countryId)) return state;

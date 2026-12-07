@@ -25,6 +25,7 @@ import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
 import '../tutorial/tutorial_dialog.dart';
 import 'diplomacy_sheet.dart';
+import 'front_painter.dart';
 import 'garrison_dialog.dart';
 import 'map_data.dart';
 import 'map_effects_painter.dart';
@@ -112,6 +113,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   String? _redeployTargetId;
   _WarAction _warAction = _WarAction.attack;
   double _redeployAmount = 0;
+  Set<String> _frontSelection = {};
 
   Set<String> _conflictCountryIds = const {};
   Map<String, Color> _conflictSideColors = const {};
@@ -483,6 +485,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (redeploy == null || redeploy.controllerId != playerId) {
       _redeployTargetId = null;
     }
+    _frontSelection = _frontSelection
+        .where((id) => game.state.regions[id]?.controllerId == playerId)
+        .toSet();
   }
 
   void _handleWarTap(MapRegion? mapRegion, GameController game) {
@@ -497,6 +502,20 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final region = game.state.regions[mapRegion.id];
     if (region == null) return;
     final playerId = game.state.playerCountryId;
+
+    if (_warAction == _WarAction.front) {
+      if (region.controllerId != playerId) {
+        _showSnack('Для фронта выбирай свои регионы');
+        return;
+      }
+      setState(() {
+        if (!_frontSelection.add(region.id)) {
+          _frontSelection.remove(region.id);
+        }
+        _selectedRegion = mapRegion;
+      });
+      return;
+    }
 
     if (_warAction == _WarAction.redeploy && _warSourceId != null) {
       if (region.controllerId != playerId || region.id == _warSourceId) {
@@ -708,6 +727,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _warTargetId = null;
       _redeployTargetId = null;
       _warAction = _WarAction.attack;
+      _frontSelection = {};
       _selectedRegion = null;
       _clearConflictState();
     });
@@ -1749,6 +1769,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       Positioned.fill(
                         child: IgnorePointer(
                           child: CustomPaint(
+                            painter: FrontPainter(
+                              data: data,
+                              selectionIds: _frontSelection,
+                              declaredIds: _game!.frontRegionIds.toSet(),
+                              cameraScale: _cameraScale,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_warMode && _game != null)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
                             painter: MovementPainter(
                               data: data,
                               movements: _visibleMovements(_game!),
@@ -2707,6 +2740,168 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
+  Widget _buildFrontPanel(GameController game, double reserve) {
+    final playerId = game.state.playerCountryId;
+    final selected = _frontSelection.toList()..sort();
+    final army = game.armyOf(playerId);
+    final selectedTroops = selected.fold<double>(
+      0,
+      (sum, id) => sum + (game.state.regions[id]?.troops ?? 0),
+    );
+    final incoming = game.movements
+        .where(
+          (movement) =>
+              movement.countryId == playerId &&
+              selected.contains(movement.destinationRegionId),
+        )
+        .fold<double>(0, (sum, movement) => sum + movement.troops);
+    final perTarget = selected.isEmpty ? 0.0 : army / selected.length;
+    final names = selected.map(game.regionName).join(', ');
+    final declared = game.frontRegionIds;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Фронт',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+            IconButton(
+              onPressed: () => setState(() {
+                _warAction = _WarAction.attack;
+                _frontSelection = {};
+                _selectedRegion = null;
+              }),
+              icon: const Icon(Icons.close, size: 18),
+              tooltip: 'Выйти из режима фронта',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Выбери свои регионы для фронта. Армия пойдёт туда колоннами '
+          'по соседним регионам, а не телепортом.',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.6),
+            fontSize: 11,
+            height: 1.35,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Выбрано: ${selected.length} · армия: ${_num(army, 0)} тыс. · '
+          'в гарнизонах: ${_num(selectedTroops, 0)} · '
+          'в пути: ${_num(incoming, 0)} · резерв: ${_num(reserve, 0)}',
+          style: const TextStyle(fontSize: 11, height: 1.35),
+        ),
+        if (selected.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            'Цель: по ${_num(perTarget, 1)} тыс. на регион',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.55),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            names,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.55),
+              fontSize: 10,
+            ),
+          ),
+        ],
+        if (declared.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Объявленный фронт: '
+            '${declared.map(game.regionName).join(', ')}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: const Color(0xFF66D9A8).withValues(alpha: 0.9),
+              fontSize: 10,
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            TextButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => setState(() => _frontSelection = {}),
+              child: const Text('Очистить'),
+            ),
+            const Spacer(),
+            FilledButton.icon(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => _confirmFront(game, selected),
+              icon: const Icon(Icons.flag, size: 17),
+              label: const Text('Сформировать фронт'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Нажми на свои регионы на карте, чтобы добавить или убрать их.',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.45),
+            fontSize: 10,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _confirmFront(GameController game, List<String> selected) async {
+    final names = selected.map(game.regionName).join(', ');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Сформировать фронт?'),
+        content: Text(
+          'Регионы: $names.\n\n'
+          'Армия распределится по ним равномерно. Войска выйдут '
+          'колоннами и прибудут через несколько дней.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Сформировать'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final outcome = game.formFront(selected);
+    _showSnack(outcome.message);
+    if (outcome.ok) {
+      setState(() {
+        _warAction = _WarAction.attack;
+        _frontSelection = {};
+        _selectedRegion = null;
+      });
+    }
+  }
+
   Widget _buildWarPanelBody(
     GameController game,
     sim.RegionState? source,
@@ -2716,6 +2911,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     bool known,
   ) {
     final playerId = game.state.playerCountryId;
+
+    if (_warAction == _WarAction.front) {
+      return _buildFrontPanel(game, reserve);
+    }
 
     if (source == null) {
       final movements = [..._visibleMovements(game)]
@@ -2757,6 +2956,27 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             'Армия: ${_num(game.armyOf(playerId), 0)} тыс. · '
             'резерв: ${_num(reserve, 0)} тыс.',
             style: const TextStyle(fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              onPressed: () => setState(() {
+                _warAction = _WarAction.front;
+                _frontSelection = {};
+                _warSourceId = null;
+                _warTargetId = null;
+                _redeployTargetId = null;
+                _selectedRegion = null;
+              }),
+              icon: const Icon(Icons.flag_outlined, size: 16),
+              label: const Text('Фронт', style: TextStyle(fontSize: 11)),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
           ),
           if (movements.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -3072,6 +3292,27 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   ),
                 ),
                 child: const Icon(Icons.swap_horiz, size: 19),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'Фронт',
+              child: FilledButton.tonal(
+                onPressed: () {
+                  setState(() {
+                    _warAction = _WarAction.front;
+                    _frontSelection = {};
+                    _warSourceId = null;
+                    _warTargetId = null;
+                    _redeployTargetId = null;
+                    _selectedRegion = null;
+                  });
+                },
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(44, 40),
+                  padding: EdgeInsets.zero,
+                ),
+                child: const Icon(Icons.flag_outlined, size: 19),
               ),
             ),
           ],
@@ -3392,7 +3633,7 @@ class _WarInfoRow extends StatelessWidget {
   }
 }
 
-enum _WarAction { attack, redeploy }
+enum _WarAction { attack, redeploy, front }
 
 class _MapControlButton extends StatelessWidget {
   const _MapControlButton({

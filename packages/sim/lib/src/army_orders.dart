@@ -392,6 +392,7 @@ ArmyOrderResult formFront(
     }
   }
   if (deficits.isEmpty) {
+    state = _withFront(state, countryId, targets);
     return ArmyOrderResult(
       state: state,
       ok: true,
@@ -525,6 +526,7 @@ ArmyOrderResult formFront(
       },
     );
   }
+  state = _withFront(state, countryId, targets);
 
   final suffix = unfilled > 0.01
       ? ' Часть войск осталась: ${unfilled.toStringAsFixed(1)} тыс.'
@@ -730,6 +732,21 @@ class _FrontSource {
   final String regionId;
   double remaining;
   final bool fromReserve;
+}
+
+WorldState _withFront(
+  WorldState state,
+  String countryId,
+  List<String> regionIds,
+) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  return state.copyWith(
+    countries: {
+      ...state.countries,
+      countryId: country.copyWith(frontRegionIds: List.unmodifiable(regionIds)),
+    },
+  );
 }
 
 WorldState _updateCountry(
