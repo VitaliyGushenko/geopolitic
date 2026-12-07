@@ -42,6 +42,7 @@ sim.ArmyMovement _movement({
   required double troops,
   double legProgress = 0,
   String countryId = 'AAA',
+  sim.ArmyMoveMode mode = sim.ArmyMoveMode.land,
 }) {
   return sim.ArmyMovement(
     id: id,
@@ -51,6 +52,7 @@ sim.ArmyMovement _movement({
     destinationRegionId: 'B',
     path: const ['A', 'B'],
     legProgress: legProgress,
+    mode: mode,
     startDay: 0,
     arrivalDay: 1,
   );
@@ -142,6 +144,34 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  test('painter рисует морской конвой', () {
+    final data = _data();
+    final colors = MapColors(const {});
+    final movement = _movement(
+      id: 'naval',
+      troops: 8,
+      mode: sim.ArmyMoveMode.naval,
+    );
+    final markers = buildMovementMarkers(
+      data: data,
+      movements: [movement],
+      cameraScale: 1,
+      mapSize: 2048,
+    );
+    expect(markers.single.movements.single.mode, sim.ArmyMoveMode.naval);
+
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    MovementPainter(
+      data: data,
+      movements: [movement],
+      colors: colors,
+      playerCountryId: 'AAA',
+      cameraScale: 1,
+    ).paint(canvas, const ui.Size(2048, 2048));
+    recorder.endRecording().dispose();
   });
 
   test('painter не падает на пустом и непустом списке', () {

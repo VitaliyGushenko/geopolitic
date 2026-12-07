@@ -986,6 +986,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openWar() async {
     final game = _game;
     if (game == null) return;
+    // Штаб войны — это и есть военный режим карты. Иначе после закрытия
+    // шторки марши и конвои остаются невидимыми.
+    if (!_warMode) {
+      setState(() => _warMode = true);
+      _syncWarPulse();
+    }
     final focus = await showModalBottomSheet<MapFocusRequest>(
       context: context,
       isScrollControlled: true,

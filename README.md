@@ -145,6 +145,7 @@
 - Релиз 0.46.1 (диалог высадки на телефоне): [RELEASE_0.46.1.md](RELEASE_0.46.1.md)
 - Релиз 0.46.2 (диалог высадки без серого экрана): [RELEASE_0.46.2.md](RELEASE_0.46.2.md)
 - Релиз 0.46.3 (исправлен Invalid argument(s): 1.0): [RELEASE_0.46.3.md](RELEASE_0.46.3.md)
+- Релиз 0.46.4 (морской конвой на карте): [RELEASE_0.46.4.md](RELEASE_0.46.4.md)
 - Описание игры, механик и история разработки: [GAME.md](GAME.md)
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
 - План мировых союзов и газеты событий: [PLAN_ALLIANCES_AND_NEWSPAPER.md](PLAN_ALLIANCES_AND_NEWSPAPER.md)
