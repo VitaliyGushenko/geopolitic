@@ -268,13 +268,24 @@ class WorldMapPainter extends CustomPainter {
     final sites = data.strategicSites;
     if (sites == null || cameraScale < 0.55) return;
     final capitalPaint = ui.Paint()..color = const ui.Color(0xFFB26A00);
-    final portPaint = ui.Paint()..color = const ui.Color(0xFF1F6FB2);
     final outline = ui.Paint()
       ..style = ui.PaintingStyle.stroke
       ..strokeWidth = (1.2 / cameraScale).clamp(0.08, 2.0)
       ..color = ui.Color(0xFFFFFFFF);
     final capitalRadius = (4.2 / cameraScale).clamp(0.45, 6.0);
-    final portRadius = (2.6 / cameraScale).clamp(0.35, 4.0);
+    final anchorSize = (10.0 / cameraScale).clamp(0.9, 9.0);
+    final anchorOutline = ui.Paint()
+      ..style = ui.PaintingStyle.stroke
+      ..strokeWidth = (3.0 / cameraScale).clamp(0.15, 2.6)
+      ..strokeCap = ui.StrokeCap.round
+      ..strokeJoin = ui.StrokeJoin.round
+      ..color = ui.Color(0xFFFFFFFF);
+    final anchorPaint = ui.Paint()
+      ..style = ui.PaintingStyle.stroke
+      ..strokeWidth = (1.5 / cameraScale).clamp(0.08, 1.4)
+      ..strokeCap = ui.StrokeCap.round
+      ..strokeJoin = ui.StrokeJoin.round
+      ..color = const ui.Color(0xFF1F6FB2);
     for (final capital in sites.capitals.values) {
       final center = _projectSite(capital.lat, capital.lon, size);
       canvas.drawCircle(center, capitalRadius, capitalPaint);
@@ -284,9 +295,52 @@ class WorldMapPainter extends CustomPainter {
     for (final list in sites.ports.values) {
       for (final port in list) {
         final center = _projectSite(port.lat, port.lon, size);
-        canvas.drawCircle(center, portRadius, portPaint);
+        _paintAnchor(canvas, center, anchorSize, anchorOutline);
+        _paintAnchor(canvas, center, anchorSize, anchorPaint);
       }
     }
+  }
+
+  void _paintAnchor(
+    ui.Canvas canvas,
+    ui.Offset center,
+    double size,
+    ui.Paint paint,
+  ) {
+    final top = center.dy - size * 0.62;
+    final bottom = center.dy + size * 0.62;
+    final ringRadius = size * 0.16;
+    canvas.drawCircle(
+      ui.Offset(center.dx, top + ringRadius),
+      ringRadius,
+      paint,
+    );
+    canvas.drawLine(
+      ui.Offset(center.dx, top + ringRadius * 2),
+      ui.Offset(center.dx, bottom),
+      paint,
+    );
+    final crossY = top + ringRadius * 2 + size * 0.18;
+    canvas.drawLine(
+      ui.Offset(center.dx - size * 0.30, crossY),
+      ui.Offset(center.dx + size * 0.30, crossY),
+      paint,
+    );
+    final arms = ui.Path()
+      ..moveTo(center.dx - size * 0.42, bottom - size * 0.28)
+      ..quadraticBezierTo(
+        center.dx - size * 0.42,
+        bottom,
+        center.dx,
+        bottom,
+      )
+      ..quadraticBezierTo(
+        center.dx + size * 0.42,
+        bottom,
+        center.dx + size * 0.42,
+        bottom - size * 0.28,
+      );
+    canvas.drawPath(arms, paint);
   }
 
   ui.Offset _projectSite(double lat, double lon, ui.Size size) {
