@@ -1085,17 +1085,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final owners = <String, String>{};
     final controlled = <String, Set<String>>{};
     final changed = <String>{};
+    final regionsByOwner = <String, List<sim.RegionState>>{};
     for (final region in game.state.regions.values) {
       if (region.isOccupied) occupations[region.id] = region.occupierId;
       owners[region.id] = region.ownerId;
       controlled
           .putIfAbsent(region.controllerId, () => <String>{})
           .add(region.id);
-      if (region.ownerId != region.countryId ||
-          region.controllerId != region.ownerId) {
+      regionsByOwner
+          .putIfAbsent(region.ownerId, () => <sim.RegionState>[])
+          .add(region);
+      // Пересобираем контуры только при аннексии. Оккупация не меняет
+      // владельца и не требует дорогого Path.combine.
+      if (region.ownerId != region.countryId) {
         changed
           ..add(region.ownerId)
-          ..add(region.controllerId);
+          ..add(region.countryId);
       }
     }
     final borderPaths = <String, ui.Path>{};
@@ -1103,8 +1108,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (data != null && changed.isNotEmpty) {
       for (final ownerId in changed) {
         ui.Path? merged;
-        for (final region in game.state.regions.values) {
-          if (region.ownerId != ownerId) continue;
+        for (final region in regionsByOwner[ownerId] ?? const <sim.RegionState>[]) {
           final mapRegion = data.regionsById[region.id];
           if (mapRegion == null) continue;
           merged = merged == null
