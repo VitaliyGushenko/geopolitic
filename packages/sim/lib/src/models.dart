@@ -1,6 +1,8 @@
+import 'dart:math' as math;
+
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 25;
+const int currentSaveSchemaVersion = 26;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -1151,8 +1153,7 @@ class CountryState {
       inflation: _asDouble(json['inflation'], 2.5).clamp(-5.0, 100.0),
       unemployment: _asDouble(json['unemployment'], 8).clamp(0.0, 100.0),
       inequality: _asDouble(json['inequality'], 0.35).clamp(0.0, 1.0),
-      researchFocus:
-          ResearchFocus.fromCode(json['researchFocus']?.toString()),
+      researchFocus: ResearchFocus.fromCode(json['researchFocus']?.toString()),
       researchPoints: _asDouble(json['researchPoints']).clamp(0.0, 1000.0),
       reputation: _asDouble(json['reputation'], 50).clamp(0.0, 100.0),
       partySupport: _readFactions(json['partySupport']),
@@ -3146,6 +3147,183 @@ class AiDecisionRecord {
   }
 }
 
+/// Как войска идут к цели: по суше, морем или через союзника.
+enum ArmyMoveMode {
+  land('land', 'Сухопутный марш'),
+  naval('naval', 'Морская высадка'),
+  expedition('expedition', 'Экспедиция');
+
+  const ArmyMoveMode(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static ArmyMoveMode fromCode(String? code) {
+    for (final mode in values) {
+      if (mode.code == code) return mode;
+    }
+    return ArmyMoveMode.land;
+  }
+}
+
+/// Колонна войск, которая уже вышла из источника, но ещё не прибыла.
+///
+/// Это не «приказ» и не «гарнизон»: войска в пути уже списаны из источника,
+/// не считаются резервом и не могут участвовать в бою до прибытия.
+class ArmyMovement {
+  const ArmyMovement({
+    required this.id,
+    required this.countryId,
+    required this.troops,
+    required this.originRegionId,
+    required this.destinationRegionId,
+    required this.path,
+    this.pathIndex = 0,
+    this.legProgress = 0,
+    this.speed = 1,
+    this.mode = ArmyMoveMode.land,
+    required this.startDay,
+    required this.arrivalDay,
+    this.warId = '',
+    this.attackOnArrival = false,
+    this.fromReserve = false,
+  });
+
+  final String id;
+  final String countryId;
+
+  /// Сколько тысяч солдат идёт в колонне.
+  final double troops;
+
+  final String originRegionId;
+  final String destinationRegionId;
+
+  /// Полный маршрут: [источник, ..., цель].
+  final List<String> path;
+
+  /// Индекс текущего отрезка маршрута.
+  final int pathIndex;
+
+  /// Прогресс внутри текущего отрезка: 0..1.
+  final double legProgress;
+
+  /// Скорость в регионах за день. Для суши обычно 1.
+  final double speed;
+
+  final ArmyMoveMode mode;
+  final int startDay;
+
+  /// Оценка дня прибытия на момент создания приказа.
+  final int arrivalDay;
+
+  /// Война, к которой относится высадка/атака; пусто для обычного марша.
+  final String warId;
+
+  /// По прибытии разрешить бой за целевой регион.
+  final bool attackOnArrival;
+
+  /// Колонна вышла из резерва, а не из гарнизона.
+  final bool fromReserve;
+
+  bool get isComplete => path.isEmpty || pathIndex >= path.length - 1;
+
+  String get currentRegionId => path.isEmpty
+      ? originRegionId
+      : path[pathIndex.clamp(0, path.length - 1).toInt()];
+
+  String? get nextRegionId {
+    if (isComplete) return null;
+    return path[pathIndex + 1];
+  }
+
+  /// Сколько ещё дней идти. Округляется вверх, минимум 1 для незавершённой.
+  int get remainingDays {
+    if (isComplete) return 0;
+    final remaining = (path.length - 1 - pathIndex).toDouble() - legProgress;
+    if (remaining <= 0) return 0;
+    return remaining.ceil();
+  }
+
+  ArmyMovement copyWith({
+    double? troops,
+    List<String>? path,
+    int? pathIndex,
+    double? legProgress,
+    double? speed,
+    int? arrivalDay,
+    String? warId,
+    bool? attackOnArrival,
+  }) {
+    return ArmyMovement(
+      id: id,
+      countryId: countryId,
+      troops: troops ?? this.troops,
+      originRegionId: originRegionId,
+      destinationRegionId: destinationRegionId,
+      path: path ?? this.path,
+      pathIndex: pathIndex ?? this.pathIndex,
+      legProgress: legProgress ?? this.legProgress,
+      speed: speed ?? this.speed,
+      mode: mode,
+      startDay: startDay,
+      arrivalDay: arrivalDay ?? this.arrivalDay,
+      warId: warId ?? this.warId,
+      attackOnArrival: attackOnArrival ?? this.attackOnArrival,
+      fromReserve: fromReserve,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'countryId': countryId,
+    'troops': troops,
+    'originRegionId': originRegionId,
+    'destinationRegionId': destinationRegionId,
+    'path': path,
+    'pathIndex': pathIndex,
+    'legProgress': legProgress,
+    'speed': speed,
+    'mode': mode.code,
+    'startDay': startDay,
+    'arrivalDay': arrivalDay,
+    'warId': warId,
+    'attackOnArrival': attackOnArrival,
+    'fromReserve': fromReserve,
+  };
+
+  factory ArmyMovement.fromJson(Map<String, dynamic> json) {
+    final id = json['id']?.toString() ?? '';
+    final countryId = json['countryId']?.toString() ?? '';
+    final rawPath = json['path'];
+    final path = rawPath is List
+        ? rawPath.map((value) => value.toString()).toList(growable: false)
+        : const <String>[];
+    if (id.isEmpty || countryId.isEmpty || path.length < 2) {
+      throw const FormatException('Некорректная колонна войск');
+    }
+    final pathIndex = _asInt(json['pathIndex'])
+        .clamp(0, path.length - 1)
+        .toInt();
+    return ArmyMovement(
+      id: id,
+      countryId: countryId,
+      troops: math.max(0.0, _asDouble(json['troops'])),
+      originRegionId: json['originRegionId']?.toString() ?? path.first,
+      destinationRegionId: json['destinationRegionId']?.toString() ?? path.last,
+      path: path,
+      pathIndex: pathIndex,
+      legProgress: _asDouble(json['legProgress']).clamp(0.0, 0.999).toDouble(),
+      speed: math.max(0.01, _asDouble(json['speed'], 1)),
+      mode: ArmyMoveMode.fromCode(json['mode']?.toString()),
+      startDay: _asInt(json['startDay']),
+      arrivalDay: _asInt(json['arrivalDay']),
+      warId: json['warId']?.toString() ?? '',
+      attackOnArrival: json['attackOnArrival'] == true,
+      fromReserve: json['fromReserve'] == true,
+    );
+  }
+}
+
 class WorldState {
   const WorldState({
     required this.seed,
@@ -3170,6 +3348,7 @@ class WorldState {
     this.intelEffects = const [],
     this.wars = const [],
     this.alliances = const [],
+    this.movements = const [],
     this.aiDecisions = const [],
     this.newspaperReadDay = -1,
     this.aiDifficulty = AiDifficulty.normal,
@@ -3243,6 +3422,9 @@ class WorldState {
 
   /// Торговые и военные союзы мира.
   final List<Alliance> alliances;
+
+  /// Колонны войск в пути: игрока и всех стран ИИ.
+  final List<ArmyMovement> movements;
 
   /// Журнал решений ИИ: причины войн, мира, договоров и разведки.
   final List<AiDecisionRecord> aiDecisions;
@@ -3322,6 +3504,7 @@ class WorldState {
     List<IntelEffect>? intelEffects,
     List<War>? wars,
     List<Alliance>? alliances,
+    List<ArmyMovement>? movements,
     List<AiDecisionRecord>? aiDecisions,
     int? newspaperReadDay,
     AiDifficulty? aiDifficulty,
@@ -3365,6 +3548,7 @@ class WorldState {
       intelEffects: intelEffects ?? this.intelEffects,
       wars: wars ?? this.wars,
       alliances: alliances ?? this.alliances,
+      movements: movements ?? this.movements,
       aiDecisions: aiDecisions ?? this.aiDecisions,
       newspaperReadDay: newspaperReadDay ?? this.newspaperReadDay,
       aiDifficulty: aiDifficulty ?? this.aiDifficulty,
@@ -3415,6 +3599,7 @@ class WorldState {
     'intelEffects': [for (final effect in intelEffects) effect.toJson()],
     'wars': [for (final war in wars) war.toJson()],
     'alliances': [for (final alliance in alliances) alliance.toJson()],
+    'movements': [for (final movement in movements) movement.toJson()],
     'aiDecisions': [for (final decision in aiDecisions) decision.toJson()],
     'newspaperReadDay': newspaperReadDay,
     'aiDifficulty': aiDifficulty.code,
@@ -3658,6 +3843,20 @@ class WorldState {
       }
     }
 
+    final movements = <ArmyMovement>[];
+    final rawMovements = json['movements'];
+    if (rawMovements is List) {
+      for (final item in rawMovements) {
+        if (item is Map<String, dynamic>) {
+          try {
+            movements.add(ArmyMovement.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую колонну, остальной сейв валиден.
+          }
+        }
+      }
+    }
+
     final aiDecisions = <AiDecisionRecord>[];
     final rawDecisions = json['aiDecisions'];
     if (rawDecisions is List) {
@@ -3767,6 +3966,7 @@ class WorldState {
       intelEffects: intelEffects,
       wars: wars,
       alliances: alliances,
+      movements: movements.take(200).toList(growable: false),
       aiDecisions: aiDecisions.take(1200).toList(growable: false),
       newspaperReadDay: _asInt(json['newspaperReadDay'], -1),
       aiDifficulty:
@@ -3809,8 +4009,9 @@ Set<String> activeCountryIds(WorldState state) {
   return {for (final region in state.regions.values) region.ownerId};
 }
 
-final Expando<Set<String>> _activeCountriesCache =
-    Expando<Set<String>>('activeCountries');
+final Expando<Set<String>> _activeCountriesCache = Expando<Set<String>>(
+  'activeCountries',
+);
 
 bool isCountryActive(WorldState state, String countryId) {
   final active = _activeCountriesCache[state] ??= activeCountryIds(state);

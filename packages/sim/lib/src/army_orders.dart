@@ -1,0 +1,722 @@
+import 'dart:math' as math;
+
+import 'geography.dart';
+import 'models.dart';
+
+/// Результат армейского приказа. Один тип для игрока и ИИ.
+class ArmyOrderResult {
+  const ArmyOrderResult({
+    required this.state,
+    required this.ok,
+    required this.message,
+    this.movementIds = const [],
+  });
+
+  final WorldState state;
+  final bool ok;
+  final String message;
+  final List<String> movementIds;
+}
+
+/// Сколько войск страны уже находится в колоннах.
+double armyInTransit(WorldState state, String countryId) {
+  var total = 0.0;
+  for (final movement in state.movements) {
+    if (movement.countryId == countryId) total += movement.troops;
+  }
+  return total;
+}
+
+/// Сколько войск страны стоит гарнизонами в контролируемых регионах.
+double armyDeployed(WorldState state, String countryId) {
+  var total = 0.0;
+  for (final region in state.regions.values) {
+    if (region.controllerId == countryId) total += region.troops;
+  }
+  return total;
+}
+
+/// Резерв страны: армия минус гарнизоны минус войска в пути.
+double armyReserveFor(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return 0;
+  final value =
+      country.army -
+      armyDeployed(state, countryId) -
+      armyInTransit(state, countryId);
+  return value < 0 ? 0 : value;
+}
+
+/// Регион, из которого марширует резерв.
+///
+/// Столица, если она под контролем; иначе крупнейший по ВВП свой регион.
+String? stagingRegionFor(WorldState state, String countryId) {
+  return _stagingIn(state.regions, state.countries[countryId]);
+}
+
+String? _stagingIn(Map<String, RegionState> regions, CountryState? country) {
+  if (country == null) return null;
+  final capital = regions[country.capitalRegionId];
+  if (capital != null && capital.controllerId == country.id) {
+    return capital.id;
+  }
+  RegionState? best;
+  for (final region in regions.values) {
+    if (region.controllerId != country.id) continue;
+    if (best == null ||
+        region.gdp > best.gdp ||
+        (region.gdp == best.gdp && region.id.compareTo(best.id) < 0)) {
+      best = region;
+    }
+  }
+  return best?.id;
+}
+
+/// Кратчайший путь по контролируемым страной регионам.
+///
+/// Возвращает `null`, если пути нет. Путь включает источник и цель.
+List<String>? findArmyPath(
+  WorldState state,
+  String countryId,
+  String fromRegionId,
+  String toRegionId,
+) {
+  return findArmyPathInRegions(
+    state.regions,
+    countryId,
+    fromRegionId,
+    toRegionId,
+  );
+}
+
+List<String>? findArmyPathInRegions(
+  Map<String, RegionState> regions,
+  String countryId,
+  String fromRegionId,
+  String toRegionId,
+) {
+  if (fromRegionId == toRegionId) return [fromRegionId];
+  final from = regions[fromRegionId];
+  final to = regions[toRegionId];
+  if (from == null || to == null) return null;
+  if (from.controllerId != countryId || to.controllerId != countryId) {
+    return null;
+  }
+
+  // В данных карты соседство должно быть симметричным, но тестовые и
+  // переходные миры иногда хранят только одну сторону. Строим обратный
+  // индекс, чтобы марш не ломался из-за асимметричной записи.
+  final reverse = <String, List<String>>{};
+  for (final region in regions.values) {
+    if (region.controllerId != countryId) continue;
+    for (final neighborId in region.neighbors) {
+      reverse.putIfAbsent(neighborId, () => <String>[]).add(region.id);
+    }
+  }
+
+  final queue = <String>[fromRegionId];
+  var head = 0;
+  final previous = <String, String>{};
+  final visited = <String>{fromRegionId};
+  while (head < queue.length) {
+    final currentId = queue[head];
+    head += 1;
+    final current = regions[currentId];
+    if (current == null) continue;
+    final neighbors = <String>{...current.neighbors, ...?reverse[currentId]};
+    for (final neighborId in neighbors) {
+      final neighbor = regions[neighborId];
+      if (neighbor == null || neighbor.controllerId != countryId) continue;
+      if (!visited.add(neighborId)) continue;
+      previous[neighborId] = currentId;
+      if (neighborId == toRegionId) {
+        final path = <String>[toRegionId];
+        var cursor = toRegionId;
+        while (cursor != fromRegionId) {
+          final parent = previous[cursor];
+          if (parent == null) return null;
+          path.add(parent);
+          cursor = parent;
+        }
+        return path.reversed.toList(growable: false);
+      }
+      queue.add(neighborId);
+    }
+  }
+  return null;
+}
+
+/// Отдаёт приказ на марш. Единая точка входа для игрока и ИИ.
+ArmyOrderResult orderArmyMove(
+  WorldState state, {
+  required String countryId,
+  required String sourceRegionId,
+  required String targetRegionId,
+  required double troops,
+  bool fromReserve = false,
+  bool ignoreDailyLimit = false,
+  bool consumeStaff = true,
+}) {
+  final country = state.countries[countryId];
+  if (country == null || country.collapsed || !country.sovereign) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Страна не может отдавать приказы',
+    );
+  }
+  final source = state.regions[sourceRegionId];
+  final target = state.regions[targetRegionId];
+  if (source == null || target == null) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Регион не найден',
+    );
+  }
+  if (source.controllerId != countryId || target.controllerId != countryId) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Марш возможен только между своими регионами',
+    );
+  }
+  if (sourceRegionId == targetRegionId) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Колонне нужна другая цель',
+    );
+  }
+  if (troops <= 0.001) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Нужно выбрать количество войск',
+    );
+  }
+
+  final available = fromReserve
+      ? armyReserveFor(state, countryId)
+      : source.troops;
+  if (troops > available + 1e-9) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: fromReserve
+          ? 'В резерве только ${available.toStringAsFixed(1)} тыс.'
+          : 'В гарнизоне только ${available.toStringAsFixed(1)} тыс.',
+    );
+  }
+  if (consumeStaff &&
+      !ignoreDailyLimit &&
+      country.armyMovementRemaining + 1e-9 < troops) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message:
+          'Дневной лимит перемещения: '
+          '${country.armyMovementRemaining.toStringAsFixed(1)} тыс.',
+    );
+  }
+
+  final path = findArmyPathInRegions(
+    state.regions,
+    countryId,
+    sourceRegionId,
+    targetRegionId,
+  );
+  if (path == null) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Нет пути по своей территории',
+    );
+  }
+
+  var next = state;
+  if (!fromReserve) {
+    next = _updateRegion(
+      next,
+      sourceRegionId,
+      (region) => region.copyWith(troops: region.troops - troops),
+    );
+  }
+
+  final movement = ArmyMovement(
+    id:
+        'mv|$countryId|${state.day}|${state.movements.length}'
+        '|$sourceRegionId|$targetRegionId',
+    countryId: countryId,
+    troops: troops,
+    originRegionId: sourceRegionId,
+    destinationRegionId: targetRegionId,
+    path: path,
+    speed: 1,
+    startDay: state.day,
+    arrivalDay: state.day + math.max(1, path.length - 1),
+    fromReserve: fromReserve,
+  );
+  next = next.copyWith(
+    movements: [...next.movements, movement].take(200).toList(growable: false),
+  );
+  if (consumeStaff) {
+    next = _updateCountry(
+      next,
+      countryId,
+      (current) =>
+          current.copyWith(armyMovementUsed: current.armyMovementUsed + troops),
+    );
+  }
+
+  final days = movement.remainingDays;
+  return ArmyOrderResult(
+    state: next,
+    ok: true,
+    message:
+        'Колонна вышла: ${troops.toStringAsFixed(1)} тыс. '
+        'из ${source.name} в ${target.name}, в пути $days дн.',
+    movementIds: [movement.id],
+  );
+}
+
+/// Формирует фронт: равномерно распределяет армию по выбранным регионам.
+///
+/// Это тот же приказ, которым пользуется ИИ. `share` позволяет оставить
+/// часть армии в тылу (например, 0.85 для обычного фронта).
+ArmyOrderResult formFront(
+  WorldState state, {
+  required String countryId,
+  required List<String> targetRegionIds,
+  double share = 1.0,
+  bool consumeStaff = true,
+}) {
+  final country = state.countries[countryId];
+  if (country == null || country.collapsed || !country.sovereign) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Страна не может формировать фронт',
+    );
+  }
+  if (consumeStaff && country.armyMovementRemaining <= 0) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Штаб уже занят: на сегодня приказы исчерпаны',
+    );
+  }
+
+  final targets = <String>[];
+  for (final id in targetRegionIds.toSet()) {
+    final region = state.regions[id];
+    if (region != null && region.controllerId == countryId) {
+      targets.add(id);
+    }
+  }
+  targets.sort();
+  if (targets.isEmpty) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Выбери хотя бы один свой регион',
+    );
+  }
+
+  final shareClamped = share.clamp(0.05, 1.0).toDouble();
+  final targetSet = targets.toSet();
+  final inTransitToTargets = <String, double>{};
+  var totalInTransit = 0.0;
+  for (final movement in state.movements) {
+    if (movement.countryId != countryId) continue;
+    totalInTransit += movement.troops;
+    if (targetSet.contains(movement.destinationRegionId)) {
+      inTransitToTargets[movement.destinationRegionId] =
+          (inTransitToTargets[movement.destinationRegionId] ?? 0) +
+          movement.troops;
+    }
+  }
+  final inTransitToTargetsTotal = inTransitToTargets.values.fold<double>(
+    0,
+    (sum, value) => sum + value,
+  );
+  final inTransitElsewhere = math.max(
+    0.0,
+    totalInTransit - inTransitToTargetsTotal,
+  );
+  final planningArmy = math.max(0.0, country.army - inTransitElsewhere);
+  final desired = planningArmy * shareClamped / targets.length;
+
+  final deficits = <String, double>{};
+  final surpluses = <String, double>{};
+  for (final id in targets) {
+    final region = state.regions[id]!;
+    final current = region.troops + (inTransitToTargets[id] ?? 0);
+    if (current < desired - 0.01) {
+      deficits[id] = desired - current;
+    } else if (current > desired + 0.01) {
+      surpluses[id] = current - desired;
+    }
+  }
+  if (deficits.isEmpty) {
+    return ArmyOrderResult(
+      state: state,
+      ok: true,
+      message: 'Фронт уже сбалансирован',
+    );
+  }
+
+  final sources = <_FrontSource>[];
+  for (final entry in surpluses.entries) {
+    sources.add(
+      _FrontSource(
+        regionId: entry.key,
+        remaining: entry.value,
+        fromReserve: false,
+      ),
+    );
+  }
+  for (final region in state.regions.values) {
+    if (region.controllerId != countryId) continue;
+    if (targetSet.contains(region.id)) continue;
+    if (region.troops <= 0.01) continue;
+    sources.add(
+      _FrontSource(
+        regionId: region.id,
+        remaining: region.troops,
+        fromReserve: false,
+      ),
+    );
+  }
+  final reserve = armyReserveFor(state, countryId);
+  final staging = stagingRegionFor(state, countryId);
+  if (reserve > 0.01 && staging != null) {
+    sources.add(
+      _FrontSource(regionId: staging, remaining: reserve, fromReserve: true),
+    );
+  }
+  if (sources.isEmpty) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Нет свободных войск для фронта',
+    );
+  }
+
+  final minOrder = math.max(0.1, country.army * 0.001);
+  var moved = 0.0;
+  var created = 0;
+  var unfilled = 0.0;
+  final movementIds = <String>[];
+  final orderedDeficits = deficits.entries.toList()
+    ..sort((a, b) {
+      final byNeed = b.value.compareTo(a.value);
+      return byNeed != 0 ? byNeed : a.key.compareTo(b.key);
+    });
+
+  for (final entry in orderedDeficits) {
+    final targetId = entry.key;
+    var need = entry.value;
+    final candidates =
+        sources
+            .where((source) => source.remaining > minOrder)
+            .toList(growable: false)
+          ..sort((a, b) {
+            final byDistance = _distanceToTarget(
+              state,
+              a.regionId,
+              targetId,
+            ).compareTo(_distanceToTarget(state, b.regionId, targetId));
+            if (byDistance != 0) return byDistance;
+            final byReserve = a.fromReserve == b.fromReserve
+                ? 0
+                : (a.fromReserve ? 1 : -1);
+            if (byReserve != 0) return byReserve;
+            return a.regionId.compareTo(b.regionId);
+          });
+    for (final source in candidates) {
+      if (need <= minOrder) break;
+      if (source.remaining <= minOrder) continue;
+      final amount = math.min(need, source.remaining);
+      if (source.fromReserve && source.regionId == targetId) {
+        // Резерв уже стоит в целевом регионе: это не телепорт.
+        final region = state.regions[targetId]!;
+        state = state.copyWith(
+          regions: {
+            ...state.regions,
+            targetId: region.copyWith(troops: region.troops + amount),
+          },
+        );
+        source.remaining -= amount;
+        need -= amount;
+        moved += amount;
+        created += 1;
+        continue;
+      }
+      final result = orderArmyMove(
+        state,
+        countryId: countryId,
+        sourceRegionId: source.regionId,
+        targetRegionId: targetId,
+        troops: amount,
+        fromReserve: source.fromReserve,
+        ignoreDailyLimit: true,
+        consumeStaff: false,
+      );
+      if (!result.ok) continue;
+      state = result.state;
+      movementIds.addAll(result.movementIds);
+      source.remaining -= amount;
+      need -= amount;
+      moved += amount;
+      created += 1;
+    }
+    if (need > minOrder) unfilled += need;
+  }
+
+  if (moved <= 0.001) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Не удалось отправить войска: нет доступных путей',
+    );
+  }
+  if (consumeStaff) {
+    final updated = state.countries[countryId]!;
+    state = state.copyWith(
+      countries: {
+        ...state.countries,
+        countryId: updated.copyWith(
+          armyMovementUsed: updated.armyMovementCapacity,
+        ),
+      },
+    );
+  }
+
+  final suffix = unfilled > 0.01
+      ? ' Часть войск осталась: ${unfilled.toStringAsFixed(1)} тыс.'
+      : '';
+  return ArmyOrderResult(
+    state: state,
+    ok: true,
+    message:
+        'Фронт: ${targets.length} регион(ов), '
+        '$created направлен(ий), '
+        '${moved.toStringAsFixed(1)} тыс. в пути.$suffix',
+    movementIds: movementIds,
+  );
+}
+
+/// Приводит гарнизоны и колонны в соответствие с общей армией страны.
+///
+/// Нужен после потерь: иначе прибывшая колонна может поднять гарнизоны
+/// выше общей численности армии.
+WorldState normalizeArmyDeploymentFor(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  final deployed = armyDeployed(state, countryId);
+  final inTransit = armyInTransit(state, countryId);
+  if (deployed + inTransit <= country.army + 1e-9) return state;
+
+  var excess = deployed + inTransit - country.army;
+  final regions = <String, RegionState>{...state.regions};
+  final owned =
+      regions.values
+          .where(
+            (region) => region.controllerId == countryId && region.troops > 0,
+          )
+          .toList(growable: false)
+        ..sort((a, b) => b.troops.compareTo(a.troops));
+  for (final region in owned) {
+    if (excess <= 1e-9) break;
+    final cut = math.min(region.troops, excess);
+    regions[region.id] = region.copyWith(troops: region.troops - cut);
+    excess -= cut;
+  }
+
+  final movements = <ArmyMovement>[];
+  if (excess > 1e-9) {
+    for (final movement in state.movements) {
+      if (movement.countryId != countryId || excess <= 1e-9) {
+        movements.add(movement);
+        continue;
+      }
+      final cut = math.min(movement.troops, excess);
+      excess -= cut;
+      final left = movement.troops - cut;
+      if (left > 0.001) {
+        movements.add(movement.copyWith(troops: left));
+      }
+    }
+  } else {
+    movements.addAll(state.movements);
+  }
+  return state.copyWith(regions: regions, movements: movements);
+}
+
+/// Продвигает все колонны на один день и доставляет прибывшие войска.
+WorldState advanceArmyMovements(WorldState state) {
+  if (state.movements.isEmpty) return state;
+
+  final regions = <String, RegionState>{...state.regions};
+  final countries = <String, CountryState>{...state.countries};
+  final remaining = <ArmyMovement>[];
+  final affected = <String>{};
+  var changed = false;
+
+  for (final original in state.movements) {
+    final country = countries[original.countryId];
+    if (country == null || country.collapsed) {
+      changed = true;
+      continue;
+    }
+    final currentRegion = regions[original.currentRegionId];
+    if (currentRegion == null ||
+        currentRegion.controllerId != original.countryId) {
+      _returnMovement(regions, countries, original);
+      affected.add(original.countryId);
+      changed = true;
+      continue;
+    }
+
+    var movement = original;
+    var pathIndex = movement.pathIndex;
+    var progress = movement.legProgress + movement.speed;
+    var replanned = false;
+
+    while (progress >= 1 && pathIndex < movement.path.length - 1) {
+      final nextId = movement.path[pathIndex + 1];
+      final nextRegion = regions[nextId];
+      if (nextRegion == null || nextRegion.controllerId != movement.countryId) {
+        final fromId = movement.path[pathIndex];
+        final path = findArmyPathInRegions(
+          regions,
+          movement.countryId,
+          fromId,
+          movement.destinationRegionId,
+        );
+        if (path == null) {
+          _returnMovement(regions, countries, movement);
+          affected.add(movement.countryId);
+          movement = movement.copyWith(troops: 0);
+          break;
+        }
+        movement = movement.copyWith(path: path, pathIndex: 0, legProgress: 0);
+        pathIndex = 0;
+        progress = 0;
+        replanned = true;
+        break;
+      }
+      pathIndex += 1;
+      progress -= 1;
+    }
+
+    if (movement.troops <= 0) {
+      changed = true;
+      continue;
+    }
+    if (replanned) {
+      remaining.add(movement);
+      changed = true;
+      continue;
+    }
+    if (pathIndex >= movement.path.length - 1) {
+      final destination = regions[movement.destinationRegionId];
+      if (destination != null &&
+          destination.controllerId == movement.countryId) {
+        regions[destination.id] = destination.copyWith(
+          troops: destination.troops + movement.troops,
+        );
+      } else {
+        _returnMovement(regions, countries, movement);
+      }
+      affected.add(movement.countryId);
+      changed = true;
+      continue;
+    }
+
+    if (pathIndex != movement.pathIndex ||
+        (progress - movement.legProgress).abs() > 1e-9) {
+      movement = movement.copyWith(
+        pathIndex: pathIndex,
+        legProgress: progress.clamp(0.0, 0.999),
+      );
+      changed = true;
+    }
+    remaining.add(movement);
+  }
+
+  if (!changed) return state;
+  var next = state.copyWith(
+    regions: regions,
+    countries: countries,
+    movements: remaining,
+  );
+  for (final countryId in affected) {
+    next = normalizeArmyDeploymentFor(next, countryId);
+  }
+  return next;
+}
+
+void _returnMovement(
+  Map<String, RegionState> regions,
+  Map<String, CountryState> countries,
+  ArmyMovement movement,
+) {
+  final staging = _stagingIn(regions, countries[movement.countryId]);
+  if (staging != null) {
+    final region = regions[staging]!;
+    regions[staging] = region.copyWith(troops: region.troops + movement.troops);
+    return;
+  }
+  final country = countries[movement.countryId];
+  if (country == null) return;
+  countries[movement.countryId] = country.copyWith(
+    army: math.max(0.0, country.army - movement.troops),
+  );
+}
+
+double _distanceToTarget(
+  WorldState state,
+  String sourceRegionId,
+  String targetRegionId,
+) {
+  final source = state.regions[sourceRegionId];
+  final target = state.regions[targetRegionId];
+  if (source == null || target == null) return 999;
+  return regionDistance(source, target);
+}
+
+class _FrontSource {
+  _FrontSource({
+    required this.regionId,
+    required this.remaining,
+    required this.fromReserve,
+  });
+
+  final String regionId;
+  double remaining;
+  final bool fromReserve;
+}
+
+WorldState _updateCountry(
+  WorldState state,
+  String countryId,
+  CountryState Function(CountryState country) update,
+) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  return state.copyWith(
+    countries: {...state.countries, countryId: update(country)},
+  );
+}
+
+WorldState _updateRegion(
+  WorldState state,
+  String regionId,
+  RegionState Function(RegionState region) update,
+) {
+  final region = state.regions[regionId];
+  if (region == null) return state;
+  return state.copyWith(regions: {...state.regions, regionId: update(region)});
+}

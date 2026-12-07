@@ -14,9 +14,7 @@ sim.WorldTickResult _advanceWorld(sim.WorldState state) =>
 /// Расчёт дня через компактную JSON-строку, а не через передачу всего
 /// WorldState между isolate. Такой обмен быстрее и не блокирует UI.
 String _advanceEncoded(String encoded) {
-  var state = sim.SaveCodec.decode(
-    jsonDecode(encoded) as Map<String, dynamic>,
-  );
+  var state = sim.SaveCodec.decode(jsonDecode(encoded) as Map<String, dynamic>);
   final result = sim.advanceDay(state);
   return jsonEncode({
     'state': sim.SaveCodec.encode(result.state),
@@ -1232,6 +1230,16 @@ class GameController extends ChangeNotifier {
 
   double get armyReserve => sim.armyReserve(_state, _state.playerCountryId);
 
+  /// Все колонны в пути: игрока и стран ИИ.
+  List<sim.ArmyMovement> get movements => _state.movements;
+
+  List<sim.ArmyMovement> movementsOf(String countryId) => _state.movements
+      .where((movement) => movement.countryId == countryId)
+      .toList(growable: false);
+
+  String regionName(String regionId) =>
+      _state.regions[regionId]?.name ?? regionId;
+
   sim.ArmyRecruitPlan get armyRecruitPlan =>
       sim.armyRecruitPlan(_state, _state.playerCountryId);
 
@@ -1318,9 +1326,7 @@ class GameController extends ChangeNotifier {
         final encoded = jsonEncode(sim.SaveCodec.encode(_state));
         final response = await compute(_advanceEncoded, encoded);
         final payload = jsonDecode(response) as Map<String, dynamic>;
-        _state = sim.SaveCodec.decode(
-          payload['state'] as Map<String, dynamic>,
-        );
+        _state = sim.SaveCodec.decode(payload['state'] as Map<String, dynamic>);
         final rawSummary = payload['summary'];
         _lastSummary = rawSummary is Map<String, dynamic>
             ? sim.DaySummary.fromJson(rawSummary)

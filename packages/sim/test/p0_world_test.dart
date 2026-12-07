@@ -78,7 +78,7 @@ void main() {
     final state = p0World(
       player: 'AAA',
       countries: {
-        'AAA': p0Country('AAA', army: 100),
+        'AAA': p0Country('AAA', army: 100).copyWith(capitalRegionId: 'AAA-2'),
         'BBB': p0Country('BBB', army: 20),
       },
       regions: {
@@ -94,28 +94,25 @@ void main() {
           neighbors: ['AAA-1'],
           troops: 20,
         ),
-        'BBB-1': p0Region(
-          'BBB-1',
-          country: 'BBB',
-          neighbors: ['AAA-1'],
-        ),
+        'BBB-1': p0Region('BBB-1', country: 'BBB', neighbors: ['AAA-1']),
       },
       wars: [War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],
     );
 
     final next = deployArmyToWarFronts(state, 'AAA');
-    final front = next.regions['AAA-1']!.troops;
-    final deployed = next.regions.values
+    expect(next.movements, isNotEmpty);
+    expect(next.regions['AAA-1']!.troops, 10);
+    expect(next.countries['AAA']!.armyMovementUsed, greaterThan(0));
+
+    final arrived = advanceArmyMovements(next);
+    final front = arrived.regions['AAA-1']!.troops;
+    final deployed = arrived.regions.values
         .where((region) => region.controllerId == 'AAA')
         .fold<double>(0, (sum, region) => sum + region.troops);
 
     expect(front, greaterThan(10));
-    expect(armyReserve(next, 'AAA'), lessThan(70));
-    expect(deployed, lessThanOrEqualTo(next.countries['AAA']!.army + 0.001));
-    expect(
-      next.countries['AAA']!.armyMovementUsed,
-      greaterThan(0),
-    );
+    expect(deployed, lessThanOrEqualTo(arrived.countries['AAA']!.army + 0.001));
+    expect(arrived.movements, isEmpty);
   });
 
   test('ИИ не объявляет войну без корпуса на границе', () {
@@ -172,10 +169,7 @@ void main() {
       attackerId: 'BBB',
       defenderId: 'CCC',
       startDay: 0,
-      goal: const WarGoal(
-        type: WarGoalType.reparations,
-        text: 'Репарации',
-      ),
+      goal: const WarGoal(type: WarGoalType.reparations, text: 'Репарации'),
     ).copyWith(fullOccupationSince: 0);
     final state = p0World(
       player: 'AAA',
@@ -207,10 +201,7 @@ void main() {
     expect(ccc.gdp, 100);
     expect(ccc.treasury, lessThan(50));
     expect(bbb.treasury, greaterThan(20));
-    expect(
-      next.news.any((item) => item.body.contains('репараций')),
-      isTrue,
-    );
+    expect(next.news.any((item) => item.body.contains('репараций')), isTrue);
   });
 
   test('Планировщик боёв не голодает поздние войны', () {
@@ -240,7 +231,9 @@ void main() {
         neighbors: ['$attacker-1'],
         troops: 5,
       );
-      wars.add(War.start(attackerId: attacker, defenderId: defender, startDay: 0));
+      wars.add(
+        War.start(attackerId: attacker, defenderId: defender, startDay: 0),
+      );
     }
     final state = p0World(
       player: 'AAA',
@@ -250,52 +243,52 @@ void main() {
     );
 
     final next = advanceAi(state);
-    final withBattles = next.wars
-        .where((war) => war.battles.isNotEmpty)
-        .length;
+    final withBattles = next.wars.where((war) => war.battles.isNotEmpty).length;
 
     expect(withBattles, greaterThanOrEqualTo(3));
   });
 
-  test('индекс влияния учитывает абсолютную экономику, а не только доход на душу', () {
-    final smallRich = p0Country('BBB', gdp: 100).copyWith(population: 1);
-    final bigPoor = p0Country('AAA', gdp: 1000).copyWith(population: 1000);
-    final state = p0World(
-      player: 'AAA',
-      countries: {'AAA': bigPoor, 'BBB': smallRich},
-      regions: {
-        'AAA-1': p0Region('AAA-1', country: 'AAA', neighbors: [], gdp: 1000),
-        'BBB-1': p0Region('BBB-1', country: 'BBB', neighbors: [], gdp: 100),
-      },
-    );
+  test(
+    'индекс влияния учитывает абсолютную экономику, а не только доход на душу',
+    () {
+      final smallRich = p0Country('BBB', gdp: 100).copyWith(population: 1);
+      final bigPoor = p0Country('AAA', gdp: 1000).copyWith(population: 1000);
+      final state = p0World(
+        player: 'AAA',
+        countries: {'AAA': bigPoor, 'BBB': smallRich},
+        regions: {
+          'AAA-1': p0Region('AAA-1', country: 'AAA', neighbors: [], gdp: 1000),
+          'BBB-1': p0Region('BBB-1', country: 'BBB', neighbors: [], gdp: 100),
+        },
+      );
 
-    final ranking = buildWorldRanking(state);
-    expect(ranking.scoreOf('AAA')!.rank, 1);
-    expect(
-      ranking.scoreOf('AAA')!.economy,
-      greaterThan(ranking.scoreOf('BBB')!.economy),
-    );
-  });
+      final ranking = buildWorldRanking(state);
+      expect(ranking.scoreOf('AAA')!.rank, 1);
+      expect(
+        ranking.scoreOf('AAA')!.economy,
+        greaterThan(ranking.scoreOf('BBB')!.economy),
+      );
+    },
+  );
 
   test('журнал решений ИИ переживает сохранение', () {
-    final state = p0World(
-      player: 'AAA',
-      countries: {'AAA': p0Country('AAA')},
-      regions: {
-        'AAA-1': p0Region('AAA-1', country: 'AAA', neighbors: []),
-      },
-    ).copyWith(
-      aiDecisions: const [
-        AiDecisionRecord(
-          day: 3,
-          countryId: 'AAA',
-          action: 'war',
-          targetId: 'BBB',
-          summary: 'Тестовое решение',
-          factors: [AiDecisionFactor('Перевес', 5)],
-        ),
-      ],
-    );
+    final state =
+        p0World(
+          player: 'AAA',
+          countries: {'AAA': p0Country('AAA')},
+          regions: {'AAA-1': p0Region('AAA-1', country: 'AAA', neighbors: [])},
+        ).copyWith(
+          aiDecisions: const [
+            AiDecisionRecord(
+              day: 3,
+              countryId: 'AAA',
+              action: 'war',
+              targetId: 'BBB',
+              summary: 'Тестовое решение',
+              factors: [AiDecisionFactor('Перевес', 5)],
+            ),
+          ],
+        );
 
     final decoded = SaveCodec.decode(SaveCodec.encode(state));
 

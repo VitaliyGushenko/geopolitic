@@ -1,0 +1,229 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart';
+import 'package:test/test.dart';
+
+CountryState _country(
+  String id, {
+  required double army,
+  required String capital,
+}) {
+  return CountryState(
+    id: id,
+    name: id,
+    population: 40,
+    gdp: 1000,
+    taxRate: 0.28,
+    militaryShare: 0.03,
+    socialShare: 0.12,
+    intelShare: 0.005,
+    infraShare: 0.03,
+    debt: 400,
+    treasury: 100,
+    stability: 60,
+    infrastructure: 50,
+    tech: 5,
+    manpower: 1,
+    army: army,
+    capitalRegionId: capital,
+  );
+}
+
+RegionState _region(
+  String id, {
+  required String owner,
+  required List<String> neighbors,
+  double troops = 0,
+}) {
+  return RegionState(
+    id: id,
+    name: id,
+    countryId: owner,
+    ownerId: owner,
+    neighbors: neighbors,
+    troops: troops,
+    population: 10,
+    gdp: 100,
+    unrest: 0,
+    fortification: 0,
+  );
+}
+
+WorldState _world({List<War> wars = const []}) {
+  return WorldState(
+    seed: 7,
+    day: 0,
+    playerCountryId: 'AAA',
+    countries: {
+      'AAA': _country('AAA', army: 100, capital: 'A1'),
+      'BBB': _country('BBB', army: 50, capital: 'B1'),
+    },
+    regions: {
+      'A1': _region('A1', owner: 'AAA', neighbors: ['A2'], troops: 40),
+      'A2': _region('A2', owner: 'AAA', neighbors: ['A1', 'A3'], troops: 30),
+      'A3': _region('A3', owner: 'AAA', neighbors: ['A2', 'B1'], troops: 0),
+      'B1': _region('B1', owner: 'BBB', neighbors: ['A3'], troops: 10),
+    },
+    news: const [],
+    config: EconomyConfig.defaults,
+    wars: wars,
+  );
+}
+
+WorldState _clearStaff(WorldState state) {
+  final player = state.countries[state.playerCountryId]!;
+  return state.copyWith(
+    countries: {
+      ...state.countries,
+      player.id: player.copyWith(armyMovementUsed: 0),
+    },
+  );
+}
+
+void main() {
+  group('колонны войск', () {
+    test('дальний марш идёт по соседям и прибывает через N дней', () {
+      final state = _world();
+      final result = orderArmyMove(
+        state,
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 10,
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.state.regions['A1']!.troops, 30);
+      expect(result.state.regions['A3']!.troops, 0);
+      expect(result.state.movements, hasLength(1));
+      final movement = result.state.movements.single;
+      expect(movement.path, ['A1', 'A2', 'A3']);
+      expect(movement.remainingDays, 2);
+      expect(armyReserve(result.state, 'AAA'), 30);
+
+      final dayOne = advanceArmyMovements(result.state);
+      expect(dayOne.regions['A3']!.troops, 0);
+      expect(dayOne.movements.single.remainingDays, 1);
+
+      final dayTwo = advanceArmyMovements(dayOne);
+      expect(dayTwo.regions['A3']!.troops, 10);
+      expect(dayTwo.movements, isEmpty);
+      expect(armyReserve(dayTwo, 'AAA'), 30);
+    });
+
+    test('нет пути — приказа нет', () {
+      final base = _world();
+      final blocked = base.copyWith(
+        regions: {
+          ...base.regions,
+          'A2': base.regions['A2']!.copyWith(occupierId: 'BBB'),
+        },
+      );
+
+      final result = orderArmyMove(
+        blocked,
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 5,
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.state.movements, isEmpty);
+      expect(result.message, contains('Нет пути'));
+    });
+
+    test('резерв не тратится дважды, пока колонна в пути', () {
+      final state = _world();
+      final reserveBefore = armyReserve(state, 'AAA');
+      final result = orderArmyMove(
+        state,
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 10,
+        fromReserve: true,
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.state.regions['A1']!.troops, 40);
+      expect(armyReserve(result.state, 'AAA'), reserveBefore - 10);
+      expect(armyInTransit(result.state, 'AAA'), 10);
+
+      final again = orderArmyMove(
+        result.state,
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 25,
+        fromReserve: true,
+        ignoreDailyLimit: true,
+      );
+      expect(again.ok, isFalse);
+    });
+
+    test('фронт равномерно распределяет армию и не дублирует приказ', () {
+      final state = _world();
+      final result = formFront(
+        state,
+        countryId: 'AAA',
+        targetRegionIds: ['A1', 'A2', 'A3'],
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.state.movements, isNotEmpty);
+      expect(result.state.countries['AAA']!.armyMovementUsed, greaterThan(0));
+
+      var next = result.state;
+      for (var day = 0; day < 3; day += 1) {
+        next = advanceArmyMovements(next);
+      }
+      expect(next.regions['A1']!.troops, closeTo(100 / 3, 0.6));
+      expect(next.regions['A2']!.troops, closeTo(100 / 3, 0.6));
+      expect(next.regions['A3']!.troops, closeTo(100 / 3, 0.6));
+      expect(next.movements, isEmpty);
+
+      final repeated = formFront(
+        _clearStaff(next),
+        countryId: 'AAA',
+        targetRegionIds: ['A1', 'A2', 'A3'],
+      );
+      expect(repeated.ok, isTrue);
+      expect(repeated.state.movements, isEmpty);
+      expect(repeated.message, contains('уже сбалансирован'));
+    });
+
+    test('ИИ перебрасывает войска теми же колоннами, а не телепортом', () {
+      final state = _world(
+        wars: [War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],
+      );
+      final next = deployArmyToWarFronts(state, 'AAA');
+
+      expect(next.movements, isNotEmpty);
+      expect(next.regions['A3']!.troops, 0);
+      expect(next.countries['AAA']!.armyMovementUsed, greaterThan(0));
+
+      final arrived = advanceArmyMovements(
+        advanceArmyMovements(advanceArmyMovements(next)),
+      );
+      expect(arrived.regions['A3']!.troops, greaterThan(0));
+    });
+
+    test('колонны переживают сохранение', () {
+      final moved = orderArmyMove(
+        _world(),
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 12,
+      ).state;
+
+      final decoded = SaveCodec.decode(SaveCodec.encode(moved));
+
+      expect(decoded.movements, hasLength(1));
+      final movement = decoded.movements.single;
+      expect(movement.troops, 12);
+      expect(movement.path, ['A1', 'A2', 'A3']);
+      expect(movement.remainingDays, 2);
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+    });
+  });
+}

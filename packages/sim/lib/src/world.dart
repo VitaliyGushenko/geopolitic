@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'ai.dart';
 import 'alliances.dart';
+import 'army_orders.dart';
 import 'diplomacy.dart';
 import 'economy.dart';
 import 'endgame.dart';
@@ -51,8 +52,7 @@ WorldTickResult advanceDay(WorldState state) {
     }
     if (region.rebelControl) {
       rebelLossByCountry[region.ownerId] =
-          (rebelLossByCountry[region.ownerId] ?? 0) +
-          region.gdp * 0.50 / 365;
+          (rebelLossByCountry[region.ownerId] ?? 0) + region.gdp * 0.50 / 365;
     }
     unrestSumByCountry[region.ownerId] =
         (unrestSumByCountry[region.ownerId] ?? 0) + region.unrest;
@@ -176,13 +176,11 @@ WorldTickResult advanceDay(WorldState state) {
   );
   next = _expireDiplomacy(next, nextDay);
   next = _expireIntel(next, nextDay);
+  next = advanceArmyMovements(next);
   next = advanceWarDay(next, nextDay);
   next = advanceAlliances(
     next,
-    threatenedIds: {
-      ..._threatenedIds(next),
-      ..._coalitionThreatenedIds(next),
-    },
+    threatenedIds: {..._threatenedIds(next), ..._coalitionThreatenedIds(next)},
   );
   next = advanceAllianceWarJoins(next);
   next = maybeAiOffensiveAllianceJoins(next);
@@ -209,7 +207,8 @@ WorldTickResult advanceDay(WorldState state) {
 /// Сохраняет важные события дня в долгую хронику, не обрезая её до 80.
 WorldState _archiveChronicle(WorldState state) {
   final keys = {
-    for (final item in state.chronicle) '${item.day}|${item.title}|${item.body}',
+    for (final item in state.chronicle)
+      '${item.day}|${item.title}|${item.body}',
   };
   final additions = state.news
       .where(
@@ -221,9 +220,10 @@ WorldState _archiveChronicle(WorldState state) {
       .toList(growable: false);
   if (additions.isEmpty) return state;
   return state.copyWith(
-    chronicle: [...additions, ...state.chronicle].take(400).toList(
-      growable: false,
-    ),
+    chronicle: [
+      ...additions,
+      ...state.chronicle,
+    ].take(400).toList(growable: false),
   );
 }
 

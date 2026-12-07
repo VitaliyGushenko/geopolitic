@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'alliances.dart';
+import 'army_orders.dart';
 import 'decisions.dart';
 import 'diplomacy.dart';
 import 'mobilization.dart';
@@ -406,62 +407,25 @@ WorldState aiConcentrateAgainst(
   if (country == null || countryId == threatId) return state;
 
   final border = <String>[];
-  final interior = <String>[];
   for (final region in state.regions.values) {
     if (region.controllerId != countryId) continue;
-    var borders = false;
     for (final neighborId in region.neighbors) {
       if (state.regions[neighborId]?.controllerId == threatId) {
-        borders = true;
+        border.add(region.id);
         break;
       }
     }
-    (borders ? border : interior).add(region.id);
   }
   if (border.isEmpty) return state;
 
-  var capacity = country.armyMovementRemaining;
-  if (capacity <= 0) return state;
-
-  // Сначала в бой идёт резерв, потом половина внутренних гарнизонов.
-  final fromReserve = math.min(armyReserve(state, countryId), capacity);
-  capacity -= fromReserve;
-  final pulled = <String, double>{};
-  var fromInterior = 0.0;
-  interior.sort(
-    (a, b) => state.regions[b]!.troops.compareTo(state.regions[a]!.troops),
-  );
-  for (final id in interior) {
-    if (capacity <= 0) break;
-    final amount = math.min(state.regions[id]!.troops * 0.5, capacity);
-    if (amount <= 0) continue;
-    pulled[id] = amount;
-    fromInterior += amount;
-    capacity -= amount;
-  }
-  final moved = fromReserve + fromInterior;
-  if (moved <= 0) return state;
-
-  final perBorder = moved / border.length;
-  final regions = <String, RegionState>{...state.regions};
-  for (final id in border) {
-    final region = regions[id]!;
-    regions[id] = region.copyWith(troops: region.troops + perBorder);
-  }
-  for (final entry in pulled.entries) {
-    final region = regions[entry.key]!;
-    regions[entry.key] = region.copyWith(troops: region.troops - entry.value);
-  }
-
-  return state.copyWith(
-    regions: regions,
-    countries: {
-      ...state.countries,
-      countryId: country.copyWith(
-        armyMovementUsed: country.armyMovementUsed + moved,
-      ),
-    },
-  );
+  // Сосредоточение идёт теми же колоннами, что и у игрока: без телепорта.
+  // 35% армии на границу — это угроза, а не всеобщая война.
+  return formFront(
+    state,
+    countryId: countryId,
+    targetRegionIds: border.take(8).toList(growable: false),
+    share: 0.35,
+  ).state;
 }
 
 /// Официальное письмо игроку с требованием отвести войска от границы.

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'alliances.dart';
+import 'army_orders.dart';
 import 'diplomacy.dart';
 import 'geography.dart';
 import 'memory.dart';
@@ -359,8 +360,9 @@ List<RegionState> warOccupiedRegions(
 bool atWar(WorldState state, String a, String b) =>
     warBetween(state, a, b) != null;
 
-final Expando<Map<String, bool>> _borderCache =
-    Expando<Map<String, bool>>('sharesBorder');
+final Expando<Map<String, bool>> _borderCache = Expando<Map<String, bool>>(
+  'sharesBorder',
+);
 
 bool sharesBorder(WorldState state, String a, String b) {
   final cache = _borderCache[state] ??= {};
@@ -443,80 +445,49 @@ WorldState deployArmyToWarFronts(
   final country = state.countries[countryId];
   if (country == null || country.collapsed || !country.sovereign) return state;
   if (!state.wars.any((war) => war.involves(countryId))) return state;
+  // Не плодим десятки колонн: ждём, пока текущие дойдут.
+  final active = state.movements
+      .where((movement) => movement.countryId == countryId)
+      .length;
+  if (active >= 12) return state;
 
   var fronts = warFrontRegions(state, countryId);
   if (fronts.isEmpty) {
-    // Морская война без общей границы: распределяем резерв по своим
-    // регионам, чтобы у морских десантов был источник войск.
+    // Морская война без общей границы: собираем войска в портах.
     if (isLandlockedCountry(state, countryId)) return state;
     fronts =
-        state.regions.values
-            .where((region) => region.controllerId == countryId)
-            .toList(growable: false)
-          ..sort((a, b) => b.troops.compareTo(a.troops));
-    if (fronts.isEmpty) return state;
-    fronts = fronts.take(12).toList(growable: false);
-  }
-
-  final frontIds = {for (final region in fronts) region.id};
-  var deployed = 0.0;
-  for (final region in state.regions.values) {
-    if (region.controllerId == countryId) deployed += region.troops;
-  }
-  final targetFront = country.army * (emergency ? 0.70 : 0.85);
-  final need = math.max(0.0, targetFront - deployed);
-  if (need <= 0.01) return state;
-
-  final capacity = country.armyMovementRemaining * (emergency ? 1.5 : 1.0);
-  if (capacity <= 0.01) return state;
-
-  var remaining = math.min(need, capacity);
-  final reserve = armyReserve(state, countryId);
-  final fromReserve = math.min(reserve, remaining);
-  remaining -= fromReserve;
-  var moved = fromReserve;
-
-  final regions = <String, RegionState>{...state.regions};
-  // Резерв не привязан к региону: просто добавляем его на фронт.
-  // Если резерва не хватило, забираем до 60% внутренних гарнизонов.
-  if (remaining > 0.01) {
-    final interior =
         state.regions.values
             .where(
               (region) =>
                   region.controllerId == countryId &&
-                  !frontIds.contains(region.id) &&
-                  region.troops > 0,
+                  region.isCoastal &&
+                  region.isPort,
             )
             .toList(growable: false)
-          ..sort((a, b) => b.troops.compareTo(a.troops));
-    for (final region in interior) {
-      if (remaining <= 0.01) break;
-      final pull = math.min(region.troops * 0.6, remaining);
-      if (pull <= 0.01) continue;
-      regions[region.id] = region.copyWith(troops: region.troops - pull);
-      remaining -= pull;
-      moved += pull;
+          ..sort((a, b) => b.gdp.compareTo(a.gdp));
+    if (fronts.isEmpty) {
+      fronts =
+          state.regions.values
+              .where(
+                (region) =>
+                    region.controllerId == countryId && region.isCoastal,
+              )
+              .toList(growable: false)
+            ..sort((a, b) => b.gdp.compareTo(a.gdp));
     }
+    if (fronts.isEmpty) return state;
   }
 
-  if (moved <= 0.01) return state;
-
-  final perFront = moved / fronts.length;
-  for (final front in fronts) {
-    final current = regions[front.id] ?? front;
-    regions[front.id] = current.copyWith(troops: current.troops + perFront);
-  }
-
-  return state.copyWith(
-    regions: regions,
-    countries: {
-      ...state.countries,
-      countryId: country.copyWith(
-        armyMovementUsed: country.armyMovementUsed + moved,
-      ),
-    },
-  );
+  final targets = fronts
+      .take(8)
+      .map((region) => region.id)
+      .toList(growable: false);
+  return formFront(
+    state,
+    countryId: countryId,
+    targetRegionIds: targets,
+    share: emergency ? 0.70 : 0.85,
+  ).state;
 }
 
 String? warDeclarationBlockBetween(
@@ -1111,15 +1082,7 @@ List<AttackOption> attackOptionsFromRegion(
 }
 
 double armyReserve(WorldState state, String countryId) {
-  final country = state.countries[countryId];
-  if (country == null) return 0;
-  var deployed = 0.0;
-  for (final region in state.regions.values) {
-    if (region.controllerId == countryId) {
-      deployed += region.troops;
-    }
-  }
-  return math.max(0.0, country.army - deployed);
+  return armyReserveFor(state, countryId);
 }
 
 /// Гарантирует, что сумма гарнизонов не превышает общую армию страны.
@@ -1127,30 +1090,7 @@ double armyReserve(WorldState state, String countryId) {
 /// Нужен после событий, потерь и передачи регионов: иначе в UI можно
 /// получить резерв 0 при «отрицательной» разнице и некорректные гарнизоны.
 WorldState normalizeArmyDeployment(WorldState state, String countryId) {
-  final country = state.countries[countryId];
-  if (country == null) return state;
-  var deployed = 0.0;
-  for (final region in state.regions.values) {
-    if (region.controllerId == countryId) deployed += region.troops;
-  }
-  if (deployed <= country.army + 1e-9) return state;
-
-  var excess = deployed - country.army;
-  final regions = <String, RegionState>{...state.regions};
-  final owned =
-      regions.values
-          .where(
-            (region) => region.controllerId == countryId && region.troops > 0,
-          )
-          .toList(growable: false)
-        ..sort((a, b) => b.troops.compareTo(a.troops));
-  for (final region in owned) {
-    if (excess <= 1e-9) break;
-    final cut = math.min(region.troops, excess);
-    regions[region.id] = region.copyWith(troops: region.troops - cut);
-    excess -= cut;
-  }
-  return state.copyWith(regions: regions);
+  return normalizeArmyDeploymentFor(state, countryId);
 }
 
 WorldState setRegionTroops(WorldState state, String regionId, double troops) {
@@ -1189,77 +1129,17 @@ RedeployOutcome redeployTroops(
   String targetRegionId,
   double troops,
 ) {
-  final source = state.regions[sourceRegionId];
-  final target = state.regions[targetRegionId];
-  if (source == null || target == null) {
-    return RedeployOutcome(
-      state: state,
-      ok: false,
-      message: 'Регион не найден',
-    );
-  }
-  if (sourceRegionId == targetRegionId) {
-    return RedeployOutcome(
-      state: state,
-      ok: false,
-      message: 'Выбери другой регион',
-    );
-  }
-  if (source.controllerId != state.playerCountryId ||
-      target.controllerId != state.playerCountryId) {
-    return RedeployOutcome(
-      state: state,
-      ok: false,
-      message: 'Передислокация возможна только между своими регионами',
-    );
-  }
-  final remaining = state.player.armyMovementRemaining;
-  if (remaining <= 0) {
-    return RedeployOutcome(
-      state: state,
-      ok: false,
-      message: 'Дневной лимит перемещения исчерпан',
-    );
-  }
-  final requested = troops.clamp(0.0, source.troops);
-  if (requested > remaining + 1e-9) {
-    return RedeployOutcome(
-      state: state,
-      ok: false,
-      message: 'За день можно переместить не более ${_troops(remaining)}',
-    );
-  }
-  final amount = requested;
-  if (amount <= 0) {
-    return RedeployOutcome(
-      state: state,
-      ok: false,
-      message: 'Нужно выбрать количество войск',
-    );
-  }
-
-  var next = _updateRegion(
+  final result = orderArmyMove(
     state,
-    sourceRegionId,
-    (current) => current.copyWith(troops: current.troops - amount),
-  );
-  next = _updateRegion(
-    next,
-    targetRegionId,
-    (current) => current.copyWith(troops: current.troops + amount),
-  );
-  next = _updateCountry(
-    next,
-    state.playerCountryId,
-    (current) =>
-        current.copyWith(armyMovementUsed: current.armyMovementUsed + amount),
+    countryId: state.playerCountryId,
+    sourceRegionId: sourceRegionId,
+    targetRegionId: targetRegionId,
+    troops: troops,
   );
   return RedeployOutcome(
-    state: next,
-    ok: true,
-    message:
-        'Переброшено ${_troops(amount)} из ${source.name} '
-        'в ${target.name}.',
+    state: result.state,
+    ok: result.ok,
+    message: result.message,
   );
 }
 
@@ -1305,10 +1185,7 @@ RegionState? _bestSourceRegion(WorldState state, War war, RegionState target) {
 }
 
 /// Вклад состава армии в наступательную или оборонительную мощь.
-double armyCompositionBonus(
-  CountryState? country, {
-  required bool attack,
-}) {
+double armyCompositionBonus(CountryState? country, {required bool attack}) {
   final composition = country?.armyComposition ?? const {};
   if (composition.isEmpty) return 1.0;
   double value(String key) => composition[key] ?? 0;
@@ -1893,13 +1770,10 @@ int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
       .round();
   final ownExhaustion = (warExhaustion(state, war, state.playerCountryId) * 20)
       .round();
-  final enemyExhaustion = (warExhaustion(state, war, enemyLeader) * 20)
-      .round();
-  final enemyDebt =
-      ((state.countries[enemyLeader]?.debtRatio ?? 0) * 10).round().clamp(
-        0,
-        15,
-      );
+  final enemyExhaustion = (warExhaustion(state, war, enemyLeader) * 20).round();
+  final enemyDebt = ((state.countries[enemyLeader]?.debtRatio ?? 0) * 10)
+      .round()
+      .clamp(0, 15);
   final warPressure = enemyExhaustion + enemyDebt - ownExhaustion;
   switch (offer) {
     case PeaceOffer.whitePeace:

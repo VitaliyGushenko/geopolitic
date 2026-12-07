@@ -226,12 +226,14 @@ void main() {
       final warned = advanceTension(state);
       final next = advanceTension(warned.copyWith(day: 13));
 
+      expect(next.movements, isNotEmpty);
+      final arrived = advanceArmyMovements(next);
       expect(
-        next.regions['BBB-1']!.troops,
+        arrived.regions['BBB-1']!.troops,
         greaterThan(state.regions['BBB-1']!.troops),
       );
       expect(
-        next.regions['BBB-2']!.troops,
+        arrived.regions['BBB-2']!.troops,
         lessThan(state.regions['BBB-2']!.troops),
       );
       expect(
