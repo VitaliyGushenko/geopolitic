@@ -77,6 +77,22 @@ class RedeployOutcome {
   final String message;
 }
 
+class GarrisonOutcome {
+  const GarrisonOutcome({
+    required this.state,
+    required this.ok,
+    required this.message,
+    this.days = 0,
+    this.instant = false,
+  });
+
+  final WorldState state;
+  final bool ok;
+  final String message;
+  final int days;
+  final bool instant;
+}
+
 class FortificationOutcome {
   const FortificationOutcome({
     required this.state,
@@ -1101,34 +1117,147 @@ WorldState normalizeArmyDeployment(WorldState state, String countryId) {
   return normalizeArmyDeploymentFor(state, countryId);
 }
 
-WorldState setRegionTroops(WorldState state, String regionId, double troops) {
+GarrisonOutcome setRegionTroops(
+  WorldState state,
+  String regionId,
+  double troops,
+) {
   final region = state.regions[regionId];
   if (region == null || region.controllerId != state.playerCountryId) {
-    return state;
+    return GarrisonOutcome(
+      state: state,
+      ok: false,
+      message: 'Регион не найден или не ваш',
+    );
   }
-  final country = state.player;
-  final remaining = country.armyMovementRemaining;
-  if (remaining <= 0) return state;
+  final staging = stagingRegionFor(state, state.playerCountryId);
+  if (staging == null) {
+    return GarrisonOutcome(
+      state: state,
+      ok: false,
+      message: 'Нет своего региона для сбора резерва',
+    );
+  }
+  final remaining = state.player.armyMovementRemaining;
+  if (remaining <= 0) {
+    return GarrisonOutcome(
+      state: state,
+      ok: false,
+      message: 'Дневной лимит перемещения исчерпан',
+    );
+  }
 
-  final reserve = armyReserve(state, state.playerCountryId);
-  final maxTroops = region.troops + math.min(reserve, remaining);
-  final minTroops = math.max(0.0, region.troops - remaining);
-  final value = troops.clamp(minTroops, maxTroops);
-  final delta = (value - region.troops).abs();
-  if (delta <= 0) return state;
+  final delta = troops - region.troops;
+  if (delta.abs() <= 0.001) {
+    return GarrisonOutcome(
+      state: state,
+      ok: false,
+      message: 'Гарнизон не изменится',
+    );
+  }
 
-  var next = _updateRegion(
+  if (delta > 0) {
+    final available = math.min(
+      armyReserve(state, state.playerCountryId),
+      remaining,
+    );
+    final amount = math.min(delta, available);
+    if (amount <= 0.001) {
+      return GarrisonOutcome(
+        state: state,
+        ok: false,
+        message: 'Нет доступного резерва или лимита перемещения',
+      );
+    }
+    if (regionId == staging) {
+      var next = _updateRegion(
+        state,
+        regionId,
+        (current) => current.copyWith(troops: current.troops + amount),
+      );
+      next = _updateCountry(
+        next,
+        state.playerCountryId,
+        (current) => current.copyWith(
+          armyMovementUsed: current.armyMovementUsed + amount,
+        ),
+      );
+      return GarrisonOutcome(
+        state: next,
+        ok: true,
+        message:
+            'Гарнизон: ${(region.troops + amount).toStringAsFixed(1)} тыс. '
+            '(резерв уже в этом регионе)',
+        instant: true,
+      );
+    }
+    final result = orderArmyMove(
+      state,
+      countryId: state.playerCountryId,
+      sourceRegionId: staging,
+      targetRegionId: regionId,
+      troops: amount,
+      fromReserve: true,
+    );
+    return GarrisonOutcome(
+      state: result.state,
+      ok: result.ok,
+      message: result.message,
+      days: _movementDays(result.state, result.movementIds),
+    );
+  }
+
+  final amount = math.min(region.troops - troops, remaining);
+  if (amount <= 0.001) {
+    return GarrisonOutcome(
+      state: state,
+      ok: false,
+      message: 'В гарнизоне нет доступных войск',
+    );
+  }
+  if (regionId == staging) {
+    var next = _updateRegion(
+      state,
+      regionId,
+      (current) => current.copyWith(troops: current.troops - amount),
+    );
+    next = _updateCountry(
+      next,
+      state.playerCountryId,
+      (current) =>
+          current.copyWith(armyMovementUsed: current.armyMovementUsed + amount),
+    );
+    return GarrisonOutcome(
+      state: next,
+      ok: true,
+      message:
+          'В резерв возвращено ${amount.toStringAsFixed(1)} тыс. '
+          '(регион сбора резерва)',
+      instant: true,
+    );
+  }
+  final result = orderArmyMove(
     state,
-    regionId,
-    (current) => current.copyWith(troops: value),
+    countryId: state.playerCountryId,
+    sourceRegionId: regionId,
+    targetRegionId: staging,
+    troops: amount,
+    toReserve: true,
   );
-  next = _updateCountry(
-    next,
-    state.playerCountryId,
-    (current) =>
-        current.copyWith(armyMovementUsed: current.armyMovementUsed + delta),
+  return GarrisonOutcome(
+    state: result.state,
+    ok: result.ok,
+    message: result.message,
+    days: _movementDays(result.state, result.movementIds),
   );
-  return next;
+}
+
+int _movementDays(WorldState state, List<String> ids) {
+  if (ids.isEmpty) return 0;
+  for (final movement in state.movements) {
+    if (movement.id == ids.first) return movement.remainingDays;
+  }
+  return 0;
 }
 
 RedeployOutcome redeployTroops(

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 27;
+const int currentSaveSchemaVersion = 28;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -3199,6 +3199,7 @@ class ArmyMovement {
     this.warId = '',
     this.attackOnArrival = false,
     this.fromReserve = false,
+    this.toReserve = false,
   });
 
   final String id;
@@ -3236,6 +3237,10 @@ class ArmyMovement {
 
   /// Колонна вышла из резерва, а не из гарнизона.
   final bool fromReserve;
+
+  /// Колонна возвращается в резерв: по прибытии растворяется в нём,
+  /// а не входит в гарнизон.
+  final bool toReserve;
 
   bool get isComplete => path.isEmpty || pathIndex >= path.length - 1;
 
@@ -3281,6 +3286,7 @@ class ArmyMovement {
     int? arrivalDay,
     String? warId,
     bool? attackOnArrival,
+    bool? toReserve,
   }) {
     return ArmyMovement(
       id: id,
@@ -3298,6 +3304,7 @@ class ArmyMovement {
       warId: warId ?? this.warId,
       attackOnArrival: attackOnArrival ?? this.attackOnArrival,
       fromReserve: fromReserve,
+      toReserve: toReserve ?? this.toReserve,
     );
   }
 
@@ -3317,6 +3324,7 @@ class ArmyMovement {
     'warId': warId,
     'attackOnArrival': attackOnArrival,
     'fromReserve': fromReserve,
+    'toReserve': toReserve,
   };
 
   factory ArmyMovement.fromJson(Map<String, dynamic> json) {
@@ -3348,6 +3356,7 @@ class ArmyMovement {
       warId: json['warId']?.toString() ?? '',
       attackOnArrival: json['attackOnArrival'] == true,
       fromReserve: json['fromReserve'] == true,
+      toReserve: json['toReserve'] == true,
     );
   }
 }

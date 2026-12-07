@@ -50,6 +50,14 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
     }
     final reserve = widget.controller.armyReserve;
     final movement = widget.controller.armyMovementRemaining;
+    final staging = widget.controller.stagingRegionId;
+    final isStaging = staging == widget.regionId;
+    final marchDays = staging.isEmpty || isStaging
+        ? 0
+        : widget.controller.marchDaysBetween(
+            _mode == GarrisonMode.replenish ? staging : widget.regionId,
+            _mode == GarrisonMode.replenish ? widget.regionId : staging,
+          );
     final maxAmount =
         (_mode == GarrisonMode.replenish
                 ? math.min(reserve, movement)
@@ -126,11 +134,41 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _Info(label: 'После', value: '${_num(after)} тыс.'),
+                  child: _Info(
+                    label: isStaging ? 'После' : 'После прибытия',
+                    value: '${_num(after)} тыс.',
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 4),
+            if (staging.isEmpty)
+              const Text(
+                'Нет своего региона для сбора резерва.',
+                style: TextStyle(color: Color(0xFFC0392B), fontSize: 12),
+              )
+            else if (isStaging)
+              Text(
+                'Резерв находится здесь — изменение мгновенное.',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.55),
+                  fontSize: 11,
+                ),
+              )
+            else
+              Text(
+                _mode == GarrisonMode.replenish
+                    ? 'Колонна пойдёт из '
+                          '${widget.controller.regionName(staging)} · '
+                          '$marchDays дн.'
+                    : 'Колонна вернётся в резерв через '
+                          '${widget.controller.regionName(staging)} · '
+                          '$marchDays дн.',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.55),
+                  fontSize: 11,
+                ),
+              ),
             if (maxAmount <= 0)
               Text(
                 _mode == GarrisonMode.replenish
@@ -193,7 +231,7 @@ class _GarrisonDialogState extends State<_GarrisonDialog> {
                     ..hideCurrentSnackBar()
                     ..showSnackBar(SnackBar(content: Text(message)));
                 },
-          child: const Text('Применить'),
+          child: Text(isStaging ? 'Применить' : 'Отправить'),
         ),
       ],
     );

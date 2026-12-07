@@ -1269,6 +1269,22 @@ class GameController extends ChangeNotifier {
 
   double get armyMovementCapacity => _state.player.armyMovementCapacity;
 
+  /// Регион сбора резерва: столица или крупнейший свой регион.
+  String get stagingRegionId =>
+      sim.stagingRegionFor(_state, _state.playerCountryId) ?? '';
+
+  /// Оценка марша между своими регионами в днях.
+  int marchDaysBetween(String fromRegionId, String toRegionId) {
+    final path = sim.findArmyPath(
+      _state,
+      _state.playerCountryId,
+      fromRegionId,
+      toRegionId,
+    );
+    if (path == null || path.length <= 1) return 0;
+    return path.length - 1;
+  }
+
   double armyOf(String countryId) => _state.countries[countryId]?.army ?? 0;
 
   int militaryAlliesCount(String countryId) => sim
@@ -1279,11 +1295,10 @@ class GameController extends ChangeNotifier {
   double regionTroops(String regionId) => _state.regions[regionId]?.troops ?? 0;
 
   String setRegionTroops(String regionId, double troops) {
-    final before = _state.regions[regionId]?.troops ?? 0;
-    _state = sim.setRegionTroops(_state, regionId, troops);
+    final outcome = sim.setRegionTroops(_state, regionId, troops);
+    _state = outcome.state;
     notifyListeners();
-    final after = _state.regions[regionId]?.troops ?? before;
-    return 'Гарнизон: ${after.toStringAsFixed(1)} тыс.';
+    return outcome.message;
   }
 
   sim.RedeployOutcome redeployTroops(

@@ -187,6 +187,7 @@ ArmyOrderResult orderArmyMove(
   required String targetRegionId,
   required double troops,
   bool fromReserve = false,
+  bool toReserve = false,
   bool ignoreDailyLimit = false,
   bool consumeStaff = true,
 }) {
@@ -219,6 +220,13 @@ ArmyOrderResult orderArmyMove(
       state: state,
       ok: false,
       message: 'Колонне нужна другая цель',
+    );
+  }
+  if (fromReserve && toReserve) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Колонна не может одновременно выходить из резерва и в него',
     );
   }
   if (troops <= 0.001) {
@@ -289,6 +297,7 @@ ArmyOrderResult orderArmyMove(
     startDay: state.day,
     arrivalDay: state.day + math.max(1, path.length - 1),
     fromReserve: fromReserve,
+    toReserve: toReserve,
   );
   next = next.copyWith(
     movements: [...next.movements, movement].take(200).toList(growable: false),
@@ -303,12 +312,13 @@ ArmyOrderResult orderArmyMove(
   }
 
   final days = movement.remainingDays;
+  final destinationLabel = toReserve ? 'резерв' : target.name;
   return ArmyOrderResult(
     state: next,
     ok: true,
     message:
         'Колонна вышла: ${troops.toStringAsFixed(1)} тыс. '
-        'из ${source.name} в ${target.name}, в пути $days дн.',
+        'из ${source.name} в $destinationLabel, в пути $days дн.',
     movementIds: [movement.id],
   );
 }
@@ -608,8 +618,10 @@ WorldState advanceArmyMovements(WorldState state) {
     final currentRegion = regions[original.currentRegionId];
     if (currentRegion == null ||
         currentRegion.controllerId != original.countryId) {
-      _returnMovement(regions, countries, original);
-      affected.add(original.countryId);
+      if (!original.toReserve) {
+        _returnMovement(regions, countries, original);
+        affected.add(original.countryId);
+      }
       changed = true;
       continue;
     }
@@ -631,8 +643,10 @@ WorldState advanceArmyMovements(WorldState state) {
           movement.destinationRegionId,
         );
         if (path == null) {
-          _returnMovement(regions, countries, movement);
-          affected.add(movement.countryId);
+          if (!movement.toReserve) {
+            _returnMovement(regions, countries, movement);
+            affected.add(movement.countryId);
+          }
           movement = movement.copyWith(troops: 0);
           break;
         }
@@ -656,6 +670,12 @@ WorldState advanceArmyMovements(WorldState state) {
       continue;
     }
     if (pathIndex >= movement.path.length - 1) {
+      if (movement.toReserve) {
+        // Войска вернулись в резерв: они уже не в гарнизоне, поэтому
+        // достаточно убрать колонну. Резерв пересчитается сам.
+        changed = true;
+        continue;
+      }
       final destination = regions[movement.destinationRegionId];
       if (destination != null &&
           destination.controllerId == movement.countryId) {

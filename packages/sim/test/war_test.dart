@@ -457,19 +457,53 @@ void main() {
       expect(state.player.armyMovementCapacity, 15);
 
       final reduced = setRegionTroops(state, 'AAA-1', 60);
-      expect(reduced.regions['AAA-1']!.troops, 85);
-      expect(armyReserve(reduced, 'AAA'), 15);
-      expect(reduced.player.armyMovementRemaining, 0);
+      expect(reduced.ok, isTrue);
+      expect(reduced.instant, isTrue);
+      expect(reduced.state.regions['AAA-1']!.troops, 85);
+      expect(armyReserve(reduced.state, 'AAA'), 15);
+      expect(reduced.state.player.armyMovementRemaining, 0);
 
-      final fresh = reduced.copyWith(
+      final fresh = reduced.state.copyWith(
         countries: {
-          ...reduced.countries,
-          'AAA': reduced.player.copyWith(armyMovementUsed: 0),
+          ...reduced.state.countries,
+          'AAA': reduced.state.player.copyWith(armyMovementUsed: 0),
         },
       );
       final deployed = setRegionTroops(fresh, 'AAA-2', 10);
-      expect(deployed.regions['AAA-2']!.troops, 10);
-      expect(armyReserve(deployed, 'AAA'), 5);
+      expect(deployed.ok, isTrue);
+      expect(deployed.instant, isFalse);
+      expect(deployed.state.regions['AAA-2']!.troops, 0);
+      expect(deployed.state.movements, hasLength(1));
+      expect(deployed.state.movements.single.toReserve, isFalse);
+      expect(armyReserve(deployed.state, 'AAA'), 5);
+
+      final arrived = advanceArmyMovements(deployed.state);
+      expect(arrived.regions['AAA-2']!.troops, 10);
+      expect(arrived.movements, isEmpty);
+    });
+
+    test('возврат в резерв идёт маршем, а не телепортом', () {
+      final base = warWorld();
+      final state = base.copyWith(
+        regions: {
+          ...base.regions,
+          'AAA-1': base.regions['AAA-1']!.copyWith(troops: 90),
+          'AAA-2': base.regions['AAA-2']!.copyWith(troops: 10),
+        },
+      );
+      final beforeReserve = armyReserve(state, 'AAA');
+      final outcome = setRegionTroops(state, 'AAA-2', 0);
+
+      expect(outcome.ok, isTrue);
+      expect(outcome.instant, isFalse);
+      expect(outcome.state.regions['AAA-2']!.troops, 0);
+      expect(outcome.state.movements, hasLength(1));
+      expect(outcome.state.movements.single.toReserve, isTrue);
+      expect(armyReserve(outcome.state, 'AAA'), beforeReserve);
+
+      final arrived = advanceArmyMovements(outcome.state);
+      expect(arrived.movements, isEmpty);
+      expect(armyReserve(arrived, 'AAA'), beforeReserve + 10);
     });
 
     test('передислокация создаёт колонну и не превышает дневной лимит', () {

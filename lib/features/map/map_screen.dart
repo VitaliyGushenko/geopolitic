@@ -681,7 +681,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         const SizedBox(height: 2),
                         Text(
                           '${game.regionName(movement.originRegionId)} → '
-                          '${game.regionName(movement.destinationRegionId)}',
+                          '${movement.toReserve ? 'резерв' : game.regionName(movement.destinationRegionId)}',
                           style: const TextStyle(fontSize: 11),
                         ),
                         Text(
@@ -2990,7 +2990,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 padding: const EdgeInsets.only(bottom: 2),
                 child: Text(
                   '${game.regionName(movement.originRegionId)} → '
-                  '${game.regionName(movement.destinationRegionId)} · '
+                  '${movement.toReserve ? 'резерв' : game.regionName(movement.destinationRegionId)} · '
                   '${_num(movement.troops, 1)} тыс. · '
                   '${movement.remainingDays} дн.',
                   style: TextStyle(
