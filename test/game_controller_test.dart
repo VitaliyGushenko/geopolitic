@@ -92,7 +92,7 @@ void main() {
     expect(controller.isAdvancing, isFalse);
   });
 
-  test('большой мир считается через isolate и возвращает сводку', () async {
+  test('большой мир считается и возвращает сводку', () async {
     final map = WorldMapData.fromJson(
       jsonDecode(File('assets/map/world.json').readAsStringSync())
           as Map<String, dynamic>,

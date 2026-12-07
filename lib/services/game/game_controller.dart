@@ -42,6 +42,8 @@ class GameController extends ChangeNotifier {
   sim.WorldState _state;
   sim.DaySummary? _lastSummary;
   bool _advancing = false;
+  bool _preferIsolate = false;
+  int _lastDayMs = 0;
   sim.WorldState? _rankingState;
   sim.WorldRanking? _rankingCache;
   String _rankingSignature = '';
@@ -61,6 +63,9 @@ class GameController extends ChangeNotifier {
   }
 
   bool get isAdvancing => _advancing;
+
+  /// Время последнего расчёта дня без учёта кадра ожидания.
+  int get lastDayMs => _lastDayMs;
 
   sim.CountryState get country => _state.player;
 
@@ -1301,11 +1306,8 @@ class GameController extends ChangeNotifier {
     try {
       // Даём кадру отрисовать индикатор хода до тяжёлого расчёта.
       await Future<void>.delayed(const Duration(milliseconds: 32));
-      if (_state.regions.length < 500) {
-        final result = _advanceWorld(_state);
-        _state = result.state;
-        _lastSummary = result.summary;
-      } else {
+      final watch = Stopwatch()..start();
+      if (_preferIsolate) {
         // В isolate уходит только JSON-строка, а не весь граф WorldState.
         final encoded = jsonEncode(sim.SaveCodec.encode(_state));
         final response = await compute(_advanceEncoded, encoded);
@@ -1317,7 +1319,18 @@ class GameController extends ChangeNotifier {
         _lastSummary = rawSummary is Map<String, dynamic>
             ? sim.DaySummary.fromJson(rawSummary)
             : null;
+      } else {
+        // Если расчёт на устройстве быстрый, isolate только добавляет
+        // кодирование/декодирование и даёт лишнюю задержку. Первый день
+        // измеряем и при медленном устройстве переключаемся на isolate.
+        final result = _advanceWorld(_state);
+        _state = result.state;
+        _lastSummary = result.summary;
+        if (watch.elapsedMilliseconds > 250) {
+          _preferIsolate = true;
+        }
       }
+      _lastDayMs = watch.elapsedMilliseconds;
     } finally {
       _advancing = false;
       notifyListeners();

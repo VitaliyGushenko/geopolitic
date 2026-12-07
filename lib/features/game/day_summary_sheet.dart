@@ -145,6 +145,14 @@ class _DaySummarySheet extends StatelessWidget {
                   fontSize: 12,
                 ),
               ),
+              if (controller.lastDayMs > 0)
+                Text(
+                  'Расчёт хода: ${controller.lastDayMs} мс',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.4),
+                    fontSize: 10,
+                  ),
+                ),
               if (major.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 const Text(
