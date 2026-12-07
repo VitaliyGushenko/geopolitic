@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'map_data.dart';
@@ -79,6 +78,7 @@ class WorldMapPainter extends CustomPainter {
     required this.data,
     required this.cameraScale,
     required this.colors,
+    this.revision = 0,
     this.selectedCountry,
     this.selectedRegion,
     this.playerCountryId,
@@ -103,6 +103,10 @@ class WorldMapPainter extends CustomPainter {
   final WorldMapData data;
   final double cameraScale;
   final MapColors colors;
+
+  /// Ревизия визуальных данных. Позволяет не перерисовывать карту
+  /// из-за смены гарнизона, бюджета или новостей.
+  final int revision;
   final String? selectedCountry;
   final int? selectedRegion;
   final String? playerCountryId;
@@ -743,26 +747,7 @@ class WorldMapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant WorldMapPainter oldDelegate) {
-    return oldDelegate.data != data ||
-        oldDelegate.cameraScale != cameraScale ||
-        oldDelegate.selectedCountry != selectedCountry ||
-        oldDelegate.selectedRegion != selectedRegion ||
-        oldDelegate.playerCountryId != playerCountryId ||
-        !setEquals(oldDelegate.selectedRegionIds, selectedRegionIds) ||
-        !setEquals(oldDelegate.playerRegionIds, playerRegionIds) ||
-        !mapEquals(oldDelegate.occupations, occupations) ||
-        !mapEquals(oldDelegate.owners, owners) ||
-        !mapEquals(oldDelegate.ownerBorderPaths, ownerBorderPaths) ||
-        !setEquals(oldDelegate.attackableRegionIds, attackableRegionIds) ||
-        oldDelegate.warSourceRegionId != warSourceRegionId ||
-        oldDelegate.warTargetRegionId != warTargetRegionId ||
-        oldDelegate.redeployTargetRegionId != redeployTargetRegionId ||
-        !setEquals(oldDelegate.focusCountryIds, focusCountryIds) ||
-        !mapEquals(oldDelegate.focusCountryColors, focusCountryColors) ||
-        oldDelegate.layer != layer ||
-        !mapEquals(oldDelegate.layerCountryColors, layerCountryColors) ||
-        !mapEquals(oldDelegate.layerRegionColors, layerRegionColors) ||
-        !setEquals(oldDelegate.rebelRegionIds, rebelRegionIds) ||
-        oldDelegate.drawWarArrows != drawWarArrows;
+    if (oldDelegate.cameraScale != cameraScale) return true;
+    return oldDelegate.revision != revision;
   }
 }

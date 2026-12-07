@@ -87,6 +87,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _pendingGameRefresh = false;
   bool _hintShowing = false;
   sim.WorldState? _territoryState;
+  int _territorySignature = 0;
   Map<String, String> _occupationsCache = const {};
   Map<String, String> _ownersCache = const {};
   Map<String, Set<String>> _controlledCache = const {};
@@ -1066,6 +1067,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
     if (identical(_territoryState, game.state)) return;
+    // Быстрая подпись территории: смена гарнизона, бюджета или новостей
+    // не должна пересобирать объединённые контуры стран. Path.combine —
+    // самая дорогая операция экрана карты.
+    var signature = 17;
+    for (final region in game.state.regions.values) {
+      signature = signature * 31 +
+          Object.hash(region.ownerId, region.controllerId, region.occupierId);
+    }
+    if (signature == _territorySignature) {
+      _territoryState = game.state;
+      return;
+    }
+    _territorySignature = signature;
     _territoryState = game.state;
     final occupations = <String, String>{};
     final owners = <String, String>{};
@@ -1416,6 +1430,26 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildMap(WorldMapData data) {
+    _refreshTerritoryCache();
+    _rebelRegionIds();
+    final revision = Object.hashAll([
+      _territorySignature,
+      _mapLayer,
+      _selectedCountry,
+      _selectedRegion?.index,
+      _warSourceId,
+      _warTargetId,
+      _redeployTargetId,
+      _warMode,
+      _warAction,
+      _conflictWarId,
+      _conflictCountryIds.length,
+      _focusAllianceId,
+      _rebelCache.join('|'),
+      AppColors.isDark,
+      AppSettings.instance.colorblind,
+      _mapLayer == MapLayer.political ? 0 : _game?.state.day,
+    ]);
     final troopLabels = _troopLabels();
     final attackableIds = _attackableRegionIds();
     final playerRegionIds = _hasChangedTerritory(_game?.state.playerCountryId)
@@ -1461,6 +1495,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               data: data,
                               cameraScale: _cameraScale,
                               colors: _colors!,
+                              revision: revision,
                               selectedCountry: _selectedCountry,
                               selectedRegion: _selectedRegion?.index,
                               playerCountryId: _game?.state.playerCountryId,
