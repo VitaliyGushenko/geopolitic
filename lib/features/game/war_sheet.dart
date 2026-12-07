@@ -193,7 +193,7 @@ class _WarSheetState extends State<WarSheet> {
   Widget _buildMovementSection(List<sim.ArmyMovement> movements) {
     return _WarSection(
       storageKey: 'movements',
-      title: 'Марши · ${movements.length}',
+      title: 'Марши · ${movements.length} в пути',
       icon: Icons.route_outlined,
       actionKey: const Key('movements-actions'),
       actions: [
@@ -450,7 +450,7 @@ class _WarSheetState extends State<WarSheet> {
                   const SizedBox(height: 6),
                 ],
                 Text(
-                  'Фронты: '
+                  'Фронтов: '
                   '${sim.warFrontRegions(controller.state, playerId).length}'
                   ' · до 3 боёв в день; дальние участки снабжаются хуже.',
                   style: TextStyle(
@@ -506,7 +506,7 @@ class _WarSheetState extends State<WarSheet> {
               actions: [
                 if (navalTargets.isNotEmpty)
                   _WarAction(
-                    'Высадка · ${navalTargets.length}',
+                    'Высадка · целей: ${navalTargets.length}',
                     () => _openStrategicAttack(
                       war,
                       sim.StrategicAttackMode.naval,
@@ -514,7 +514,7 @@ class _WarSheetState extends State<WarSheet> {
                   ),
                 if (expeditionTargets.isNotEmpty)
                   _WarAction(
-                    'Экспедиция · ${expeditionTargets.length}',
+                    'Экспедиция · целей: ${expeditionTargets.length}',
                     () => _openStrategicAttack(
                       war,
                       sim.StrategicAttackMode.expedition,
@@ -607,7 +607,7 @@ class _WarSheetState extends State<WarSheet> {
                 ),
               ),
               _WarAction(
-                'Репарации · '
+                'Репарации · шанс '
                 '${controller.peaceChance(war.id, sim.PeaceOffer.reparations)}%',
                 score > 0
                     ? () => _runPeace(
@@ -619,7 +619,7 @@ class _WarSheetState extends State<WarSheet> {
                     : null,
               ),
               _WarAction(
-                'Аннексия · '
+                'Аннексия · шанс '
                 '${controller.peaceChance(war.id, sim.PeaceOffer.annexOccupied)}%',
                 score >= 50 && occupied > 0
                     ? () => _runPeace(
@@ -631,7 +631,7 @@ class _WarSheetState extends State<WarSheet> {
                     : null,
               ),
               _WarAction(
-                'Демилитаризация · '
+                'Демилитаризация · шанс '
                 '${controller.peaceChance(war.id, sim.PeaceOffer.demilitarization)}%',
                 score > 20 && playerIsAttacker
                     ? () => _runPeace(
@@ -643,7 +643,7 @@ class _WarSheetState extends State<WarSheet> {
                     : null,
               ),
               _WarAction(
-                'Смена режима · '
+                'Смена режима · шанс '
                 '${controller.peaceChance(war.id, sim.PeaceOffer.regimeChange)}%',
                 score >= 55 && playerIsAttacker
                     ? () => _runPeace(
@@ -704,8 +704,8 @@ class _WarSheetState extends State<WarSheet> {
             actionKey: const Key('politics-actions'),
             actions: [
               _WarAction(
-                'Потребовать мира · ${sim.ceasefireInfluenceCost} · '
-                '${controller.ceasefireChance(war.id)}%',
+                'Потребовать мира · ${sim.ceasefireInfluenceCost} влияния · '
+                'шанс ${controller.ceasefireChance(war.id)}%',
                 controller.state.influence >= sim.ceasefireInfluenceCost
                     ? () =>
                           _runPolitics(war, controller.demandCeasefire(war.id))
@@ -713,14 +713,22 @@ class _WarSheetState extends State<WarSheet> {
               ),
               if (controller.mobilizationLevel == sim.MobilizationLevel.none)
                 _WarAction(
-                  'Частичная мобилизация',
+                  controller.partialMobilizationPlan.available
+                      ? 'Частичная мобилизация · '
+                            '${_num(controller.partialMobilizationPlan.recruits, 1)} тыс. '
+                            'за ${_money(controller.partialMobilizationPlan.cost)}'
+                      : 'Частичная мобилизация · недоступна',
                   controller.partialMobilizationPlan.available
                       ? () => _runMobilization(sim.MobilizationLevel.partial)
                       : null,
                 ),
               if (controller.mobilizationLevel != sim.MobilizationLevel.full)
                 _WarAction(
-                  'Всеобщая мобилизация',
+                  controller.mobilizationPlan.available
+                      ? 'Всеобщая мобилизация · '
+                            '${_num(controller.mobilizationPlan.recruits, 1)} тыс. '
+                            'за ${_money(controller.mobilizationPlan.cost)}'
+                      : 'Всеобщая мобилизация · недоступна',
                   controller.mobilizationPlan.available
                       ? () => _runMobilization(sim.MobilizationLevel.full)
                       : null,
@@ -802,8 +810,8 @@ class _WarSheetState extends State<WarSheet> {
           multi
               ? 'Выкуп · '
                     '${controller.state.countries[cohort.originId]?.name ?? cohort.originId}'
-                    ' · ${_num(sim.powRansomPriceFor(cohort), 1)}'
-              : 'Выкуп · ${_num(sim.powRansomPriceFor(cohort), 1)}',
+                    ' за ${_num(sim.powRansomPriceFor(cohort), 1)} млрд'
+              : 'Выкуп за ${_num(sim.powRansomPriceFor(cohort), 1)} млрд',
           ((controller.state.countries[cohort.originId]?.treasury ?? 0) +
                       1e-9 >=
                   sim.powRansomPriceFor(cohort))
@@ -812,7 +820,7 @@ class _WarSheetState extends State<WarSheet> {
         ),
       ],
       _WarAction(
-        'Улучшить условия · ${_num(improveCost, 2)}',
+        'Улучшить условия за ${_num(improveCost, 2)} млрд',
         canImprove ? () => _runPow(controller.improvePowConditions()) : null,
       ),
       if (canExchange)
@@ -847,12 +855,13 @@ class _WarSheetState extends State<WarSheet> {
                   label: 'Взяли у нас',
                   value: '${_num(takenFromUs, 1)} тыс.',
                 ),
+                _WarMetric(label: 'Их офицеры у нас', value: '$ourOfficers'),
                 _WarMetric(
-                  label: 'Офицеры',
-                  value: '$ourOfficers / $theirOfficers',
+                  label: 'Наши офицеры у них',
+                  value: '$theirOfficers',
                 ),
                 _WarMetric(
-                  label: 'Давление',
+                  label: 'Давление плена',
                   value:
                       '${controller.state.player.powPressure.toStringAsFixed(0)}%',
                 ),

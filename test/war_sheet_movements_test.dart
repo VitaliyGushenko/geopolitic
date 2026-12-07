@@ -132,8 +132,8 @@ void main() {
     await tester.pumpWidget(_app(WarSheet(controller: controller)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Марши · 1'), findsOneWidget);
-    await tester.tap(find.text('Марши · 1'));
+    expect(find.text('Марши · 1 в пути'), findsOneWidget);
+    await tester.tap(find.text('Марши · 1 в пути'));
     await tester.pumpAndSettle();
     expect(find.text('A1 → A3'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Марш A1 в A3')), findsOneWidget);
@@ -172,7 +172,9 @@ void main() {
     expect(find.text('Взяли у нас'), findsOneWidget);
     expect(find.text('10,0 тыс.'), findsOneWidget);
     expect(find.text('4,0 тыс.'), findsOneWidget);
-    expect(find.text('2 / 1'), findsOneWidget);
+    expect(find.text('Их офицеры у нас'), findsOneWidget);
+    expect(find.text('Наши офицеры у них'), findsOneWidget);
+    expect(find.text('Давление плена'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -218,7 +220,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pow-actions')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Выкуп · 5,0'));
+    await tester.tap(find.text('Выкуп за 5,0 млрд'));
     await tester.pumpAndSettle();
 
     expect(
@@ -261,8 +263,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Марши · 1'), findsOneWidget);
-    await tester.tap(find.text('Марши · 1'));
+    expect(find.text('Марши · 1 в пути'), findsOneWidget);
+    await tester.tap(find.text('Марши · 1 в пути'));
     await tester.pumpAndSettle();
     expect(find.text('A1 → A3'), findsOneWidget);
     expect(tester.takeException(), isNull);

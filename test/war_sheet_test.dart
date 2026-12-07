@@ -166,7 +166,7 @@ void main() {
     final armyBefore = controller.state.player.army;
     await tester.tap(find.byKey(const Key('politics-actions')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Всеобщая мобилизация'));
+    await tester.tap(find.textContaining('Всеобщая мобилизация'));
     await tester.pumpAndSettle();
 
     expect(controller.state.player.army, greaterThan(armyBefore));
