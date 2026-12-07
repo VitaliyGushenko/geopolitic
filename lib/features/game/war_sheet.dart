@@ -191,36 +191,22 @@ class _WarSheetState extends State<WarSheet> {
   }
 
   Widget _buildMovementSection(List<sim.ArmyMovement> movements) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x333D5AFE)),
-      ),
+    return _WarSection(
+      storageKey: 'movements',
+      title: 'Марши · ${movements.length}',
+      icon: Icons.route_outlined,
+      actionKey: const Key('movements-actions'),
+      actions: [
+        for (final movement in movements)
+          _WarAction(
+            'Отменить: ${controller.regionName(movement.originRegionId)} → '
+            '${movement.toReserve ? 'резерв' : controller.regionName(movement.destinationRegionId)}',
+            () => _confirmCancelMovement(movement),
+          ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.route_outlined,
-                size: 18,
-                color: Color(0xFF3D5AFE),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Марши · ${movements.length}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
           for (final movement in movements) ...[
             _buildMovementRow(movement),
             if (movement != movements.last) const Divider(height: 8),
@@ -272,12 +258,6 @@ class _WarSheetState extends State<WarSheet> {
                 ),
               ],
             ),
-          ),
-          IconButton(
-            onPressed: () => _confirmCancelMovement(movement),
-            tooltip: 'Отменить марш',
-            icon: const Icon(Icons.close, size: 18),
-            visualDensity: VisualDensity.compact,
           ),
         ],
       ),
@@ -426,199 +406,210 @@ class _WarSheetState extends State<WarSheet> {
               ],
             ],
           ),
-          if (war.casusBelliText.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Причина: ${war.casusBelliText}',
-              style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.45),
-                fontSize: 11,
-                height: 1.3,
-              ),
-            ),
-          ],
-          if (war.goal != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Цель: ${war.goal!.text} · '
-              'прогресс ${controller.warGoalProgress(war.id)}%',
-              style: const TextStyle(
-                color: Color(0xFFB26A00),
-                fontSize: 11,
-                height: 1.3,
-              ),
-            ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: (controller.warGoalProgress(war.id) / 100).clamp(0, 1),
-                minHeight: 5,
-                backgroundColor: AppColors.text.withValues(alpha: 0.08),
-                color: const Color(0xFFB26A00),
-              ),
-            ),
-          ],
-          const SizedBox(height: 4),
-          Text(
-            'Фронты: ${sim.warFrontRegions(controller.state, playerId).length}'
-            ' · до 3 боёв в день; дальние участки снабжаются хуже.',
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.55),
-              fontSize: 11,
-              height: 1.3,
-            ),
-          ),
-          if (controller.blockadeAgainst(playerId)?.enemyId == enemyId) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Морская блокада противника: снабжение −'
-              '${controller.blockadeAgainst(playerId)!.supplyLossPercent}%.',
-              style: const TextStyle(
-                color: Color(0xFFC0392B),
-                fontSize: 11,
-                height: 1.3,
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 18,
-            runSpacing: 8,
-            children: [
-              _WarMetric(label: 'Победы', value: '$victories'),
-              _WarMetric(label: 'Поражения', value: '$defeats'),
-              _WarMetric(label: 'Оккупировано', value: '$occupied'),
-              _WarMetric(label: 'Потеряно', value: '$lost'),
-              _WarMetric(
-                label: 'Снабжение',
-                value:
-                    '${sim.warSupplyFor(controller.state, war, playerId).round()}%',
-              ),
-              _WarMetric(
-                label: 'Мораль',
-                value:
-                    '${sim.warMoraleFor(controller.state, war, playerId).round()}%',
-              ),
-            ],
-          ),
-          _buildPowsBlock(war, playerSide, enemySide),
-          if (navalTargets.isNotEmpty || expeditionTargets.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            const _SectionTitle('Дальний театр'),
-            const SizedBox(height: 6),
-            Text(
-              controller.isLandlocked
-                  ? 'У вас нет выхода к морю, но можно использовать '
-                        'территорию союзника как плацдарм.'
-                  : 'Можно высадиться на побережье противника или провести '
-                        'экспедицию через территорию союзника.',
-              style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.45),
-                fontSize: 10,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+          _WarSection(
+            storageKey: 'war-${war.id}-overview',
+            title: 'Обзор',
+            icon: Icons.info_outline,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (war.casusBelliText.isNotEmpty) ...[
+                  Text(
+                    'Причина: ${war.casusBelliText}',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.45),
+                      fontSize: 11,
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                if (war.goal != null) ...[
+                  Text(
+                    'Цель: ${war.goal!.text} · '
+                    'прогресс ${controller.warGoalProgress(war.id)}%',
+                    style: const TextStyle(
+                      color: Color(0xFFB26A00),
+                      fontSize: 11,
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: (controller.warGoalProgress(war.id) / 100).clamp(
+                        0,
+                        1,
+                      ),
+                      minHeight: 5,
+                      backgroundColor: AppColors.text.withValues(alpha: 0.08),
+                      color: const Color(0xFFB26A00),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Text(
+                  'Фронты: '
+                  '${sim.warFrontRegions(controller.state, playerId).length}'
+                  ' · до 3 боёв в день; дальние участки снабжаются хуже.',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.55),
+                    fontSize: 11,
+                    height: 1.3,
+                  ),
+                ),
+                if (controller.blockadeAgainst(playerId)?.enemyId ==
+                    enemyId) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Морская блокада противника: снабжение −'
+                    '${controller.blockadeAgainst(playerId)!.supplyLossPercent}%.',
+                    style: const TextStyle(
+                      color: Color(0xFFC0392B),
+                      fontSize: 11,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 18,
+                  runSpacing: 8,
+                  children: [
+                    _WarMetric(label: 'Победы', value: '$victories'),
+                    _WarMetric(label: 'Поражения', value: '$defeats'),
+                    _WarMetric(label: 'Оккупировано', value: '$occupied'),
+                    _WarMetric(label: 'Потеряно', value: '$lost'),
+                    _WarMetric(
+                      label: 'Снабжение',
+                      value:
+                          '${sim.warSupplyFor(controller.state, war, playerId).round()}%',
+                    ),
+                    _WarMetric(
+                      label: 'Мораль',
+                      value:
+                          '${sim.warMoraleFor(controller.state, war, playerId).round()}%',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          _buildPowsSection(war, playerSide, enemySide),
+          if (navalTargets.isNotEmpty || expeditionTargets.isNotEmpty)
+            _WarSection(
+              storageKey: 'war-${war.id}-far',
+              title: 'Дальний театр',
+              icon: Icons.public,
+              actionKey: const Key('far-actions'),
+              actions: [
                 if (navalTargets.isNotEmpty)
-                  FilledButton.tonalIcon(
-                    onPressed: () => _openStrategicAttack(
+                  _WarAction(
+                    'Высадка · ${navalTargets.length}',
+                    () => _openStrategicAttack(
                       war,
                       sim.StrategicAttackMode.naval,
                     ),
-                    icon: const Icon(Icons.directions_boat_outlined, size: 18),
-                    label: Text('Высадка · ${navalTargets.length}'),
                   ),
                 if (expeditionTargets.isNotEmpty)
-                  FilledButton.tonalIcon(
-                    onPressed: () => _openStrategicAttack(
+                  _WarAction(
+                    'Экспедиция · ${expeditionTargets.length}',
+                    () => _openStrategicAttack(
                       war,
                       sim.StrategicAttackMode.expedition,
                     ),
-                    icon: const Icon(Icons.open_in_new, size: 18),
-                    label: Text('Экспедиция · ${expeditionTargets.length}'),
                   ),
               ],
-            ),
-          ],
-          const SizedBox(height: 14),
-          const _SectionTitle('Фронт'),
-          const SizedBox(height: 8),
-          if (controller.warFronts.isEmpty)
-            Text(
-              'Линия соприкосновения не найдена: нет общей границы или '
-              'активных боёв. Используй морскую высадку и экспедиции.',
-              style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.5),
-                fontSize: 11,
-                height: 1.35,
+              child: Text(
+                controller.isLandlocked
+                    ? 'У вас нет выхода к морю, но можно использовать '
+                          'территорию союзника как плацдарм.'
+                    : 'Можно высадиться на побережье противника или провести '
+                          'экспедицию через территорию союзника.',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.45),
+                  fontSize: 10,
+                  height: 1.35,
+                ),
               ),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
+            ),
+          _WarSection(
+            storageKey: 'war-${war.id}-front',
+            title: 'Фронт',
+            icon: Icons.flag_outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final front in controller.warFronts.take(6))
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
+                if (controller.warFronts.isEmpty)
+                  Text(
+                    'Линия соприкосновения не найдена: нет общей границы '
+                    'или активных боёв. Используй морскую высадку '
+                    'и экспедиции.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.5),
+                      fontSize: 11,
+                      height: 1.35,
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.text.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: AppColors.text.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    child: Text(
-                      '${front.name} · ${_num(front.troops, 0)} тыс.',
-                      style: const TextStyle(fontSize: 10),
-                    ),
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final front in controller.warFronts.take(6))
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.text.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppColors.text.withValues(alpha: 0.08),
+                            ),
+                          ),
+                          child: Text(
+                            '${front.name} · ${_num(front.troops, 0)} тыс.',
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                        ),
+                    ],
                   ),
+                const SizedBox(height: 6),
+                Text(
+                  'Снабжение '
+                  '${sim.warSupplyFor(controller.state, war, playerId).round()}% · '
+                  'мораль '
+                  '${sim.warMoraleFor(controller.state, war, playerId).round()}% · '
+                  'фронтов ${controller.warFronts.length}. '
+                  'Снабжение зависит от ресурсов, блокады и хода войны.',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.45),
+                    fontSize: 10,
+                    height: 1.35,
+                  ),
+                ),
               ],
             ),
-          const SizedBox(height: 6),
-          Text(
-            'Снабжение ${sim.warSupplyFor(controller.state, war, playerId).round()}% · '
-            'мораль ${sim.warMoraleFor(controller.state, war, playerId).round()}% · '
-            'фронтов ${controller.warFronts.length}. '
-            'Снабжение зависит от ресурсов, блокады и хода войны.',
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
-              height: 1.35,
-            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            _expectedPeace(war),
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.55),
-              fontSize: 11,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 14),
-          const _SectionTitle('Мир'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton(
-                onPressed: () => _runPeace(
+          _WarSection(
+            storageKey: 'war-${war.id}-peace',
+            title: 'Мир',
+            icon: Icons.handshake_outlined,
+            actionKey: const Key('peace-actions'),
+            actions: [
+              _WarAction(
+                'Белый мир',
+                () => _runPeace(
                   controller.proposePeace(war.id, sim.PeaceOffer.whitePeace),
                 ),
-                child: const Text('Белый мир'),
               ),
-              FilledButton.tonal(
-                onPressed: score > 0
+              _WarAction(
+                'Репарации · '
+                '${controller.peaceChance(war.id, sim.PeaceOffer.reparations)}%',
+                score > 0
                     ? () => _runPeace(
                         controller.proposePeace(
                           war.id,
@@ -626,13 +617,11 @@ class _WarSheetState extends State<WarSheet> {
                         ),
                       )
                     : null,
-                child: Text(
-                  'Репарации · '
-                  '${controller.peaceChance(war.id, sim.PeaceOffer.reparations)}%',
-                ),
               ),
-              FilledButton.tonal(
-                onPressed: score >= 50 && occupied > 0
+              _WarAction(
+                'Аннексия · '
+                '${controller.peaceChance(war.id, sim.PeaceOffer.annexOccupied)}%',
+                score >= 50 && occupied > 0
                     ? () => _runPeace(
                         controller.proposePeace(
                           war.id,
@@ -640,15 +629,11 @@ class _WarSheetState extends State<WarSheet> {
                         ),
                       )
                     : null,
-                child: Text(
-                  'Аннексия · '
-                  '${controller.peaceChance(war.id, sim.PeaceOffer.annexOccupied)}%',
-                ),
               ),
-              FilledButton.tonal(
-                onPressed:
-                    score > 20 &&
-                        war.isAttackerSide(controller.state.playerCountryId)
+              _WarAction(
+                'Демилитаризация · '
+                '${controller.peaceChance(war.id, sim.PeaceOffer.demilitarization)}%',
+                score > 20 && playerIsAttacker
                     ? () => _runPeace(
                         controller.proposePeace(
                           war.id,
@@ -656,15 +641,11 @@ class _WarSheetState extends State<WarSheet> {
                         ),
                       )
                     : null,
-                child: Text(
-                  'Демилитаризация · '
-                  '${controller.peaceChance(war.id, sim.PeaceOffer.demilitarization)}%',
-                ),
               ),
-              FilledButton.tonal(
-                onPressed:
-                    score >= 55 &&
-                        war.isAttackerSide(controller.state.playerCountryId)
+              _WarAction(
+                'Смена режима · '
+                '${controller.peaceChance(war.id, sim.PeaceOffer.regimeChange)}%',
+                score >= 55 && playerIsAttacker
                     ? () => _runPeace(
                         controller.proposePeace(
                           war.id,
@@ -672,96 +653,102 @@ class _WarSheetState extends State<WarSheet> {
                         ),
                       )
                     : null,
-                child: Text(
-                  'Смена режима · '
-                  '${controller.peaceChance(war.id, sim.PeaceOffer.regimeChange)}%',
-                ),
               ),
-              if (score <= 0)
-                TextButton(
-                  onPressed: () => _runPeace(
-                    controller.proposePeace(war.id, sim.PeaceOffer.capitulate),
-                  ),
-                  child: const Text('Капитулировать'),
-                ),
-              if (controller.exchangeableRegions(war.id).isNotEmpty)
-                TextButton.icon(
-                  onPressed: () =>
-                      showRegionExchangeDialog(context, controller, war),
-                  icon: const Icon(Icons.swap_horiz, size: 16),
-                  label: const Text('Обмен регионами'),
-                ),
+              _WarAction(
+                'Капитулировать',
+                score <= 0
+                    ? () => _runPeace(
+                        controller.proposePeace(
+                          war.id,
+                          sim.PeaceOffer.capitulate,
+                        ),
+                      )
+                    : null,
+              ),
+              _WarAction(
+                'Обмен регионами',
+                controller.exchangeableRegions(war.id).isNotEmpty
+                    ? () => showRegionExchangeDialog(context, controller, war)
+                    : null,
+              ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Один бой за день с каждой стороны. Оккупация даёт 30% экономики '
-            'региона, но растит недовольство. Мир возможен в любой момент.',
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.38),
-              fontSize: 10,
-              height: 1.35,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _expectedPeace(war),
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.55),
+                    fontSize: 11,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Один бой за день с каждой стороны. Оккупация даёт 30% '
+                  'экономики региона, но растит недовольство. Мир возможен '
+                  'в любой момент.',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.38),
+                    fontSize: 10,
+                    height: 1.35,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-          const _SectionTitle('Политический торг'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed:
-                    controller.state.influence >= sim.ceasefireInfluenceCost
+          _WarSection(
+            storageKey: 'war-${war.id}-politics',
+            title: 'Политический торг',
+            icon: Icons.campaign_outlined,
+            actionKey: const Key('politics-actions'),
+            actions: [
+              _WarAction(
+                'Потребовать мира · ${sim.ceasefireInfluenceCost} · '
+                '${controller.ceasefireChance(war.id)}%',
+                controller.state.influence >= sim.ceasefireInfluenceCost
                     ? () =>
                           _runPolitics(war, controller.demandCeasefire(war.id))
                     : null,
-                icon: const Icon(Icons.campaign_outlined, size: 18),
-                label: Text(
-                  'Потребовать мира · ${sim.ceasefireInfluenceCost} · '
-                  '${controller.ceasefireChance(war.id)}%',
-                ),
               ),
               if (controller.mobilizationLevel == sim.MobilizationLevel.none)
-                FilledButton.tonalIcon(
-                  onPressed: controller.partialMobilizationPlan.available
+                _WarAction(
+                  'Частичная мобилизация',
+                  controller.partialMobilizationPlan.available
                       ? () => _runMobilization(sim.MobilizationLevel.partial)
                       : null,
-                  icon: const Icon(Icons.groups_2_outlined, size: 18),
-                  label: const Text('Частичная мобилизация'),
                 ),
               if (controller.mobilizationLevel != sim.MobilizationLevel.full)
-                FilledButton.tonalIcon(
-                  onPressed: controller.mobilizationPlan.available
+                _WarAction(
+                  'Всеобщая мобилизация',
+                  controller.mobilizationPlan.available
                       ? () => _runMobilization(sim.MobilizationLevel.full)
                       : null,
-                  icon: const Icon(Icons.groups_outlined, size: 18),
-                  label: const Text('Всеобщая мобилизация'),
                 ),
               if (controller.canDemobilize)
-                OutlinedButton.icon(
-                  onPressed: _runDemobilization,
-                  icon: const Icon(Icons.person_remove_outlined, size: 18),
-                  label: const Text('Отменить мобилизацию'),
-                ),
+                _WarAction('Отменить мобилизацию', _runDemobilization),
             ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _politicsHint(war, playerId),
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _mobilizationHint(),
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
-              height: 1.35,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _politicsHint(war, playerId),
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.45),
+                    fontSize: 10,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _mobilizationHint(),
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.45),
+                    fontSize: 10,
+                    height: 1.35,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -769,7 +756,7 @@ class _WarSheetState extends State<WarSheet> {
     );
   }
 
-  Widget _buildPowsBlock(
+  Widget _buildPowsSection(
     sim.War war,
     Set<String> playerSide,
     Set<String> enemySide,
@@ -799,147 +786,138 @@ class _WarSheetState extends State<WarSheet> {
     heldCohorts.sort((a, b) => b.count.compareTo(a.count));
     final improveCost = sim.powImproveCostFor(controller.state, playerId);
     final upkeep = sim.powDailyUpkeepFor(controller.state, playerId);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 14),
-        const _SectionTitle('Пленные'),
-        const SizedBox(height: 8),
-        Semantics(
-          container: true,
-          label:
-              'Пленные: мы взяли ${_num(takenByUs, 1)} тыс., '
-              'у нас взяли ${_num(takenFromUs, 1)} тыс.',
-          child: Wrap(
-            spacing: 18,
-            runSpacing: 8,
-            children: [
-              _WarMetric(
-                label: 'Взяли мы',
-                value: '${_num(takenByUs, 1)} тыс.',
-              ),
-              _WarMetric(
-                label: 'Взяли у нас',
-                value: '${_num(takenFromUs, 1)} тыс.',
-              ),
-              _WarMetric(
-                label: 'Офицеры',
-                value: '$ourOfficers / $theirOfficers',
-              ),
-              _WarMetric(
-                label: 'Давление',
-                value:
-                    '${controller.state.player.powPressure.toStringAsFixed(0)}%',
-              ),
-            ],
-          ),
+    final canImprove = controller.state.player.treasury + 1e-9 >= improveCost;
+    final canExchange = takenByUs > 0.001 && takenFromUs > 0.001;
+    final multi = heldCohorts.length > 1;
+    final actions = <_WarAction>[
+      for (final cohort in heldCohorts.take(5)) ...[
+        _WarAction(
+          multi
+              ? 'Освободить · '
+                    '${controller.state.countries[cohort.originId]?.name ?? cohort.originId}'
+              : 'Освободить',
+          () => _runPow(controller.releasePows(cohort.originId)),
         ),
-        if (heldCohorts.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Содержание: ${_num(upkeep, 2)} млрд/день. '
-            'Улучшение условий: ${_num(improveCost, 2)} млрд.',
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.5),
-              fontSize: 10,
-              height: 1.3,
-            ),
-          ),
-          const SizedBox(height: 4),
-          for (final cohort in heldCohorts.take(5)) _buildPowCohortRow(cohort),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              OutlinedButton.icon(
-                onPressed:
-                    controller.state.player.treasury + 1e-9 >= improveCost
-                    ? () => _runPow(controller.improvePowConditions())
-                    : null,
-                icon: const Icon(Icons.health_and_safety_outlined, size: 16),
-                label: const Text('Улучшить условия'),
-              ),
-              if (takenByUs > 0.001 && takenFromUs > 0.001)
-                OutlinedButton.icon(
-                  key: const Key('pow-exchange'),
-                  onPressed: () =>
-                      showPowExchangeDialog(context, controller, war),
-                  icon: const Icon(Icons.swap_horiz, size: 16),
-                  label: const Text('Обмен пленными'),
-                ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 4),
-        Text(
-          'Пленные появляются после боёв и не входят в армию. '
-          'Содержание стоит денег; плохие условия бьют по репутации, '
-          'а свои солдаты в плену давят на стабильность.',
-          style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.45),
-            fontSize: 10,
-            height: 1.35,
-          ),
+        _WarAction(
+          multi
+              ? 'Выкуп · '
+                    '${controller.state.countries[cohort.originId]?.name ?? cohort.originId}'
+                    ' · ${_num(sim.powRansomPriceFor(cohort), 1)}'
+              : 'Выкуп · ${_num(sim.powRansomPriceFor(cohort), 1)}',
+          ((controller.state.countries[cohort.originId]?.treasury ?? 0) +
+                      1e-9 >=
+                  sim.powRansomPriceFor(cohort))
+              ? () => _runPow(controller.ransomPows(cohort.originId))
+              : null,
         ),
       ],
+      _WarAction(
+        'Улучшить условия · ${_num(improveCost, 2)}',
+        canImprove ? () => _runPow(controller.improvePowConditions()) : null,
+      ),
+      if (canExchange)
+        _WarAction(
+          'Обмен пленными',
+          () => showPowExchangeDialog(context, controller, war),
+        ),
+    ];
+    return _WarSection(
+      storageKey: 'war-${war.id}-pows',
+      title: 'Пленные',
+      icon: Icons.groups_2_outlined,
+      actionKey: const Key('pow-actions'),
+      actions: actions,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            container: true,
+            label:
+                'Пленные: мы взяли ${_num(takenByUs, 1)} тыс., '
+                'у нас взяли ${_num(takenFromUs, 1)} тыс.',
+            child: Wrap(
+              spacing: 18,
+              runSpacing: 8,
+              children: [
+                _WarMetric(
+                  label: 'Взяли мы',
+                  value: '${_num(takenByUs, 1)} тыс.',
+                ),
+                _WarMetric(
+                  label: 'Взяли у нас',
+                  value: '${_num(takenFromUs, 1)} тыс.',
+                ),
+                _WarMetric(
+                  label: 'Офицеры',
+                  value: '$ourOfficers / $theirOfficers',
+                ),
+                _WarMetric(
+                  label: 'Давление',
+                  value:
+                      '${controller.state.player.powPressure.toStringAsFixed(0)}%',
+                ),
+              ],
+            ),
+          ),
+          if (heldCohorts.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Содержание: ${_num(upkeep, 2)} млрд/день. '
+              'Улучшение условий: ${_num(improveCost, 2)} млрд.',
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.5),
+                fontSize: 10,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 4),
+            for (final cohort in heldCohorts.take(5))
+              _buildPowCohortRow(cohort),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            'Пленные появляются после боёв и не входят в армию. '
+            'Содержание стоит денег; плохие условия бьют по репутации, '
+            'а свои солдаты в плену давят на стабильность.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.45),
+              fontSize: 10,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildPowCohortRow(sim.PowCohort cohort) {
     final origin = controller.state.countries[cohort.originId];
-    final price = sim.powRansomPriceFor(cohort);
-    final canRansom = origin != null && origin.treasury + 1e-9 >= price;
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CountryFlag(countryId: cohort.originId, width: 22, height: 14),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${origin?.name ?? cohort.originId} · '
-                      '${_num(cohort.count, 1)} тыс.',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      'Состояние ${cohort.condition.toStringAsFixed(0)}% · '
-                      'офицеров ${cohort.officers}',
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.5),
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Wrap(
-              spacing: 4,
+          CountryFlag(countryId: cohort.originId, width: 22, height: 14),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextButton(
-                  onPressed: () =>
-                      _runPow(controller.releasePows(cohort.originId)),
-                  child: const Text('Освободить'),
+                Text(
+                  '${origin?.name ?? cohort.originId} · '
+                  '${_num(cohort.count, 1)} тыс.',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                TextButton(
-                  onPressed: canRansom
-                      ? () => _runPow(controller.ransomPows(cohort.originId))
-                      : null,
-                  child: Text('Выкуп · ${_num(price, 1)}'),
+                Text(
+                  'Состояние ${cohort.condition.toStringAsFixed(0)}% · '
+                  'офицеров ${cohort.officers}',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.5),
+                    fontSize: 10,
+                  ),
                 ),
               ],
             ),
@@ -1183,15 +1161,108 @@ class _WarMetric extends StatelessWidget {
   }
 }
 
+class _WarAction {
+  const _WarAction(this.label, this.onPressed);
+
+  final String label;
+
+  /// `null` — действие недоступно, но видно в списке.
+  final VoidCallback? onPressed;
+}
+
+class _WarSection extends StatelessWidget {
+  const _WarSection({
+    required this.storageKey,
+    required this.title,
+    required this.icon,
+    required this.child,
+    this.actions = const [],
+    this.actionKey,
+  });
+
+  final String storageKey;
+  final String title;
+  final IconData icon;
+  final Widget child;
+  final List<_WarAction> actions;
+  final Key? actionKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: AppColors.text.withValues(alpha: 0.028),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.06)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            key: PageStorageKey<String>(storageKey),
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            leading: Icon(icon, size: 18, color: const Color(0xFF3D5AFE)),
+            title: Row(
+              children: [
+                Expanded(
+                  child: _SectionTitle(title, overflow: TextOverflow.ellipsis),
+                ),
+                if (actions.isNotEmpty)
+                  PopupMenuButton<int>(
+                    key: actionKey,
+                    tooltip: 'Действия',
+                    onSelected: (index) => actions[index].onPressed?.call(),
+                    itemBuilder: (context) => [
+                      for (var index = 0; index < actions.length; index += 1)
+                        PopupMenuItem<int>(
+                          value: index,
+                          enabled: actions[index].onPressed != null,
+                          child: Text(actions[index].label),
+                        ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Действия',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          const Icon(Icons.arrow_drop_down, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            children: [child],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+  const _SectionTitle(this.text, {this.overflow});
 
   final String text;
+  final TextOverflow? overflow;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text,
+      maxLines: 1,
+      overflow: overflow,
       style: TextStyle(
         color: AppColors.text.withValues(alpha: 0.65),
         fontSize: 12,

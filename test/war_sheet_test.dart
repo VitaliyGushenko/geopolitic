@@ -113,6 +113,10 @@ void main() {
     expect(find.text('Фронт'), findsOneWidget);
     expect(controller.state.regions['BBB-1']!.isOccupied, isTrue);
 
+    await tester.tap(find.text('Мир').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('peace-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Белый мир'));
     await tester.pumpAndSettle();
 
@@ -143,8 +147,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Политический торг'), findsOneWidget);
-    expect(find.textContaining('Потребовать мира'), findsOneWidget);
 
+    await tester.tap(find.text('Политический торг'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('politics-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Потребовать мира'));
     await tester.pumpAndSettle();
 
@@ -157,6 +164,8 @@ void main() {
     expect(controller.state.influence, 8);
 
     final armyBefore = controller.state.player.army;
+    await tester.tap(find.byKey(const Key('politics-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Всеобщая мобилизация'));
     await tester.pumpAndSettle();
 
@@ -164,6 +173,8 @@ void main() {
     expect(controller.state.player.mobilization, sim.MobilizationLevel.full);
     expect(controller.state.player.mobilizedDay, controller.state.day);
 
+    await tester.tap(find.byKey(const Key('politics-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Отменить мобилизацию'));
     await tester.pumpAndSettle();
 

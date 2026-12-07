@@ -133,12 +133,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Марши · 1'), findsOneWidget);
+    await tester.tap(find.text('Марши · 1'));
+    await tester.pumpAndSettle();
     expect(find.text('A1 → A3'), findsOneWidget);
-    expect(find.byTooltip('Отменить марш'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Марш A1 в A3')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byTooltip('Отменить марш'));
+    await tester.tap(find.byKey(const Key('movements-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Отменить: A1 → A3'));
     await tester.pumpAndSettle();
     expect(find.text('Отменить марш?'), findsOneWidget);
 
@@ -163,6 +166,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Пленные'), findsOneWidget);
+    await tester.tap(find.text('Пленные'));
+    await tester.pumpAndSettle();
     expect(find.text('Взяли мы'), findsOneWidget);
     expect(find.text('Взяли у нас'), findsOneWidget);
     expect(find.text('10,0 тыс.'), findsOneWidget);
@@ -179,7 +184,13 @@ void main() {
     await tester.pumpWidget(_app(WarSheet(controller: controller)));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Освободить'));
+    expect(find.text('Освободить'), findsNothing);
+    await tester.tap(find.text('Пленные'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pow-actions')));
+    await tester.pumpAndSettle();
+    expect(find.text('Освободить'), findsOneWidget);
+
     await tester.tap(find.text('Освободить'));
     await tester.pumpAndSettle();
 
@@ -203,7 +214,10 @@ void main() {
     await tester.pumpWidget(_app(WarSheet(controller: controller)));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Выкуп · 5,0'));
+    await tester.tap(find.text('Пленные'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pow-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Выкуп · 5,0'));
     await tester.pumpAndSettle();
 
@@ -224,9 +238,11 @@ void main() {
     await tester.pumpWidget(_app(WarSheet(controller: controller)));
     await tester.pumpAndSettle();
 
-    final exchange = find.byKey(const Key('pow-exchange'));
-    await tester.ensureVisible(exchange);
-    await tester.tap(exchange);
+    await tester.tap(find.text('Пленные'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pow-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Обмен пленными'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Наши у противника'), findsOneWidget);
@@ -246,6 +262,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Марши · 1'), findsOneWidget);
+    await tester.tap(find.text('Марши · 1'));
+    await tester.pumpAndSettle();
     expect(find.text('A1 → A3'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

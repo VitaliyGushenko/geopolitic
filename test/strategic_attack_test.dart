@@ -94,6 +94,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Дальний театр'), findsOneWidget);
+    await tester.tap(find.text('Дальний театр'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('far-actions')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Высадка'), findsOneWidget);
     await tester.tap(find.textContaining('Высадка'));
     await tester.pumpAndSettle();
@@ -140,6 +145,10 @@ void main() {
     await tester.tap(find.text('open sheet'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Дальний театр'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('far-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Высадка'));
     await tester.pumpAndSettle();
 
