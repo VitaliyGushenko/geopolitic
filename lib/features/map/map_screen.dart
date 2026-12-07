@@ -31,6 +31,7 @@ import 'map_effects_painter.dart';
 import 'map_focus.dart';
 import 'map_layers.dart';
 import 'map_painter.dart';
+import 'movement_painter.dart';
 import 'region_inspector_sheet.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -566,25 +567,56 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _showMovementsDialog(GameController game) async {
-    final playerId = game.state.playerCountryId;
-    final movements = [...game.movements]
-      ..sort((a, b) {
-        final byPlayer =
-            (a.countryId == playerId ? 0 : 1) -
-            (b.countryId == playerId ? 0 : 1);
-        if (byPlayer != 0) return byPlayer;
-        final byDays = a.remainingDays.compareTo(b.remainingDays);
-        if (byDays != 0) return byDays;
-        return a.id.compareTo(b.id);
-      });
+    final movements = [...game.movements]..sort(_sortMovements(game));
     if (movements.isEmpty) {
       _showSnack('Сейчас никто не перемещает войска');
       return;
     }
+    await _showMovementList(
+      game,
+      movements,
+      title: 'Марши · ${movements.length}',
+    );
+  }
+
+  Future<void> _showMovementMarker(
+    GameController game,
+    MovementMarker marker,
+  ) async {
+    final movements = [...marker.movements]..sort(_sortMovements(game));
+    await _showMovementList(
+      game,
+      movements,
+      title: movements.length == 1
+          ? 'Марш'
+          : 'Колонны рядом · ${movements.length}',
+    );
+  }
+
+  int Function(sim.ArmyMovement, sim.ArmyMovement) _sortMovements(
+    GameController game,
+  ) {
+    final playerId = game.state.playerCountryId;
+    return (a, b) {
+      final byPlayer =
+          (a.countryId == playerId ? 0 : 1) - (b.countryId == playerId ? 0 : 1);
+      if (byPlayer != 0) return byPlayer;
+      final byDays = a.remainingDays.compareTo(b.remainingDays);
+      if (byDays != 0) return byDays;
+      return a.id.compareTo(b.id);
+    };
+  }
+
+  Future<void> _showMovementList(
+    GameController game,
+    List<sim.ArmyMovement> movements, {
+    required String title,
+  }) async {
+    final playerId = game.state.playerCountryId;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Марши · ${movements.length}'),
+        title: Text(title),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520, maxHeight: 460),
           child: ListView.separated(
@@ -595,6 +627,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               final movement = movements[index];
               final country = game.state.countries[movement.countryId];
               final own = movement.countryId == playerId;
+              final total = movement.totalDays;
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -625,7 +658,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         Text(
                           '${_num(movement.troops, 1)} тыс. · '
                           '${movement.mode.label} · '
-                          '${movement.remainingDays} дн.',
+                          '${movement.remainingDays} из $total дн.',
                           style: TextStyle(
                             color: AppColors.text.withValues(alpha: 0.55),
                             fontSize: 10,
@@ -803,6 +836,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _selectedRegion = region;
         _selectedCountry = region?.country;
       });
+      return;
+    }
+
+    final movementMarker = movementMarkerAt(
+      data: data,
+      movements: game.movements,
+      point: point,
+      cameraScale: _cameraScale,
+      mapSize: _mapSize,
+    );
+    if (movementMarker != null) {
+      _showMovementMarker(game, movementMarker);
       return;
     }
 
@@ -1691,6 +1736,20 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                           ),
                         ),
                       ),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: MovementPainter(
+                            data: data,
+                            movements: _game?.state.movements ?? const [],
+                            colors: _colors!,
+                            playerCountryId: _game?.state.playerCountryId,
+                            cameraScale: _cameraScale,
+                            animated: !AppSettings.instance.reduceMotion,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

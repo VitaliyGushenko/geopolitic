@@ -3244,6 +3244,22 @@ class ArmyMovement {
     return remaining.ceil();
   }
 
+  /// Полная длительность марша в днях на момент создания.
+  int get totalDays {
+    if (path.length <= 1) return 0;
+    return ((path.length - 1) / speed).ceil();
+  }
+
+  /// Прогресс маршрута: 0 — источник, 1 — цель.
+  ///
+  /// Нужен карте, чтобы шлем ехал по прямой пропорционально пути.
+  double get progressFraction {
+    final legs = path.length - 1;
+    if (legs <= 0) return 1;
+    final traveled = pathIndex + legProgress;
+    return (traveled / legs).clamp(0.0, 1.0).toDouble();
+  }
+
   ArmyMovement copyWith({
     double? troops,
     List<String>? path,

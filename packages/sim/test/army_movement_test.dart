@@ -97,11 +97,14 @@ void main() {
       final movement = result.state.movements.single;
       expect(movement.path, ['A1', 'A2', 'A3']);
       expect(movement.remainingDays, 2);
+      expect(movement.totalDays, 2);
+      expect(movement.progressFraction, 0);
       expect(armyReserve(result.state, 'AAA'), 30);
 
       final dayOne = advanceArmyMovements(result.state);
       expect(dayOne.regions['A3']!.troops, 0);
       expect(dayOne.movements.single.remainingDays, 1);
+      expect(dayOne.movements.single.progressFraction, 0.5);
 
       final dayTwo = advanceArmyMovements(dayOne);
       expect(dayTwo.regions['A3']!.troops, 10);

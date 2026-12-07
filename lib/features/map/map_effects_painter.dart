@@ -37,8 +37,12 @@ class WarArrowPainter extends CustomPainter {
         : data.regionsById[targetRegionId];
     if (source == null || target == null) return;
 
-    final start = source.centroid;
-    final end = target.centroid;
+    // Слой живёт в координатах карты 0..2048, а центроиды регионов
+    // нормализованы в 0..1. Без масштабирования стрелка рисовалась бы
+    // в левом верхнем углу и была почти невидима.
+    final side = size.shortestSide;
+    final start = source.centroid * side;
+    final end = target.centroid * side;
     final delta = end - start;
     final length = delta.distance;
     if (length <= 0) return;
