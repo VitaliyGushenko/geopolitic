@@ -12,6 +12,7 @@ import '../war/army_composition_dialog.dart';
 import 'alliances_tab.dart';
 import 'world_conflicts_tab.dart';
 import 'world_dashboard_tab.dart';
+import 'world_diplomacy_tab.dart';
 import 'world_ranking_tab.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -54,15 +55,15 @@ class _WarSheetState extends State<WarSheet> {
     return FractionallySizedBox(
       heightFactor: 0.9,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
           top: false,
           child: DefaultTabController(
-            length: 5,
-            initialIndex: widget.initialIndex.clamp(0, 4),
+            length: 6,
+            initialIndex: widget.initialIndex.clamp(0, 5),
             child: ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
@@ -117,6 +118,7 @@ class _WarSheetState extends State<WarSheet> {
                         Tab(text: 'Мои войны'),
                         Tab(text: 'Мировые конфликты'),
                         Tab(text: 'Союзы'),
+                        Tab(text: 'Дипломатия'),
                         Tab(text: 'Рейтинг'),
                         Tab(text: 'Мир'),
                       ],
@@ -136,6 +138,7 @@ class _WarSheetState extends State<WarSheet> {
                                 ? _showAllianceOnMap
                                 : null,
                           ),
+                          WorldDiplomacyTab(controller: controller),
                           WorldRankingTab(controller: controller),
                           WorldDashboardTab(controller: controller),
                         ],

@@ -30,39 +30,42 @@ class GeopoliticaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
-      brightness: Brightness.light,
-    );
-
     return AnimatedBuilder(
       animation: AppSettings.instance,
-      builder: (context, _) => MaterialApp(
+      builder: (context, _) {
+        final dark = AppSettings.instance.darkTheme;
+        AppColors.setDark(dark);
+        final scheme = ColorScheme.fromSeed(
+          seedColor: AppColors.primary,
+          brightness: dark ? Brightness.dark : Brightness.light,
+        );
+        return MaterialApp(
         title: 'Геополитика',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,
-          brightness: Brightness.light,
+          brightness: dark ? Brightness.dark : Brightness.light,
           colorScheme: scheme,
           scaffoldBackgroundColor: AppColors.background,
           canvasColor: AppColors.surface,
           dividerColor: AppColors.border,
-          dialogTheme: const DialogThemeData(
+          dialogTheme: DialogThemeData(
             backgroundColor: AppColors.surface,
             surfaceTintColor: Colors.transparent,
           ),
-          bottomSheetTheme: const BottomSheetThemeData(
+          bottomSheetTheme: BottomSheetThemeData(
             backgroundColor: AppColors.surface,
             surfaceTintColor: Colors.transparent,
           ),
-          cardTheme: const CardThemeData(
+          cardTheme: CardThemeData(
             color: AppColors.surface,
             surfaceTintColor: Colors.transparent,
           ),
-          textTheme: ThemeData.light().textTheme.apply(
-            bodyColor: AppColors.text,
-            displayColor: AppColors.text,
-          ),
+          textTheme: (dark ? ThemeData.dark() : ThemeData.light()).textTheme
+              .apply(
+                bodyColor: AppColors.text,
+                displayColor: AppColors.text,
+              ),
         ),
         builder: (context, child) {
           final media = MediaQuery.of(context);
@@ -77,7 +80,8 @@ class GeopoliticaApp extends StatelessWidget {
           );
         },
         home: const HomePage(),
-      ),
+        );
+      },
     );
   }
 }
@@ -185,7 +189,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,

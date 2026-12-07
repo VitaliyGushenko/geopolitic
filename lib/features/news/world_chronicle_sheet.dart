@@ -36,7 +36,7 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
     return FractionallySizedBox(
       heightFactor: 0.88,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),

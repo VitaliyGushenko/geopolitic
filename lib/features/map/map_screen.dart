@@ -834,7 +834,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => WarSheet(controller: game, initialIndex: 4),
+      builder: (context) => WarSheet(controller: game, initialIndex: 5),
     );
   }
 
@@ -1818,7 +1818,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.text,
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
@@ -1911,7 +1911,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               ),
               child: Text(
                 entry.value,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.text,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
@@ -1969,11 +1969,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         bottom: false,
         child: Container(
           padding: const EdgeInsets.fromLTRB(8, 8, 12, 14),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [AppColors.surface, Color(0x00FFFFFF)],
+              colors: [
+                AppColors.surface,
+                AppColors.surface.withValues(alpha: 0),
+              ],
             ),
           ),
           child: Column(
@@ -2845,11 +2848,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         bottom: false,
         child: Container(
           padding: const EdgeInsets.fromLTRB(8, 8, 12, 14),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [AppColors.surface, Color(0x00FFFFFF)],
+              colors: [
+                AppColors.surface,
+                AppColors.surface.withValues(alpha: 0),
+              ],
             ),
           ),
           child: Row(
@@ -3283,7 +3289,7 @@ class _CountryPickerState extends State<_CountryPicker> {
     return FractionallySizedBox(
       heightFactor: 0.9,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),

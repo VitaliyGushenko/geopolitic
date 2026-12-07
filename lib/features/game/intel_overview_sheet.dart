@@ -16,7 +16,7 @@ class IntelOverviewSheet extends StatelessWidget {
     return FractionallySizedBox(
       heightFactor: 0.78,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),

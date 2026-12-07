@@ -503,7 +503,11 @@ double politicalCrisisSeverity(WorldState state, String countryId) =>
     politicalCrisisOf(state, countryId)?.severity ?? 0;
 
 /// Насколько страна близка к политическому кризису: 0–100.
-double politicalCrisisPressure(WorldState state, CountryState country) {
+double politicalCrisisPressure(
+  WorldState state,
+  CountryState country, {
+  double? maxUnrest,
+}) {
   var pressure = 0.0;
   if (country.legitimacy < 40) pressure += (40 - country.legitimacy) * 1.2;
   if (country.stability < 45) pressure += 45 - country.stability;
@@ -525,12 +529,14 @@ double politicalCrisisPressure(WorldState state, CountryState country) {
       .length;
   pressure += activeSanctions * 4;
   if (country.treasury <= 0 && country.debtRatio > 0.5) pressure += 8;
-  var maxUnrest = 0.0;
-  for (final region in state.regions.values) {
-    if (region.ownerId != country.id) continue;
-    if (region.unrest > maxUnrest) maxUnrest = region.unrest;
+  var maxUnrestValue = maxUnrest ?? 0.0;
+  if (maxUnrest == null) {
+    for (final region in state.regions.values) {
+      if (region.ownerId != country.id) continue;
+      if (region.unrest > maxUnrestValue) maxUnrestValue = region.unrest;
+    }
   }
-  if (maxUnrest > 60) pressure += (maxUnrest - 60) * 0.8;
+  if (maxUnrestValue > 60) pressure += (maxUnrestValue - 60) * 0.8;
   return pressure.clamp(0.0, 100.0).toDouble();
 }
 
@@ -881,10 +887,15 @@ WorldState advanceInternalPolitics(WorldState state) {
   var changed = false;
   final electionRoundup = <String>[];
   final separatismByCountry = <String, double>{};
+  final maxUnrestByCountry = <String, double>{};
   for (final region in state.regions.values) {
     final current = separatismByCountry[region.ownerId] ?? 0;
     if (region.separatism > current) {
       separatismByCountry[region.ownerId] = region.separatism;
+    }
+    final unrest = maxUnrestByCountry[region.ownerId] ?? 0;
+    if (region.unrest > unrest) {
+      maxUnrestByCountry[region.ownerId] = region.unrest;
     }
   }
 
@@ -1047,7 +1058,11 @@ WorldState advanceInternalPolitics(WorldState state) {
         (current.lastCrisisDay < 0 ||
             state.day - current.lastCrisisDay >=
                 politicalCrisisCooldownDays)) {
-      final pressure = politicalCrisisPressure(state, current);
+      final pressure = politicalCrisisPressure(
+        state,
+        current,
+        maxUnrest: maxUnrestByCountry[current.id] ?? 0,
+      );
       if (pressure >= 30) {
         final chance = ((pressure - 22) / 500).clamp(0.0, 0.12);
         if (random01(
@@ -1079,7 +1094,11 @@ WorldState advanceInternalPolitics(WorldState state) {
 
     if (crisis != null) {
       final age = state.day - crisis.startDay;
-      final pressure = politicalCrisisPressure(state, current);
+      final pressure = politicalCrisisPressure(
+        state,
+        current,
+        maxUnrest: maxUnrestByCountry[current.id] ?? 0,
+      );
       var stage = crisis.stage;
       var severity = (crisis.severity +
               0.3 +

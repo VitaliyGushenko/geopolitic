@@ -46,7 +46,7 @@ class _RegionInspectorSheet extends StatelessWidget {
     return FractionallySizedBox(
       heightFactor: 0.82,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),

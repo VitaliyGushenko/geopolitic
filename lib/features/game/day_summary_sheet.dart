@@ -46,7 +46,7 @@ class _DaySummarySheet extends StatelessWidget {
     return FractionallySizedBox(
       heightFactor: 0.62,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),

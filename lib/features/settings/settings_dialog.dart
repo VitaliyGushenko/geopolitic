@@ -20,11 +20,11 @@ class SettingsDialog extends StatelessWidget {
     return AnimatedBuilder(
       animation: settings,
       builder: (context, _) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.tune, color: Color(0xFF3D5AFE)),
-            SizedBox(width: 10),
-            Text('Настройки'),
+            Icon(Icons.tune, color: AppColors.primary),
+            const SizedBox(width: 10),
+            const Text('Настройки'),
           ],
         ),
         content: ConstrainedBox(
@@ -37,6 +37,16 @@ class SettingsDialog extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: settings.darkTheme,
+                  onChanged: (value) => settings.darkTheme = value,
+                  title: const Text('Тёмная тема'),
+                  subtitle: const Text(
+                    'Карта, меню, карточки и диалоги в тёмной палитре.',
+                  ),
+                ),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,

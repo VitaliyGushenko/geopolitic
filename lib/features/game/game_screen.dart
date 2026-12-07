@@ -341,7 +341,7 @@ class _GameScreenState extends State<GameScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => WarSheet(controller: controller, initialIndex: 4),
+      builder: (context) => WarSheet(controller: controller, initialIndex: 5),
     );
   }
 
@@ -420,7 +420,7 @@ class _GameScreenState extends State<GameScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -1793,7 +1793,7 @@ class _SaveSlotsSheetState extends State<_SaveSlotsSheet> {
     return FractionallySizedBox(
       heightFactor: 0.86,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),

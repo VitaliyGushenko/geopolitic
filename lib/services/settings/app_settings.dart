@@ -17,6 +17,7 @@ class AppSettings extends ChangeNotifier {
 
   bool _colorblind = false;
   bool _reduceMotion = false;
+  bool _darkTheme = false;
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
   double _textScale = 1.0;
@@ -24,6 +25,7 @@ class AppSettings extends ChangeNotifier {
 
   bool get colorblind => _colorblind;
   bool get reduceMotion => _reduceMotion;
+  bool get darkTheme => _darkTheme;
   bool get soundEnabled => _soundEnabled;
   bool get vibrationEnabled => _vibrationEnabled;
   double get textScale => _textScale;
@@ -50,6 +52,13 @@ class AppSettings extends ChangeNotifier {
     _persist();
   }
 
+  set darkTheme(bool value) {
+    if (_darkTheme == value) return;
+    _darkTheme = value;
+    notifyListeners();
+    _persist();
+  }
+
   set soundEnabled(bool value) {
     if (_soundEnabled == value) return;
     _soundEnabled = value;
@@ -72,6 +81,7 @@ class AppSettings extends ChangeNotifier {
       if (json is! Map<String, dynamic>) return;
       _colorblind = json['colorblind'] == true;
       _reduceMotion = json['reduceMotion'] == true;
+      _darkTheme = json['darkTheme'] == true;
       _soundEnabled = json['soundEnabled'] != false;
       _vibrationEnabled = json['vibrationEnabled'] != false;
       _textScale =
@@ -86,6 +96,7 @@ class AppSettings extends ChangeNotifier {
     final snapshot = {
       'colorblind': _colorblind,
       'reduceMotion': _reduceMotion,
+      'darkTheme': _darkTheme,
       'soundEnabled': _soundEnabled,
       'vibrationEnabled': _vibrationEnabled,
       'textScale': _textScale,
