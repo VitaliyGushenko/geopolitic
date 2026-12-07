@@ -41,6 +41,7 @@ class GameController extends ChangeNotifier {
 
   sim.WorldState _state;
   sim.DaySummary? _lastSummary;
+  sim.WorldState? _previousState;
   bool _advancing = false;
   bool _preferIsolate = false;
   int _lastDayMs = 0;
@@ -104,6 +105,9 @@ class GameController extends ChangeNotifier {
   }
 
   sim.DaySummary? get lastSummary => _lastSummary;
+
+  /// Состояние до последнего хода — для «Итогов дня».
+  sim.WorldState? get previousState => _previousState;
 
   sim.DaySummary get preview => _previewForPlayer(_state.player);
 
@@ -1289,6 +1293,7 @@ class GameController extends ChangeNotifier {
   /// Синхронный расчёт дня. Используется тестами и небольшими мирами.
   void advanceDay() {
     final result = sim.advanceDay(_state);
+    _previousState = _state;
     _state = result.state;
     _lastSummary = result.summary;
     notifyListeners();
@@ -1307,6 +1312,7 @@ class GameController extends ChangeNotifier {
       // Даём кадру отрисовать индикатор хода до тяжёлого расчёта.
       await Future<void>.delayed(const Duration(milliseconds: 32));
       final watch = Stopwatch()..start();
+      _previousState = _state;
       if (_preferIsolate) {
         // В isolate уходит только JSON-строка, а не весь граф WorldState.
         final encoded = jsonEncode(sim.SaveCodec.encode(_state));
@@ -1341,6 +1347,7 @@ class GameController extends ChangeNotifier {
     _state = state;
     _savedState = state;
     _lastSummary = null;
+    _previousState = null;
     notifyListeners();
   }
 

@@ -132,6 +132,7 @@
 - Релиз 0.41.6: [RELEASE_0.41.6.md](RELEASE_0.41.6.md)
 - Релиз 0.41.7: [RELEASE_0.41.7.md](RELEASE_0.41.7.md)
 - Релиз 0.41.8: [RELEASE_0.41.8.md](RELEASE_0.41.8.md)
+- Релиз 0.41.9: [RELEASE_0.41.9.md](RELEASE_0.41.9.md)
 - Описание игры, механик и история разработки: [GAME.md](GAME.md)
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
 - План мировых союзов и газеты событий: [PLAN_ALLIANCES_AND_NEWSPAPER.md](PLAN_ALLIANCES_AND_NEWSPAPER.md)

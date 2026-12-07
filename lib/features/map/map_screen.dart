@@ -2100,6 +2100,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     tooltip: 'Хроника мира',
                   ),
                   IconButton(
+                    onPressed: _openDaySummary,
+                    icon: const Icon(Icons.insights_outlined),
+                    tooltip: 'Итоги дня',
+                  ),
+                  IconButton(
                     onPressed: () => showSettingsDialog(context),
                     icon: const Icon(Icons.tune),
                     tooltip: 'Настройки',
@@ -2304,6 +2309,20 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final game = _game;
     if (game == null) return;
     await showWorldChronicle(context, controller: game);
+  }
+
+  Future<void> _openDaySummary() async {
+    final game = _game;
+    if (game == null) return;
+    if (game.lastSummary == null && game.state.day == 0) {
+      _showSnack('Сначала сделайте ход');
+      return;
+    }
+    await showDaySummary(
+      context,
+      controller: game,
+      before: game.previousState ?? game.state,
+    );
   }
 
   Future<void> _openLayerPicker() async {
