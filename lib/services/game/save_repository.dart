@@ -8,6 +8,9 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 String _encodeWorldState(sim.WorldState state) =>
     jsonEncode(sim.SaveCodec.encode(state));
 
+List<int> _gzipEncoded(String text) =>
+    GZipCodec().encode(utf8.encode(text));
+
 class SaveSlotInfo {
   const SaveSlotInfo({
     required this.slot,
@@ -45,6 +48,8 @@ class SaveRepository {
       files = await _channel.invokeMethod<String>('getFilesDir');
     } on PlatformException {
       files = null;
+    } on MissingPluginException {
+      files = null;
     }
     final base = files ?? Directory.systemTemp.path;
     final directory = Directory('$base${Platform.pathSeparator}saves');
@@ -61,18 +66,20 @@ class SaveRepository {
   }
 
   Future<void> save(int slot, sim.WorldState state) async {
-    // Сериализация большого мира не должна блокировать UI-изолят.
-    final encoded = await compute(_encodeWorldState, state);
+    // Сериализация в JSON быстрее, чем передача всего графа WorldState
+    // в isolate. В isolate отправляем уже готовую строку и сжимаем там:
+    // это убирает многомесячную задержку на больших мирах.
+    final encoded = _encodeWorldState(state);
+    final bytes = await compute(_gzipEncoded, encoded);
     // Записи в один слот выполняются строго по очереди: иначе автосейв,
     // запущенный во время ручного сохранения, может перетереть `.tmp`.
-    final task = _writeChain.then((_) => _write(slot, encoded));
+    final task = _writeChain.then((_) => _writeBytes(slot, bytes));
     _writeChain = task.catchError((_) {});
     return task;
   }
 
-  Future<void> _write(int slot, String encoded) async {
+  Future<void> _writeBytes(int slot, List<int> bytes) async {
     final file = await _file(slot);
-    final bytes = GZipCodec().encode(utf8.encode(encoded));
     final temp = File('${file.path}.$pid.tmp');
     await temp.writeAsBytes(bytes, flush: true);
     if (await file.exists()) {

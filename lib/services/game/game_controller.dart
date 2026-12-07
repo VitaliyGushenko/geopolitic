@@ -1284,9 +1284,11 @@ class GameController extends ChangeNotifier {
     _advancing = true;
     notifyListeners();
     try {
-      final result = _state.regions.length < 500
-          ? _advanceWorld(_state)
-          : await compute(_advanceWorld, _state);
+      // Мир считается за десятки миллисекунд. Передача всего WorldState
+      // в отдельный isolate обходится дороже самого расчёта и даёт
+      // многомесячную задержку на больших картах, поэтому считаем здесь.
+      await Future<void>.delayed(Duration.zero);
+      final result = _advanceWorld(_state);
       _state = result.state;
       _lastSummary = result.summary;
     } finally {

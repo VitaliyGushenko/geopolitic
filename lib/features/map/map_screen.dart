@@ -1169,8 +1169,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       final before = game.state;
       await game.advanceDayAsync();
       if (!mounted) return;
-      await _saves.autosave(game.state);
-      game.markSaved();
+      final snapshot = game.state;
+      _saves.autosave(snapshot).then((_) {
+        if (identical(game.state, snapshot)) game.markSaved();
+      });
       FeedbackService.success();
       final noPendingOverlay =
           game.state.pendingEvent == null &&

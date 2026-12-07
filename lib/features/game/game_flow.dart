@@ -9,6 +9,15 @@ import '../news/newspaper_dialog.dart';
 import '../tutorial/tutorial_dialog.dart';
 import '../war/peace_dialog.dart';
 
+/// Сохранение в фоне: большой мир не должен задерживать следующий диалог
+/// или закрытие газеты. Состояние фиксируется на момент вызова.
+void _backgroundSave(SaveRepository saves, GameController controller) {
+  final snapshot = controller.state;
+  saves.autosave(snapshot).then((_) {
+    if (identical(controller.state, snapshot)) controller.markSaved();
+  }).catchError((_) {});
+}
+
 /// Единый поток оверлеев после хода.
 ///
 /// Карта и экран экономики используют одну и ту же очередь, поэтому один и
@@ -25,8 +34,7 @@ Future<void> showGameOverlays(
     final newGame = await showGameEndDialog(context, controller);
     if (!context.mounted) return;
     controller.acknowledgeGameEnd();
-    await saves.autosave(controller.state);
-    controller.markSaved();
+    _backgroundSave(saves, controller);
     if (newGame) {
       if (!context.mounted) return;
       (onNewGame ?? () => Navigator.of(context).popUntil((r) => r.isFirst))();
@@ -38,16 +46,14 @@ Future<void> showGameOverlays(
     if (!context.mounted) return;
     await showPendingPeaceDialog(context, controller);
     if (!context.mounted) return;
-    await saves.autosave(controller.state);
-    controller.markSaved();
+    _backgroundSave(saves, controller);
   }
 
   if (controller.state.pendingNote != null) {
     if (!context.mounted) return;
     final message = await showPendingNoteDialog(context, controller);
     if (!context.mounted) return;
-    await saves.autosave(controller.state);
-    controller.markSaved();
+    _backgroundSave(saves, controller);
     if (message != null) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
@@ -60,16 +66,14 @@ Future<void> showGameOverlays(
     if (!context.mounted) return;
     await showPendingEventDialog(context, controller);
     if (!context.mounted) return;
-    await saves.autosave(controller.state);
-    controller.markSaved();
+    _backgroundSave(saves, controller);
   }
 
   if (controller.newspaperIssue != null) {
     if (!context.mounted) return;
     await showNewspaperDialog(context, controller);
     if (!context.mounted) return;
-    await saves.autosave(controller.state);
-    controller.markSaved();
+    // Чтение газеты не меняет мир: не сохраняем весь мир из-за флага.
   }
 
   if (tutorialPending && !controller.state.tutorialDone) {

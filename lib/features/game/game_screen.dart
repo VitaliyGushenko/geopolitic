@@ -133,8 +133,10 @@ class _GameScreenState extends State<GameScreen> {
       final before = controller.state;
       await controller.advanceDayAsync();
       if (!mounted) return;
-      await _saves.autosave(controller.state);
-      controller.markSaved();
+      final snapshot = controller.state;
+      _saves.autosave(snapshot).then((_) {
+        if (identical(controller.state, snapshot)) controller.markSaved();
+      });
       _scheduleOverlays();
       FeedbackService.success();
       final noPendingOverlay =

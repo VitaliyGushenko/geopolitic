@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geopolitica/services/game/save_repository.dart';
 import 'package:geopolitica/services/game/save_transfer.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 
@@ -44,6 +45,7 @@ sim.WorldState testState() {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('сохранение экспортируется и импортируется через текст', () {
     final state = testState();
     final text = SaveTransfer.exportState(state);
@@ -62,5 +64,16 @@ void main() {
       () => SaveTransfer.importState('not a save'),
       throwsA(isA<FormatException>()),
     );
+  });
+
+  test('репозиторий сохраняет и загружает мир через сжатый файл', () async {
+    final saves = SaveRepository();
+    await saves.save(99, testState());
+    final restored = await saves.load(99);
+    await saves.delete(99);
+
+    expect(restored, isNotNull);
+    expect(restored!.day, 12);
+    expect(restored.playerCountryId, 'AAA');
   });
 }
