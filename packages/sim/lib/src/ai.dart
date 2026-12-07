@@ -2412,6 +2412,7 @@ _AiAttack? _bestAiAttack(WorldState state, War war, String aiLeader) {
     if (!friendly.contains(source.controllerId) || source.troops <= 0) {
       continue;
     }
+    if (!regionAllowsNavalLanding(source)) continue;
     for (final target in state.regions.values) {
       if (!enemy.contains(target.controllerId)) continue;
       if (!canProjectNavalPower(state, aiLeader, target)) continue;
@@ -2462,6 +2463,17 @@ WorldState _resolveAiBattle(
   String aiLeader,
   _AiAttack attack,
 ) {
+  if (attack.naval) {
+    final result = orderNavalLanding(
+      state,
+      countryId: attack.source.controllerId,
+      warId: war.id,
+      targetRegionId: attack.target.id,
+      troops: attack.source.troops,
+      sourceRegionId: attack.source.id,
+    );
+    return result.state;
+  }
   final attacker = state.countries[attack.source.controllerId];
   final defender = state.countries[attack.target.controllerId];
   if (attacker == null || defender == null) return state;

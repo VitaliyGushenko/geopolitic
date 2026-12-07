@@ -599,6 +599,180 @@ WorldState normalizeArmyDeploymentFor(WorldState state, String countryId) {
   return state.copyWith(regions: regions, movements: movements);
 }
 
+/// Отправляет морской конвой к побережью противника.
+///
+/// Войска не сражаются сразу: конвой идёт N дней по расстоянию и только
+/// по прибытии начинает высадку.
+ArmyOrderResult orderNavalLanding(
+  WorldState state, {
+  required String countryId,
+  required String warId,
+  required String targetRegionId,
+  required double troops,
+  String sourceRegionId = '',
+  bool fromReserve = false,
+}) {
+  final country = state.countries[countryId];
+  final target = state.regions[targetRegionId];
+  if (country == null || country.collapsed || !country.sovereign) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Страна не может отправить конвой',
+    );
+  }
+  if (target == null) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Цель высадки не найдена',
+    );
+  }
+  War? war;
+  for (final item in state.wars) {
+    if (item.id == warId) {
+      war = item;
+      break;
+    }
+  }
+  if (war == null || !war.involves(countryId)) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Война не найдена',
+    );
+  }
+  final enemySide = war.sideOf(war.opponentLeaderOf(countryId)).toSet();
+  if (!enemySide.contains(target.controllerId)) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Цель уже не принадлежит противнику',
+    );
+  }
+  if (!regionAllowsNavalLanding(target)) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Высадка возможна только на побережье',
+    );
+  }
+
+  RegionState? source;
+  if (sourceRegionId.isNotEmpty) {
+    source = state.regions[sourceRegionId];
+    if (source == null || source.controllerId != countryId) {
+      return ArmyOrderResult(
+        state: state,
+        ok: false,
+        message: 'Порт отправления не найден',
+      );
+    }
+    if (!regionAllowsNavalLanding(source)) {
+      return ArmyOrderResult(
+        state: state,
+        ok: false,
+        message: 'Корабли могут выйти только из порта или с берега',
+      );
+    }
+  } else {
+    var bestDistance = double.infinity;
+    for (final port in countryPorts(state, countryId)) {
+      final distance = regionDistance(port, target);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        source = port;
+      }
+    }
+  }
+  if (source == null) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Нет порта для отправки конвоя',
+    );
+  }
+  if (regionDistance(source, target) > navalRangeFor(state, countryId)) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Цель вне дальности флота',
+    );
+  }
+  if (troops <= 0.001) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Нужно выбрать количество войск',
+    );
+  }
+  final available = fromReserve
+      ? armyReserveFor(state, countryId)
+      : source.troops;
+  if (troops > available + 1e-9) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: fromReserve
+          ? 'В резерве только ${available.toStringAsFixed(1)} тыс.'
+          : 'В порту только ${available.toStringAsFixed(1)} тыс.',
+    );
+  }
+  final cost = math.max(0.01, country.gdp * 0.001);
+  if (country.treasury < cost) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'В казне недостаточно средств для конвоя',
+    );
+  }
+
+  final days = navalTravelDaysFor(state, countryId, source, target);
+  var next = state.copyWith(
+    countries: {
+      ...state.countries,
+      countryId: country.copyWith(
+        treasury: math.max(0.0, country.treasury - cost),
+      ),
+    },
+  );
+  if (!fromReserve) {
+    next = _updateRegion(
+      next,
+      source.id,
+      (region) => region.copyWith(troops: region.troops - troops),
+    );
+  }
+  final movement = ArmyMovement(
+    id:
+        'naval|$countryId|${state.day}|${state.movements.length}'
+        '|${source.id}|${target.id}',
+    countryId: countryId,
+    troops: troops,
+    originRegionId: source.id,
+    destinationRegionId: target.id,
+    path: [source.id, target.id],
+    speed: 1 / days,
+    mode: ArmyMoveMode.naval,
+    startDay: state.day,
+    arrivalDay: state.day + days,
+    warId: warId,
+    attackOnArrival: true,
+    fromReserve: fromReserve,
+  );
+  next = next.copyWith(
+    movements: [...next.movements, movement].take(200).toList(growable: false),
+  );
+  return ArmyOrderResult(
+    state: next,
+    ok: true,
+    message:
+        'Конвой вышел: ${troops.toStringAsFixed(1)} тыс. '
+        'из ${source.name} к ${target.name}, в пути $days дн.',
+    movementIds: [movement.id],
+  );
+}
+
 /// Продвигает все колонны на один день и доставляет прибывшие войска.
 WorldState advanceArmyMovements(WorldState state) {
   if (state.movements.isEmpty) return state;
@@ -616,8 +790,10 @@ WorldState advanceArmyMovements(WorldState state) {
       continue;
     }
     final currentRegion = regions[original.currentRegionId];
-    if (currentRegion == null ||
-        currentRegion.controllerId != original.countryId) {
+    final atAttackDestination = original.attackOnArrival && original.isComplete;
+    if (!atAttackDestination &&
+        (currentRegion == null ||
+            currentRegion.controllerId != original.countryId)) {
       if (!original.toReserve) {
         _returnMovement(regions, countries, original);
         affected.add(original.countryId);
@@ -634,7 +810,13 @@ WorldState advanceArmyMovements(WorldState state) {
     while (progress >= 1 && pathIndex < movement.path.length - 1) {
       final nextId = movement.path[pathIndex + 1];
       final nextRegion = regions[nextId];
-      if (nextRegion == null || nextRegion.controllerId != movement.countryId) {
+      // Для морского конвоя последний отрезок ведёт на вражеский берег:
+      // это не потерянный путь, а цель высадки.
+      final enteringAttackTarget =
+          movement.attackOnArrival && nextId == movement.destinationRegionId;
+      if (!enteringAttackTarget &&
+          (nextRegion == null ||
+              nextRegion.controllerId != movement.countryId)) {
         final fromId = movement.path[pathIndex];
         final path = findArmyPathInRegions(
           regions,
@@ -670,6 +852,16 @@ WorldState advanceArmyMovements(WorldState state) {
       continue;
     }
     if (pathIndex >= movement.path.length - 1) {
+      if (movement.attackOnArrival) {
+        // Конвой дошёл до цели и ждёт разрешения высадки в projection.dart.
+        // Войска остаются в колонне и не входят в гарнизон автоматически.
+        if (pathIndex != movement.pathIndex || movement.legProgress != 0) {
+          movement = movement.copyWith(pathIndex: pathIndex, legProgress: 0);
+          changed = true;
+        }
+        remaining.add(movement);
+        continue;
+      }
       if (movement.toReserve) {
         // Войска вернулись в резерв: они уже не в гарнизоне, поэтому
         // достаточно убрать колонну. Резерв пересчитается сам.

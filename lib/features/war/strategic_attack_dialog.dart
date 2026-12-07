@@ -157,6 +157,11 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                       '~${estimate.defenderLossEstimate.toStringAsFixed(1)} тыс.',
                       style: const TextStyle(fontSize: 12),
                     ),
+                    if (widget.mode == sim.StrategicAttackMode.naval)
+                      Text(
+                        'В пути: ${estimate.travelDays} дн.',
+                        style: const TextStyle(fontSize: 12),
+                      ),
                   ],
                 ),
                 if (estimate.reason != null) ...[
@@ -203,7 +208,11 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                   ),
                 )
               : null,
-          child: const Text('Начать операцию'),
+          child: Text(
+            widget.mode == sim.StrategicAttackMode.naval
+                ? 'Отправить конвой'
+                : 'Начать операцию',
+          ),
         ),
       ],
     );

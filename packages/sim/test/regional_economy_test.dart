@@ -146,8 +146,17 @@ void main() {
     );
 
     final next = advanceAi(state);
+    expect(
+      next.movements.where((movement) => movement.attackOnArrival),
+      isNotEmpty,
+    );
 
-    expect(next.wars.first.battles, isNotEmpty);
+    var resolved = next;
+    for (var day = 0; day < 10 && resolved.movements.isNotEmpty; day += 1) {
+      resolved = advanceArmyMovements(resolved);
+      resolved = resolveNavalLandings(resolved);
+    }
+    expect(resolved.wars.first.battles, isNotEmpty);
   });
 
   test('5 лет сохраняют инварианты экономики и армии', () {

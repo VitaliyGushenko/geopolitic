@@ -163,6 +163,27 @@ double regionDistance(RegionState a, RegionState b) {
   return math.sqrt(dx * dx + dy * dy);
 }
 
+/// Сколько дней идёт морской конвой между регионами.
+///
+/// Дальность важнее флота: даже технологичная страна не пересекает
+/// полмира за один ход.
+int navalTravelDaysFor(
+  WorldState state,
+  String countryId,
+  RegionState source,
+  RegionState target,
+) {
+  final country = state.countries[countryId];
+  if (country == null) return 2;
+  final navy = country.armyComposition['navy'] ?? 0;
+  final days =
+      (regionDistance(source, target) *
+              60 /
+              (1 + country.tech * 0.08 + navy * 2))
+          .ceil();
+  return days.clamp(2, 30);
+}
+
 /// Может ли страна провести морскую высадку в регион.
 bool canProjectNavalPower(
   WorldState state,

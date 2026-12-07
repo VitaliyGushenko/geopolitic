@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'alliances.dart';
+import 'army_orders.dart';
 import 'geography.dart';
 import 'models.dart';
 import 'rng.dart';
@@ -47,6 +48,7 @@ class StrategicAttackEstimate {
     required this.defenderLossEstimate,
     required this.canAttack,
     this.reason,
+    this.travelDays = 0,
   });
 
   final String regionId;
@@ -59,6 +61,9 @@ class StrategicAttackEstimate {
   final double defenderLossEstimate;
   final bool canAttack;
   final String? reason;
+
+  /// Для морского конвоя: сколько дней он будет в пути.
+  final int travelDays;
 }
 
 class StrategicAttackOutcome {
@@ -207,6 +212,26 @@ StrategicAttackEstimate strategicAttackEstimate(
   final war = warById(state, warId)!;
   final player = state.player;
   final region = target.region;
+  var travelDays = 0;
+  if (target.mode == StrategicAttackMode.naval) {
+    RegionState? nearest;
+    var bestDistance = double.infinity;
+    for (final port in countryPorts(state, state.playerCountryId)) {
+      final distance = regionDistance(port, region);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        nearest = port;
+      }
+    }
+    if (nearest != null) {
+      travelDays = navalTravelDaysFor(
+        state,
+        state.playerCountryId,
+        nearest,
+        region,
+      );
+    }
+  }
   final defender =
       state.countries[region.controllerId] ?? state.countries[region.ownerId];
   final reserve = armyReserve(state, state.playerCountryId);
@@ -256,6 +281,7 @@ StrategicAttackEstimate strategicAttackEstimate(
     defenderLossEstimate: defenderLossEstimate,
     canAttack: reason == null && troops > 0 && troops <= maxTroops + 1e-9,
     reason: reason,
+    travelDays: travelDays,
   );
 }
 
@@ -294,6 +320,22 @@ StrategicAttackOutcome strategicAttack(
     );
   }
   final war = warById(state, warId)!;
+  if (target.mode == StrategicAttackMode.naval) {
+    final result = orderNavalLanding(
+      state,
+      countryId: state.playerCountryId,
+      warId: warId,
+      targetRegionId: regionId,
+      troops: troops,
+      fromReserve: true,
+    );
+    return StrategicAttackOutcome(
+      state: result.state,
+      ok: result.ok,
+      accepted: result.ok,
+      message: result.message,
+    );
+  }
   final player = state.player;
   final region = target.region;
   final defender =
@@ -438,6 +480,250 @@ StrategicAttackOutcome strategicAttack(
         ? '$modeLabel: ${region.name} занята. '
               'Потери: ${attackerLoss.toStringAsFixed(1)} тыс.'
         : '$modeLabel отбита. Потери: ${attackerLoss.toStringAsFixed(1)} тыс.',
+  );
+}
+
+/// Разрешает морские конвои, которые уже дошли до цели.
+///
+/// Вызывается после `advanceArmyMovements`: конвой не входит в гарнизон
+/// автоматически, а сначала проводит высадку.
+WorldState resolveNavalLandings(WorldState state) {
+  if (!state.movements.any(
+    (movement) => movement.attackOnArrival && movement.isComplete,
+  )) {
+    return state;
+  }
+  var next = state;
+  for (final movement in [...state.movements]) {
+    if (!movement.attackOnArrival || !movement.isComplete) continue;
+    final current = next.movements
+        .where((item) => item.id == movement.id)
+        .toList(growable: false);
+    if (current.isEmpty) continue;
+    final landing = current.first;
+    final war = warById(next, landing.warId);
+    final target = next.regions[landing.destinationRegionId];
+    if (war == null || target == null || !war.involves(landing.countryId)) {
+      next = _cancelLanding(next, landing);
+      continue;
+    }
+    final enemySide = war
+        .sideOf(war.opponentLeaderOf(landing.countryId))
+        .toSet();
+    if (!enemySide.contains(target.controllerId)) {
+      next = _cancelLanding(next, landing);
+      continue;
+    }
+    next = _resolveLanding(next, war, landing);
+  }
+  return next;
+}
+
+WorldState _resolveLanding(WorldState state, War war, ArmyMovement movement) {
+  final attacker = state.countries[movement.countryId];
+  final target = state.regions[movement.destinationRegionId];
+  if (attacker == null || target == null) {
+    return _cancelLanding(state, movement);
+  }
+  final defenderId = target.controllerId;
+  final defender =
+      state.countries[defenderId] ?? state.countries[target.ownerId];
+  if (defender == null) return _cancelLanding(state, movement);
+
+  final winChance = _landingChance(
+    state,
+    war,
+    attacker,
+    defender,
+    target,
+    movement,
+  );
+  final success =
+      random01(
+            state.seed,
+            state.day,
+            'naval-landing|${war.id}|${target.id}|${movement.id}',
+          ) *
+          100 <
+      winChance;
+  final attackerLossFactor = success
+      ? 0.04 +
+            random01(
+                  state.seed,
+                  state.day,
+                  'naval-loss-a|${war.id}|${target.id}|${movement.id}',
+                ) *
+                0.08
+      : 0.10 +
+            random01(
+                  state.seed,
+                  state.day,
+                  'naval-loss-b|${war.id}|${target.id}|${movement.id}',
+                ) *
+                0.15;
+  final defenderLossFactor = success
+      ? 0.10 +
+            random01(
+                  state.seed,
+                  state.day,
+                  'naval-loss-c|${war.id}|${target.id}|${movement.id}',
+                ) *
+                0.15
+      : 0.03 +
+            random01(
+                  state.seed,
+                  state.day,
+                  'naval-loss-d|${war.id}|${target.id}|${movement.id}',
+                ) *
+                0.07;
+
+  final committed = movement.troops;
+  final attackerLoss = committed * attackerLossFactor;
+  final attackerSurvivors = math.max(0.0, committed - attackerLoss);
+  final defenderCommitted = target.troops;
+  final defenderLoss = defenderCommitted * defenderLossFactor;
+  final defenderSurvivors = math.max(0.0, defenderCommitted - defenderLoss);
+
+  var next = state.copyWith(
+    movements: state.movements
+        .where((item) => item.id != movement.id)
+        .toList(growable: false),
+  );
+  next = _updateCountry(
+    next,
+    attacker.id,
+    (country) =>
+        country.copyWith(army: math.max(0.0, country.army - attackerLoss)),
+  );
+  next = _updateCountry(
+    next,
+    defender.id,
+    (country) => country.copyWith(
+      army: math.max(
+        0.0,
+        country.army - (success ? defenderCommitted : defenderLoss),
+      ),
+    ),
+  );
+  next = _updateRegion(
+    next,
+    target.id,
+    (region) => success
+        ? region.copyWith(
+            occupierId: attacker.id,
+            troops: attackerSurvivors,
+            unrest: math.min(100.0, region.unrest + 12),
+          )
+        : region.copyWith(troops: defenderSurvivors),
+  );
+
+  final attackerSide = war.isAttackerSide(attacker.id);
+  final updatedWar = success
+      ? (attackerSide
+            ? war.copyWith(
+                attackerVictories: war.attackerVictories + 1,
+                lastBattleDay: state.day,
+              )
+            : war.copyWith(
+                defenderVictories: war.defenderVictories + 1,
+                lastBattleDay: state.day,
+              ))
+      : (attackerSide
+            ? war.copyWith(
+                defenderVictories: war.defenderVictories + 1,
+                lastBattleDay: state.day,
+              )
+            : war.copyWith(
+                attackerVictories: war.attackerVictories + 1,
+                lastBattleDay: state.day,
+              ));
+  next = _replaceWar(next, updatedWar);
+  next = recordWarBattle(
+    next,
+    warById(next, war.id)!,
+    attackerId: attacker.id,
+    defenderId: defender.id,
+    regionId: target.id,
+    regionName: target.name,
+    success: success,
+    attackerLoss: attackerLoss,
+    defenderLoss: success ? defenderCommitted : defenderLoss,
+  );
+  next = _withNews(
+    next,
+    title: success ? 'Морская высадка: успех' : 'Морская высадка: провал',
+    body: success
+        ? '${_name(next, attacker.id)} заняла ${target.name} '
+              '(${_name(next, defender.id)}). Потери: '
+              '${attackerLoss.toStringAsFixed(1)} / '
+              '${defenderCommitted.toStringAsFixed(1)} тыс.'
+        : '${_name(next, attacker.id)} не смогла закрепиться в '
+              '${target.name}. Потери: '
+              '${attackerLoss.toStringAsFixed(1)} / '
+              '${defenderLoss.toStringAsFixed(1)} тыс.',
+    importance: NewsImportance.breaking,
+  );
+  return next;
+}
+
+int _landingChance(
+  WorldState state,
+  War war,
+  CountryState attacker,
+  CountryState defender,
+  RegionState target,
+  ArmyMovement movement,
+) {
+  final attackPower =
+      math.max(0.1, movement.troops) *
+      (0.8 + attacker.stability / 250) *
+      (1 + attacker.tech * 0.03) *
+      0.75 *
+      armyCompositionBonus(attacker, attack: true);
+  final defenderSide = war.sideOf(target.controllerId);
+  final allyBonus = 1 + 0.03 * math.max(0, defenderSide.length - 1);
+  final defensePower =
+      math.max(0.5, target.troops) *
+      (0.8 + defender.stability / 250) *
+      (1 + defender.tech * 0.03) *
+      (1 + target.fortification * 0.15) *
+      (1 + target.terrain.defenseBonus) *
+      (1 + target.development / 100 * 0.05) *
+      1.1 *
+      allyBonus *
+      armyCompositionBonus(defender, attack: false);
+  final ratio = attackPower / (defensePower * 1.2);
+  return ((ratio - 0.85) / 0.30 * 100).clamp(0, 100).round();
+}
+
+WorldState _cancelLanding(WorldState state, ArmyMovement movement) {
+  var next = state.copyWith(
+    movements: state.movements
+        .where((item) => item.id != movement.id)
+        .toList(growable: false),
+  );
+  if (!movement.fromReserve) {
+    final source = next.regions[movement.originRegionId];
+    if (source != null && source.controllerId == movement.countryId) {
+      next = _updateRegion(
+        next,
+        source.id,
+        (region) => region.copyWith(troops: region.troops + movement.troops),
+      );
+    }
+  }
+  return next;
+}
+
+WorldState _updateCountry(
+  WorldState state,
+  String countryId,
+  CountryState Function(CountryState country) update,
+) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  return state.copyWith(
+    countries: {...state.countries, countryId: update(country)},
   );
 }
 

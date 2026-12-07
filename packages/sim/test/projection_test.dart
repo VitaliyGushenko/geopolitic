@@ -143,7 +143,40 @@ void main() {
     expect(estimate.maxTroops, greaterThan(0));
   });
 
-  test('морская высадка создаёт плацдарм или несёт потери', () {
+  test('дальняя морская высадка идёт дольше ближней', () {
+    final base = _world();
+    final state = base.copyWith(
+      regions: {
+        ...base.regions,
+        'BBB-2': _region(
+          'BBB-2',
+          country: 'BBB',
+          troops: 5,
+          isCoastal: true,
+          mapX: 0.30,
+          mapY: 0.40,
+        ),
+      },
+    );
+    final near = strategicAttackEstimate(
+      state,
+      state.wars.first.id,
+      'BBB-1',
+      50,
+      mode: StrategicAttackMode.naval,
+    );
+    final far = strategicAttackEstimate(
+      state,
+      state.wars.first.id,
+      'BBB-2',
+      50,
+      mode: StrategicAttackMode.naval,
+    );
+
+    expect(far.travelDays, greaterThan(near.travelDays));
+  });
+
+  test('морская высадка сначала идёт конвоем, потом даёт бой', () {
     final state = _world();
     final result = strategicAttack(
       state,
@@ -154,13 +187,23 @@ void main() {
     );
 
     expect(result.ok, isTrue);
-    expect(result.state.wars.first.totalBattles, 1);
-    expect(result.state.wars.first.battles, hasLength(1));
+    expect(result.state.wars.first.totalBattles, 0);
     expect(
-      result.state.wars.first.battles.first.attackerLoss,
-      greaterThanOrEqualTo(0),
+      result.state.movements.where((movement) => movement.attackOnArrival),
+      hasLength(1),
     );
-    expect(result.state.player.army, lessThanOrEqualTo(state.player.army));
+    expect(result.state.player.army, state.player.army);
+
+    var next = result.state;
+    for (var day = 0; day < 6 && next.movements.isNotEmpty; day += 1) {
+      next = advanceArmyMovements(next);
+    }
+    next = resolveNavalLandings(next);
+
+    expect(next.wars.first.totalBattles, 1);
+    expect(next.wars.first.battles, hasLength(1));
+    expect(next.wars.first.battles.first.attackerLoss, greaterThanOrEqualTo(0));
+    expect(next.player.army, lessThanOrEqualTo(state.player.army));
   });
 
   test('экспедиция через союзника не требует общей границы', () {

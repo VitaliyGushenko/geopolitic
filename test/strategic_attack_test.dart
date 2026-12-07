@@ -98,7 +98,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Морская высадка'), findsOneWidget);
-    expect(find.text('Начать операцию'), findsOneWidget);
+    expect(find.text('Отправить конвой'), findsOneWidget);
     expect(find.textContaining('BBB-1'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
