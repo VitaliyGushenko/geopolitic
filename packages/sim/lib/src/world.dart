@@ -30,9 +30,35 @@ WorldTickResult advanceDay(WorldState state) {
   final countries = <String, CountryState>{};
   final regions = <String, RegionState>{...state.regions};
   final regionsByOwner = <String, List<RegionState>>{};
+  final occupationIncomeByCountry = <String, double>{};
+  final occupationLossByCountry = <String, double>{};
+  final occupationUpkeepByCountry = <String, double>{};
+  final unrestSumByCountry = <String, double>{};
+  final unrestCountByCountry = <String, int>{};
   for (final region in state.regions.values) {
     regionsByOwner.putIfAbsent(region.ownerId, () => []).add(region);
+    if (region.isOccupied) {
+      occupationIncomeByCountry[region.occupierId] =
+          (occupationIncomeByCountry[region.occupierId] ?? 0) +
+          region.gdp * 0.30 / 365;
+      occupationLossByCountry[region.ownerId] =
+          (occupationLossByCountry[region.ownerId] ?? 0) +
+          region.gdp * 0.30 / 365;
+      occupationUpkeepByCountry[region.occupierId] =
+          (occupationUpkeepByCountry[region.occupierId] ?? 0) +
+          region.gdp * 0.015 / 365;
+    }
+    unrestSumByCountry[region.ownerId] =
+        (unrestSumByCountry[region.ownerId] ?? 0) + region.unrest;
+    unrestCountByCountry[region.ownerId] =
+        (unrestCountByCountry[region.ownerId] ?? 0) + 1;
   }
+  double unrestPenalty(String countryId) {
+    final count = unrestCountByCountry[countryId] ?? 0;
+    if (count == 0) return 0;
+    return -((unrestSumByCountry[countryId] ?? 0) / count) / 100 * 0.01;
+  }
+
   DaySummary? playerSummary;
 
   for (final country in state.countries.values) {
@@ -54,13 +80,14 @@ WorldTickResult advanceDay(WorldState state) {
       stabilityBonus:
           -intelStabilityPenalty(state, country.id) -
           warWeariness(state, country.id) -
-          regionalUnrestPenalty(state, country.id) -
+          unrestPenalty(country.id) -
           (country.civilWar ? 0.05 : 0),
       extraRevenue:
-          occupationIncome(state, country.id) + tradeIncome(state, country.id),
+          (occupationIncomeByCountry[country.id] ?? 0) +
+          tradeIncome(state, country.id),
       extraSpending:
-          occupationLoss(state, country.id) +
-          occupationUpkeep(state, country.id),
+          (occupationLossByCountry[country.id] ?? 0) +
+          (occupationUpkeepByCountry[country.id] ?? 0),
       armyShareCap: atWar ? wartimeArmyShare : peacetimeArmyShare,
     );
     countries[country.id] = result.country;

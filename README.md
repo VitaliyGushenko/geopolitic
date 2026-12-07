@@ -107,6 +107,7 @@
 - Релиз 0.33.0: [RELEASE_0.33.md](RELEASE_0.33.md)
 - Релиз 0.34.0: [RELEASE_0.34.md](RELEASE_0.34.md)
 - Релиз 0.35.0: [RELEASE_0.35.md](RELEASE_0.35.md)
+- Релиз 0.35.1: [RELEASE_0.35.1.md](RELEASE_0.35.1.md)
 - Описание игры, механик и история разработки: [GAME.md](GAME.md)
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
 - План мировых союзов и газеты событий: [PLAN_ALLIANCES_AND_NEWSPAPER.md](PLAN_ALLIANCES_AND_NEWSPAPER.md)
