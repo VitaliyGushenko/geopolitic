@@ -145,6 +145,21 @@ BorderPicture borderPicture(WorldState state) {
 double borderTroops(WorldState state, String a, String b) =>
     borderPicture(state).troopsAt(a, b);
 
+/// Регионы страны [a], которые граничат со страной [b].
+Set<String> borderRegionIdsBetween(WorldState state, String a, String b) {
+  final result = <String>{};
+  for (final region in state.regions.values) {
+    if (region.controllerId != a) continue;
+    for (final neighborId in region.neighbors) {
+      if (state.regions[neighborId]?.controllerId == b) {
+        result.add(region.id);
+        break;
+      }
+    }
+  }
+  return result;
+}
+
 BorderTension borderTension(
   WorldState state,
   String from,

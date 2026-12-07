@@ -1,7 +1,7 @@
 name: geopolitica
 description: "Геополитическая стратегия"
 publish_to: 'none'
-version: 0.43.2+4302
+version: 0.43.3+4303
 
 environment:
   sdk: ^3.14.0

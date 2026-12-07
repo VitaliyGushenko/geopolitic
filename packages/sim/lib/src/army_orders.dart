@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'geography.dart';
+import 'intel.dart';
 import 'models.dart';
 
 /// Результат армейского приказа. Один тип для игрока и ИИ.
@@ -16,6 +17,38 @@ class ArmyOrderResult {
   final bool ok;
   final String message;
   final List<String> movementIds;
+}
+
+/// Колонны, которые страна [observerId] имеет право видеть.
+///
+/// Свои — всегда. Чужие — только при активной разведке по их стране.
+List<ArmyMovement> movementsVisibleTo(WorldState state, String observerId) {
+  return [
+    for (final movement in state.movements)
+      if (movement.countryId == observerId ||
+          activeIntelReveal(state, observerId, movement.countryId) != null)
+        movement,
+  ];
+}
+
+/// Видимые колонны страны [countryId], идущие в указанные регионы.
+///
+/// Считается только ещё не дошедшая часть колонны: полностью прибывшая
+/// колонна уже находится в гарнизоне и учитывается отдельно.
+double visibleIncomingTroopsToRegions(
+  WorldState state, {
+  required String observerId,
+  required String countryId,
+  required Set<String> destinationRegionIds,
+}) {
+  if (destinationRegionIds.isEmpty) return 0;
+  var total = 0.0;
+  for (final movement in movementsVisibleTo(state, observerId)) {
+    if (movement.countryId != countryId) continue;
+    if (!destinationRegionIds.contains(movement.destinationRegionId)) continue;
+    total += movement.troops * (1 - movement.progressFraction);
+  }
+  return total;
 }
 
 /// Сколько войск страны уже находится в колоннах.

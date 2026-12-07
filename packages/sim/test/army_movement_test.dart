@@ -60,7 +60,8 @@ WorldState _world({List<War> wars = const []}) {
       'A1': _region('A1', owner: 'AAA', neighbors: ['A2'], troops: 40),
       'A2': _region('A2', owner: 'AAA', neighbors: ['A1', 'A3'], troops: 30),
       'A3': _region('A3', owner: 'AAA', neighbors: ['A2', 'B1'], troops: 0),
-      'B1': _region('B1', owner: 'BBB', neighbors: ['A3'], troops: 10),
+      'B1': _region('B1', owner: 'BBB', neighbors: ['A3', 'B2'], troops: 10),
+      'B2': _region('B2', owner: 'BBB', neighbors: ['B1', 'A3'], troops: 0),
     },
     news: const [],
     config: EconomyConfig.defaults,
@@ -208,6 +209,49 @@ void main() {
         advanceArmyMovements(advanceArmyMovements(next)),
       );
       expect(arrived.regions['A3']!.troops, greaterThan(0));
+    });
+
+    test('чужие колонны видны только при активной разведке', () {
+      final moved = orderArmyMove(
+        _world(),
+        countryId: 'BBB',
+        sourceRegionId: 'B1',
+        targetRegionId: 'B2',
+        troops: 6,
+      ).state;
+      expect(moved.movements, hasLength(1));
+
+      expect(movementsVisibleTo(moved, 'AAA'), isEmpty);
+      expect(
+        visibleIncomingTroopsToRegions(
+          moved,
+          observerId: 'AAA',
+          countryId: 'BBB',
+          destinationRegionIds: const {'B2'},
+        ),
+        0,
+      );
+
+      final withIntel = moved.copyWith(
+        intelReveals: [
+          const IntelReveal(
+            actorId: 'AAA',
+            targetId: 'BBB',
+            startDay: 0,
+            expiresDay: 30,
+          ),
+        ],
+      );
+      expect(movementsVisibleTo(withIntel, 'AAA'), hasLength(1));
+      expect(
+        visibleIncomingTroopsToRegions(
+          withIntel,
+          observerId: 'AAA',
+          countryId: 'BBB',
+          destinationRegionIds: const {'B2'},
+        ),
+        closeTo(6, 0.001),
+      );
     });
 
     test('колонны переживают сохранение', () {

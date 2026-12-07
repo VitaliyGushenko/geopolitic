@@ -138,6 +138,7 @@
 - Релиз 0.43.0 (A1, колонны и марш): [RELEASE_0.43.0.md](RELEASE_0.43.0.md)
 - Релиз 0.43.1 (A2, марши на карте): [RELEASE_0.43.1.md](RELEASE_0.43.1.md)
 - Релиз 0.43.2 (марши только в войне и по разведке): [RELEASE_0.43.2.md](RELEASE_0.43.2.md)
+- Релиз 0.43.3 (ИИ видит марши по разведке): [RELEASE_0.43.3.md](RELEASE_0.43.3.md)
 - Описание игры, механик и история разработки: [GAME.md](GAME.md)
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
 - План мировых союзов и газеты событий: [PLAN_ALLIANCES_AND_NEWSPAPER.md](PLAN_ALLIANCES_AND_NEWSPAPER.md)
