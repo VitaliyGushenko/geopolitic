@@ -147,6 +147,22 @@ class _RegionInspectorSheet extends StatelessWidget {
                         value: region.fortification.toStringAsFixed(0),
                       ),
                       _Metric(
+                        label: 'Разрушения',
+                        value: '${region.destruction.toStringAsFixed(0)}%',
+                        danger: region.destruction > 50,
+                      ),
+                      _Metric(
+                        label: 'Беженцы',
+                        value:
+                            '${formatNumber(region.refugees, digits: 2)} млн',
+                        danger: region.refugees > region.population * 0.1,
+                      ),
+                      _Metric(
+                        label: 'Сепаратизм',
+                        value: '${region.separatism.toStringAsFixed(0)}%',
+                        danger: region.separatism > 60,
+                      ),
+                      _Metric(
                         label: 'Гарнизон',
                         value: '${formatNumber(region.troops, digits: 1)} тыс.',
                       ),
@@ -213,6 +229,23 @@ class _RegionInspectorSheet extends StatelessWidget {
                           icon: const Icon(Icons.shield_outlined, size: 18),
                           label: Text('Укрепить · ${formatMoney(fortCost)}'),
                         ),
+                        if (region.destruction > 1 || region.refugees > 0.001)
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              controller.reconstructRegion(region.id);
+                              final updated = controller.state.regions[region.id];
+                              _showMessage(
+                                context,
+                                updated == null
+                                    ? 'Регион не найден'
+                                    : 'Восстановление: разрушения '
+                                          '${updated.destruction.toStringAsFixed(0)}%, '
+                                          'беженцы ${formatNumber(updated.refugees, digits: 2)} млн',
+                              );
+                            },
+                            icon: const Icon(Icons.construction_outlined, size: 18),
+                            label: const Text('Восстановить'),
+                          ),
                         if (onOpenEconomy != null)
                           OutlinedButton.icon(
                             onPressed: () {

@@ -133,6 +133,71 @@ class _PoliticsDialog extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 14),
+                  const Text(
+                    'Партии и коалиция',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final party in sim.PoliticalParty.values)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 150,
+                            child: Text(
+                              party.label,
+                              style: TextStyle(
+                                color: AppColors.text.withValues(alpha: 0.65),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                minHeight: 8,
+                                value: (country.partySupport[party.code] ?? 0) /
+                                    100,
+                                backgroundColor: AppColors.border,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 40,
+                            child: Text(
+                              '${(country.partySupport[party.code] ?? 0).toStringAsFixed(0)}%',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Text(
+                    'Коалиция: ${country.coalition.isEmpty ? 'нет' : country.coalition.map((code) => sim.PoliticalParty.fromCode(code).label).join(" + ")}',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.6),
+                      fontSize: 11,
+                    ),
+                  ),
+                  if (country.civilWar) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Гражданская война: экономика и армия несут потери.',
+                      style: TextStyle(
+                        color: const Color(0xFFC0392B),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
                   Text(
                     _politicalHint(country),
                     style: TextStyle(

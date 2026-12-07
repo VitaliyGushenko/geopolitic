@@ -205,6 +205,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         value: _goalLabel(plan.goal),
                       ),
                       _SheetMetric(
+                        label: 'Репутация',
+                        value: country.reputation.toStringAsFixed(0),
+                      ),
+                      _SheetMetric(
                         label: 'Власть',
                         value: country.government.label,
                       ),

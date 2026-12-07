@@ -99,6 +99,24 @@ WorldState rememberWarEnd(
   );
 }
 
+/// Меняет международную репутацию страны.
+WorldState adjustReputation(
+  WorldState state,
+  String countryId,
+  double delta,
+) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  return state.copyWith(
+    countries: {
+      ...state.countries,
+      countryId: country.copyWith(
+        reputation: (country.reputation + delta).clamp(0.0, 100.0),
+      ),
+    },
+  );
+}
+
 /// Запоминает нарушение договора.
 WorldState rememberBetrayal(
   WorldState state,
@@ -107,6 +125,7 @@ WorldState rememberBetrayal(
 ) {
   var next = adjustTrust(state, victimId, betrayerId, -40);
   next = adjustGrudge(next, victimId, betrayerId, 40);
+  next = adjustReputation(next, betrayerId, -15);
   final victim = next.countries[victimId];
   if (victim == null) return next;
   return next.copyWith(

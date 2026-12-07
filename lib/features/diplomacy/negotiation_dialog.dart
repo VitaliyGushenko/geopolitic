@@ -33,6 +33,7 @@ class _NegotiationDialog extends StatefulWidget {
 class _NegotiationDialogState extends State<_NegotiationDialog> {
   sim.TreatyType _type = sim.TreatyType.tradeAgreement;
   bool _includingAid = true;
+  bool _liftSanctions = false;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +87,18 @@ class _NegotiationDialogState extends State<_NegotiationDialog> {
                   'Небольшая помощь из казны повышает отношения и шанс сделки.',
                 ),
               ),
+              if (controller.hasSanctionsOn(widget.countryId))
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: _liftSanctions,
+                  onChanged: (value) =>
+                      setState(() => _liftSanctions = value),
+                  title: const Text('Снять санкции'),
+                  subtitle: const Text(
+                    'Включить отмену ваших санкций в пакетное предложение.',
+                  ),
+                ),
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.all(10),
@@ -151,8 +164,12 @@ class _NegotiationDialogState extends State<_NegotiationDialog> {
           onPressed: controller.influence < _type.influenceCost
               ? null
               : () {
-                  final outcome = _includingAid
-                      ? controller.proposeTreatyPackage(widget.countryId, _type)
+                  final outcome = _includingAid || _liftSanctions
+                      ? controller.proposeTreatyPackage(
+                          widget.countryId,
+                          _type,
+                          liftSanctions: _liftSanctions,
+                        )
                       : controller.proposeTreaty(widget.countryId, _type);
                   Navigator.of(context).pop(outcome);
                 },

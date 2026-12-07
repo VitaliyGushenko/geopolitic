@@ -32,6 +32,11 @@ enum MapLayer {
     Icons.warning_amber_outlined,
     'Зелёный — спокойно, жёлтый — напряжение, красный — высокое недовольство.',
   ),
+  damage(
+    'Разрушения',
+    Icons.construction_outlined,
+    'Красный — сильные разрушения и беженцы после войны.',
+  ),
   economy(
     'Экономика',
     Icons.trending_up,
@@ -103,6 +108,11 @@ List<MapLegendItem> mapLegendFor(MapLayer layer, {bool colorblind = false}) {
       MapLegendItem(positive, 'Спокойно'),
       MapLegendItem(warm, 'Напряжение'),
       MapLegendItem(negative, 'Высокое'),
+    ],
+    MapLayer.damage => [
+      MapLegendItem(positive, 'Целый регион'),
+      MapLegendItem(warm, 'Разрушения'),
+      MapLegendItem(negative, 'Тяжёлые разрушения'),
     ],
     MapLayer.economy => [
       MapLegendItem(negative, 'Низкий ВВП/чел.'),

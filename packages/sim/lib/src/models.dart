@@ -534,6 +534,50 @@ class CountryMemory {
   }
 }
 
+/// Направление научно-технической политики.
+enum ResearchFocus {
+  balanced('balanced', 'Сбалансированно'),
+  military('military', 'Оборона'),
+  economy('economy', 'Экономика'),
+  infrastructure('infrastructure', 'Инфраструктура'),
+  intelligence('intelligence', 'Разведка'),
+  technology('technology', 'Технологии');
+
+  const ResearchFocus(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static ResearchFocus fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return ResearchFocus.balanced;
+  }
+}
+
+/// Политические партии, влияющие на выборы и коалиции.
+enum PoliticalParty {
+  order('order', 'Порядок', 'Безопасность и стабильность'),
+  business('business', 'Бизнес', 'Рынок и инвестиции'),
+  social('social', 'Социал-демократы', 'Социальные расходы и равенство'),
+  regional('regional', 'Регионы', 'Децентрализация и местная власть'),
+  green('green', 'Зелёные', 'Экология и технологии');
+
+  const PoliticalParty(this.code, this.label, this.description);
+
+  final String code;
+  final String label;
+  final String description;
+
+  static PoliticalParty fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return PoliticalParty.order;
+  }
+}
+
 class CountryState {
   const CountryState({
     required this.id,
@@ -574,6 +618,18 @@ class CountryState {
     this.mobilization = MobilizationLevel.none,
     this.mobilizationRaised = 0,
     this.lastThreatDay = neverThreatenedDay,
+    this.sectorShares = const {},
+    this.inflation = 2.5,
+    this.unemployment = 8,
+    this.inequality = 0.35,
+    this.researchFocus = ResearchFocus.balanced,
+    this.researchPoints = 0,
+    this.reputation = 50,
+    this.partySupport = const {},
+    this.coalition = const [],
+    this.civilWar = false,
+    this.civilWarDay = -1,
+    this.armyComposition = const {},
   });
 
   final String id;
@@ -671,6 +727,42 @@ class CountryState {
   /// День последнего обнаружения чужого сосредоточения у границы.
   final int lastThreatDay;
 
+  /// Доли отраслей в экономике: agriculture, energy, industry, services, technology.
+  final Map<String, double> sectorShares;
+
+  /// Инфляция, % в год.
+  final double inflation;
+
+  /// Безработица, %.
+  final double unemployment;
+
+  /// Неравенство, 0–1.
+  final double inequality;
+
+  /// Направление научно-технической политики.
+  final ResearchFocus researchFocus;
+
+  /// Накопленные очки исследований до следующего повышения технологий.
+  final double researchPoints;
+
+  /// Международная репутация: 0–100.
+  final double reputation;
+
+  /// Поддержка партий: код партии -> 0–100.
+  final Map<String, double> partySupport;
+
+  /// Правящая коалиция: коды партий.
+  final List<String> coalition;
+
+  /// Идёт гражданская война.
+  final bool civilWar;
+
+  /// День начала гражданской войны; −1 — войны нет.
+  final int civilWarDay;
+
+  /// Состав армии: infantry, armor, artillery, air, navy (доли).
+  final Map<String, double> armyComposition;
+
   /// Дневной лимит перемещения войск, тыс.
   double get armyMovementCapacity {
     final value = army * 0.15;
@@ -730,6 +822,18 @@ class CountryState {
     MobilizationLevel? mobilization,
     double? mobilizationRaised,
     int? lastThreatDay,
+    Map<String, double>? sectorShares,
+    double? inflation,
+    double? unemployment,
+    double? inequality,
+    ResearchFocus? researchFocus,
+    double? researchPoints,
+    double? reputation,
+    Map<String, double>? partySupport,
+    List<String>? coalition,
+    bool? civilWar,
+    int? civilWarDay,
+    Map<String, double>? armyComposition,
   }) {
     return CountryState(
       id: id,
@@ -770,6 +874,18 @@ class CountryState {
       mobilization: mobilization ?? this.mobilization,
       mobilizationRaised: mobilizationRaised ?? this.mobilizationRaised,
       lastThreatDay: lastThreatDay ?? this.lastThreatDay,
+      sectorShares: sectorShares ?? this.sectorShares,
+      inflation: inflation ?? this.inflation,
+      unemployment: unemployment ?? this.unemployment,
+      inequality: inequality ?? this.inequality,
+      researchFocus: researchFocus ?? this.researchFocus,
+      researchPoints: researchPoints ?? this.researchPoints,
+      reputation: reputation ?? this.reputation,
+      partySupport: partySupport ?? this.partySupport,
+      coalition: coalition ?? this.coalition,
+      civilWar: civilWar ?? this.civilWar,
+      civilWarDay: civilWarDay ?? this.civilWarDay,
+      armyComposition: armyComposition ?? this.armyComposition,
     );
   }
 
@@ -812,6 +928,18 @@ class CountryState {
     'mobilization': mobilization.code,
     'mobilizationRaised': mobilizationRaised,
     'lastThreatDay': lastThreatDay,
+    'sectorShares': sectorShares,
+    'inflation': inflation,
+    'unemployment': unemployment,
+    'inequality': inequality,
+    'researchFocus': researchFocus.code,
+    'researchPoints': researchPoints,
+    'reputation': reputation,
+    'partySupport': partySupport,
+    'coalition': coalition,
+    'civilWar': civilWar,
+    'civilWarDay': civilWarDay,
+    'armyComposition': armyComposition,
   };
 
   factory CountryState.fromJson(Map<String, dynamic> json) {
@@ -865,6 +993,23 @@ class CountryState {
           MobilizationLevel.none,
       mobilizationRaised: _asDouble(json['mobilizationRaised']),
       lastThreatDay: _asInt(json['lastThreatDay'], neverThreatenedDay),
+      sectorShares: _readFactions(json['sectorShares']),
+      inflation: _asDouble(json['inflation'], 2.5).clamp(-5.0, 100.0),
+      unemployment: _asDouble(json['unemployment'], 8).clamp(0.0, 100.0),
+      inequality: _asDouble(json['inequality'], 0.35).clamp(0.0, 1.0),
+      researchFocus:
+          ResearchFocus.fromCode(json['researchFocus']?.toString()),
+      researchPoints: _asDouble(json['researchPoints']).clamp(0.0, 1000.0),
+      reputation: _asDouble(json['reputation'], 50).clamp(0.0, 100.0),
+      partySupport: _readFactions(json['partySupport']),
+      coalition: json['coalition'] is List
+          ? (json['coalition'] as List)
+                .map((value) => value.toString())
+                .toList(growable: false)
+          : const [],
+      civilWar: json['civilWar'] == true,
+      civilWarDay: _asInt(json['civilWarDay'], -1),
+      armyComposition: _readFactions(json['armyComposition']),
     );
   }
 }
@@ -916,6 +1061,9 @@ class RegionState {
     this.cityPopulation = 0,
     this.mapX = 0.5,
     this.mapY = 0.5,
+    this.destruction = 0,
+    this.refugees = 0,
+    this.separatism = 0,
   });
 
   final String id;
@@ -970,6 +1118,15 @@ class RegionState {
   final double mapX;
   final double mapY;
 
+  /// Разрушения от войны: 0–100.
+  final double destruction;
+
+  /// Беженцы, млн человек.
+  final double refugees;
+
+  /// Поддержка отделения: 0–100.
+  final double separatism;
+
   bool get isOccupied => occupierId.isNotEmpty && occupierId != ownerId;
 
   String get controllerId => occupierId.isEmpty ? ownerId : occupierId;
@@ -994,6 +1151,9 @@ class RegionState {
     int? cityPopulation,
     double? mapX,
     double? mapY,
+    double? destruction,
+    double? refugees,
+    double? separatism,
   }) {
     return RegionState(
       id: id,
@@ -1017,6 +1177,9 @@ class RegionState {
       cityPopulation: cityPopulation ?? this.cityPopulation,
       mapX: mapX ?? this.mapX,
       mapY: mapY ?? this.mapY,
+      destruction: destruction ?? this.destruction,
+      refugees: refugees ?? this.refugees,
+      separatism: separatism ?? this.separatism,
     );
   }
 
@@ -1042,6 +1205,9 @@ class RegionState {
     'cityPopulation': cityPopulation,
     'mapX': mapX,
     'mapY': mapY,
+    'destruction': destruction,
+    'refugees': refugees,
+    'separatism': separatism,
   };
 
   factory RegionState.fromJson(Map<String, dynamic> json) {
@@ -1072,6 +1238,9 @@ class RegionState {
       cityPopulation: _asInt(json['cityPopulation']),
       mapX: _asDouble(json['mapX'], 0.5),
       mapY: _asDouble(json['mapY'], 0.5),
+      destruction: _asDouble(json['destruction']).clamp(0.0, 100.0),
+      refugees: _asDouble(json['refugees']).clamp(0.0, 10000.0),
+      separatism: _asDouble(json['separatism']).clamp(0.0, 100.0),
     );
   }
 }
@@ -1205,6 +1374,7 @@ class NewsItem {
     required this.body,
     required this.type,
     this.importance = NewsImportance.normal,
+    this.cause = '',
   });
 
   final int day;
@@ -1213,12 +1383,16 @@ class NewsItem {
   final String type;
   final NewsImportance importance;
 
+  /// Причина события: ссылка на решение, войну, договор или кризис.
+  final String cause;
+
   Map<String, dynamic> toJson() => {
     'day': day,
     'title': title,
     'body': body,
     'type': type,
     'importance': importance.code,
+    'cause': cause,
   };
 
   factory NewsItem.fromJson(Map<String, dynamic> json) {
@@ -1228,6 +1402,7 @@ class NewsItem {
       body: json['body']?.toString() ?? '',
       type: json['type']?.toString() ?? 'news',
       importance: NewsImportance.fromCode(json['importance']?.toString()),
+      cause: json['cause']?.toString() ?? '',
     );
   }
 }

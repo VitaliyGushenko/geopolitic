@@ -36,6 +36,10 @@ WorldTickResult advanceDay(WorldState state) {
   DaySummary? playerSummary;
 
   for (final country in state.countries.values) {
+    if (country.collapsed) {
+      countries[country.id] = country;
+      continue;
+    }
     final atWar = state.wars.any((war) => war.involves(country.id));
     final result = applyCountryDay(
       country,
@@ -44,15 +48,19 @@ WorldTickResult advanceDay(WorldState state) {
       growthBonus:
           diplomacyGrowthBonus(state, country.id) -
           intelGrowthPenalty(state, country.id) +
-          resourceGrowthBonus(state, country.id),
+          resourceGrowthBonus(state, country.id) -
+          (country.civilWar ? 0.02 : 0),
       techBonus: diplomacyTechBonus(state, country.id),
       stabilityBonus:
           -intelStabilityPenalty(state, country.id) -
           warWeariness(state, country.id) -
-          regionalUnrestPenalty(state, country.id),
+          regionalUnrestPenalty(state, country.id) -
+          (country.civilWar ? 0.05 : 0),
       extraRevenue:
           occupationIncome(state, country.id) + tradeIncome(state, country.id),
-      extraSpending: occupationLoss(state, country.id),
+      extraSpending:
+          occupationLoss(state, country.id) +
+          occupationUpkeep(state, country.id),
       armyShareCap: atWar ? wartimeArmyShare : peacetimeArmyShare,
     );
     countries[country.id] = result.country;

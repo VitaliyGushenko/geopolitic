@@ -209,6 +209,7 @@ WorldState _withNews(
   required String title,
   required String body,
   NewsImportance importance = NewsImportance.normal,
+  String cause = '',
 }) {
   final item = NewsItem(
     day: state.day,
@@ -216,6 +217,7 @@ WorldState _withNews(
     body: body,
     type: 'war',
     importance: importance,
+    cause: cause,
   );
   return state.copyWith(
     news: [item, ...state.news].take(_maxNews).toList(growable: false),
@@ -804,6 +806,8 @@ WarOutcome declareWarBetween(
       : state;
   next = _changeRelationBetween(next, attackerId, defenderId, -40);
   next = rememberWarStart(next, attackerId, defenderId);
+  next = adjustReputation(next, attackerId, -8);
+  next = adjustReputation(next, defenderId, 1);
   if (state.pendingNote?.fromCountryId == defenderId) {
     next = next.copyWith(clearPendingNote: true);
   }
@@ -886,6 +890,7 @@ WarOutcome declareWarBetween(
         '${_countryName(next, attackerId)} объявила войну '
         '${_countryName(next, defenderId)}.\nПричина: ${reason.text}',
     importance: NewsImportance.breaking,
+    cause: reason.type.label,
   );
 
   return WarOutcome(
@@ -1294,6 +1299,28 @@ RegionState? _bestSourceRegion(WorldState state, War war, RegionState target) {
   return best;
 }
 
+/// Вклад состава армии в наступательную или оборонительную мощь.
+double armyCompositionBonus(
+  CountryState? country, {
+  required bool attack,
+}) {
+  final composition = country?.armyComposition ?? const {};
+  if (composition.isEmpty) return 1.0;
+  double value(String key) => composition[key] ?? 0;
+  if (attack) {
+    return 1 +
+        value('armor') * 0.25 +
+        value('air') * 0.20 +
+        value('artillery') * 0.10 +
+        value('navy') * 0.05;
+  }
+  return 1 +
+      value('infantry') * 0.08 +
+      value('artillery') * 0.18 +
+      value('air') * 0.15 +
+      value('armor') * 0.10;
+}
+
 BattleEstimate battleEstimate(
   WorldState state,
   War war,
@@ -1369,7 +1396,8 @@ BattleEstimate battleEstimate(
       (0.8 + attacker.stability / 250) *
       (1 + attacker.tech * 0.03) *
       (0.70 + attackSupply / 100 * 0.30) *
-      (0.75 + attackMorale / 100 * 0.25);
+      (0.75 + attackMorale / 100 * 0.25) *
+      armyCompositionBonus(attacker, attack: true);
   final defenderSide = war.sideOf(region.controllerId);
   final allyBonus = 1 + 0.03 * math.max(0, defenderSide.length - 1);
   final defenseSupply = warSupplyFor(state, war, defender.id);
@@ -1384,6 +1412,7 @@ BattleEstimate battleEstimate(
       (0.70 + defenseSupply / 100 * 0.30) *
       (0.75 + defenseMorale / 100 * 0.25) *
       1.1 *
+      armyCompositionBonus(defender, attack: false) *
       allyBonus;
 
   final threshold = defensePower * 1.2;
@@ -2722,6 +2751,93 @@ double occupationLoss(WorldState state, String countryId) {
   return loss;
 }
 
+/// Стоимость содержания оккупационных гарнизонов для оккупанта.
+double occupationUpkeep(WorldState state, String countryId) {
+  var cost = 0.0;
+  for (final region in state.regions.values) {
+    if (region.isOccupied && region.occupierId == countryId) {
+      cost += region.gdp * 0.015 / 365;
+    }
+  }
+  return cost;
+}
+
+class RegionRecoveryOutcome {
+  const RegionRecoveryOutcome({
+    required this.state,
+    required this.ok,
+    required this.cost,
+    required this.message,
+  });
+
+  final WorldState state;
+  final bool ok;
+  final double cost;
+  final String message;
+}
+
+/// Восстановление разрушенного региона за казну.
+RegionRecoveryOutcome reconstructRegion(WorldState state, String regionId) {
+  final region = state.regions[regionId];
+  if (region == null || region.controllerId != state.playerCountryId) {
+    return RegionRecoveryOutcome(
+      state: state,
+      ok: false,
+      cost: 0,
+      message: 'Восстанавливать можно только свои регионы',
+    );
+  }
+  if (region.destruction <= 1 && region.refugees <= 0.001) {
+    return RegionRecoveryOutcome(
+      state: state,
+      ok: false,
+      cost: 0,
+      message: 'Регион не нуждается в восстановлении',
+    );
+  }
+  final cost = math.max(0.01, region.gdp * 0.03);
+  if (state.player.treasury < cost) {
+    return RegionRecoveryOutcome(
+      state: state,
+      ok: false,
+      cost: cost,
+      message: 'В казне недостаточно средств',
+    );
+  }
+  final updatedRegion = region.copyWith(
+    destruction: math.max(0.0, region.destruction - 25),
+    development: (region.development + 4).clamp(0.0, 100.0),
+    refugees: math.max(0.0, region.refugees - region.population * 0.05),
+  );
+  final next = state.copyWith(
+    countries: {
+      ...state.countries,
+      state.playerCountryId: state.player.copyWith(
+        treasury: state.player.treasury - cost,
+      ),
+    },
+    regions: {...state.regions, regionId: updatedRegion},
+    news: [
+      NewsItem(
+        day: state.day,
+        title: 'Восстановление региона',
+        body:
+            '${state.player.name}: начато восстановление региона '
+            '${region.name}.',
+        type: 'economy',
+        cause: 'Инвестиции в восстановление',
+      ),
+      ...state.news,
+    ].take(80).toList(growable: false),
+  );
+  return RegionRecoveryOutcome(
+    state: next,
+    ok: true,
+    cost: cost,
+    message: 'Восстановление начато',
+  );
+}
+
 /// Регионы противника, которые игрок может потребовать в обмен на мир.
 List<RegionState> exchangeableRegions(WorldState state, War war) {
   if (!war.involves(state.playerCountryId)) return const [];
@@ -3221,7 +3337,15 @@ WorldState advanceWarDay(WorldState state, int day) {
     final increase = (0.2 + math.max(0.0, 0.03 - controller.militaryShare) * 30)
         .clamp(0.1, 1.0);
     final unrest = math.min(100.0, region.unrest + increase);
-    final development = (region.development - 0.04).clamp(0.0, 100.0);
+    final development = (region.development - 0.06).clamp(0.0, 100.0);
+    final destruction = (region.destruction + increase * 0.35).clamp(
+      0.0,
+      100.0,
+    );
+    final refugees = (region.refugees + region.population * 0.0004).clamp(
+      0.0,
+      region.population,
+    );
     if (unrest >= 100) {
       final wasPlayer =
           region.ownerId == playerId || region.occupierId == playerId;
@@ -3233,6 +3357,11 @@ WorldState advanceWarDay(WorldState state, int day) {
           troops: 0,
           unrest: 50,
           development: math.max(0, current.development - 1),
+          destruction: math.min(100, current.destruction + 2),
+          refugees: math.min(
+            current.population,
+            current.refugees + current.population * 0.01,
+          ),
         ),
       );
       if (wasPlayer) {
@@ -3248,7 +3377,12 @@ WorldState advanceWarDay(WorldState state, int day) {
       next = _updateRegion(
         next,
         region.id,
-        (current) => current.copyWith(unrest: unrest, development: development),
+        (current) => current.copyWith(
+          unrest: unrest,
+          development: development,
+          destruction: destruction,
+          refugees: refugees,
+        ),
       );
     }
   }

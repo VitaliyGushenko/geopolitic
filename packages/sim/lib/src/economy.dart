@@ -64,6 +64,7 @@ CountryDayResult applyCountryDay(
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
   final legitimacyFactor = 0.85 + country.legitimacy / 100 * 0.15;
   final corruptionFactor = 1 - country.corruption / 500;
+  final civilWarFactor = country.civilWar ? 0.72 : 1.0;
   final mobilizationSpending =
       country.gdp * country.mobilization.spendingShare / 365;
   final revenue =
@@ -72,7 +73,8 @@ CountryDayResult applyCountryDay(
           365 *
           stabilityFactor *
           legitimacyFactor *
-          corruptionFactor +
+          corruptionFactor *
+          civilWarFactor +
       extraRevenue;
   final spending =
       country.gdp * country.totalSpendingShare / 365 +
@@ -98,6 +100,61 @@ CountryDayResult applyCountryDay(
   }
 
   final debtRatio = country.gdp > 0 ? debt / country.gdp : 0.0;
+  final annualBalanceRatio = country.gdp > 0
+      ? rawBalance * 365 / country.gdp
+      : 0.0;
+  final inflationTarget = (2 +
+          math.max(0.0, -annualBalanceRatio) * 45 +
+          (country.debtRatio * 2.5) +
+          (country.civilWar ? 6 : 0))
+      .clamp(-2.0, 35.0);
+  final unemploymentTarget = (4 +
+          (100 - country.stability) * 0.12 +
+          (country.socialShare < 0.10 ? 3 : 0) +
+          (country.civilWar ? 5 : 0))
+      .clamp(2.0, 35.0);
+  final inequalityTarget = (0.22 +
+          unemploymentTarget / 100 * 0.45 +
+          inflationTarget / 100 * 0.20 +
+          country.corruption / 100 * 0.20 -
+          country.socialShare * 1.2)
+      .clamp(0.10, 0.85);
+  final inflation =
+      (country.inflation + (inflationTarget - country.inflation) * 0.02)
+          .clamp(-2.0, 35.0);
+  final unemployment =
+      (country.unemployment + (unemploymentTarget - country.unemployment) * 0.02)
+          .clamp(0.0, 40.0);
+  final inequality =
+      (country.inequality + (inequalityTarget - country.inequality) * 0.01)
+          .clamp(0.0, 1.0);
+
+  var sectors = <String, double>{...country.sectorShares};
+  if (sectors.isEmpty) {
+    sectors = {
+      'agriculture': 0.12,
+      'energy': 0.08,
+      'industry': 0.22,
+      'services': 0.48,
+      'technology': 0.10,
+    };
+  }
+  final infraBoost = (country.infraShare - 0.03) * 0.02;
+  final researchBoost = (country.researchShare - 0.01) * 0.04;
+  final socialBoost = (country.socialShare - 0.12) * 0.02;
+  sectors['industry'] = (sectors['industry'] ?? 0) + infraBoost * 0.5;
+  sectors['services'] = (sectors['services'] ?? 0) + socialBoost;
+  sectors['technology'] = (sectors['technology'] ?? 0) + researchBoost;
+  sectors['agriculture'] = (sectors['agriculture'] ?? 0) - infraBoost * 0.2;
+  sectors['energy'] = (sectors['energy'] ?? 0) +
+      (country.inflation > 8 ? 0.0002 : 0);
+  final sectorTotal = sectors.values.fold<double>(0, (sum, value) => sum + value);
+  if (sectorTotal > 0) {
+    for (final key in sectors.keys.toList(growable: false)) {
+      sectors[key] = (sectors[key]! / sectorTotal).clamp(0.01, 0.90);
+    }
+  }
+  final technologyShare = sectors['technology'] ?? 0.1;
 
   // Наличие инфраструктуры даёт от −1% до +1% годового роста, а её
   // финансирование — отдельный вклад через infraShare.
@@ -107,7 +164,8 @@ CountryDayResult applyCountryDay(
       infrastructureEffect +
       config.infraGrowthFactor * (country.infraShare - 0.02) +
       (country.tech - 5) * 0.002 +
-      0.2 * ((country.stability - 50) / 100) -
+      0.2 * ((country.stability - 50) / 100) +
+      (technologyShare - 0.10) * 0.04 -
       (debtRatio > config.maxDebtRatioForPenalty ? 0.01 : 0.0) +
       growthBonus -
       country.mobilization.growthPenalty;
@@ -123,10 +181,15 @@ CountryDayResult applyCountryDay(
   if (country.mobilization == MobilizationLevel.full) stability -= 0.01;
   if (growthAnnual > 0.02) stability += 0.01;
   if (stability > 80) stability -= 0.03;
+  if (stability > 85) stability -= (stability - 85) * 0.004;
   if (stability > 90) stability -= (stability - 90) * 0.002;
   stability += stabilityBonus;
   if (country.legitimacy < 25) stability -= 0.02;
   if (country.legitimacy > 75) stability += 0.005;
+  if (unemployment > 10) stability -= (unemployment - 10) * 0.002;
+  if (inflation > 8) stability -= (inflation - 8) * 0.004;
+  if (inequality > 0.50) stability -= (inequality - 0.50) * 0.06;
+  if (country.civilWar) stability -= 0.06;
   stability = stability.clamp(0.0, 100.0);
 
   var legitimacy = country.legitimacy;
@@ -135,6 +198,9 @@ CountryDayResult applyCountryDay(
   if (legitimacy > 80) legitimacy -= 0.02;
   if (country.socialShare < 0.08) legitimacy -= 0.02;
   if (country.taxRate > 0.35) legitimacy -= 0.015;
+  if (unemployment > 12) legitimacy -= (unemployment - 12) * 0.0015;
+  if (inequality > 0.55) legitimacy -= (inequality - 0.55) * 0.04;
+  if (country.civilWar) legitimacy -= 0.03;
   if (debtRatio > config.maxDebtRatioForPenalty) legitimacy -= 0.01;
   if (rawBalance >= 0) legitimacy += 0.002;
   legitimacy -= country.corruption / 100 * 0.01;
@@ -188,9 +254,25 @@ CountryDayResult applyCountryDay(
   );
   manpower = math.max(0.0, manpower - armyRecruited / 1000);
 
-  // Наука даёт небольшой ежедневный прирост технологий.
+  // Наука даёт ежедневный прирост технологий; фокус исследований ускоряет
+  // выбранное направление и накапливает очки до следующего уровня.
+  final focusFactor = switch (country.researchFocus) {
+    ResearchFocus.technology => 1.5,
+    ResearchFocus.economy => 1.15,
+    ResearchFocus.infrastructure => 1.10,
+    ResearchFocus.military => 1.0,
+    ResearchFocus.intelligence => 0.95,
+    ResearchFocus.balanced => 1.0,
+  };
   final researchEffect = ((country.researchShare - 0.005) / 0.01) * 0.0003;
-  final tech = (country.tech + techBonus + researchEffect).clamp(1.0, 10.0);
+  var tech = (country.tech + techBonus + researchEffect).clamp(1.0, 10.0);
+  var researchPoints =
+      country.researchPoints + country.researchShare * 180 * focusFactor;
+  if (researchPoints >= 100) {
+    final gains = researchPoints ~/ 100;
+    tech = (tech + gains * 0.05).clamp(1.0, 10.0);
+    researchPoints -= gains * 100;
+  }
 
   final updated = country.copyWith(
     population: population,
@@ -206,6 +288,11 @@ CountryDayResult applyCountryDay(
     manpower: manpower,
     army: country.army + armyRecruited,
     armyMovementUsed: 0,
+    sectorShares: sectors,
+    inflation: inflation,
+    unemployment: unemployment,
+    inequality: inequality,
+    researchPoints: researchPoints,
   );
 
   final summary = DaySummary(
@@ -270,13 +357,30 @@ WorldState advanceRegionalUnrest(WorldState state) {
 
     final developmentRelief = (region.development - 50) / 100 * 0.01;
     final corruptionPressure = (owner.corruption - 25) / 100 * 0.01;
+    final separatismDelta =
+        (region.unrest - 50) * 0.010 +
+        (50 - owner.stability) * 0.010 +
+        (owner.corruption - 25) * 0.005 -
+        (owner.socialShare - 0.10) * 0.20 -
+        region.development / 100 * 0.005;
+    final separatism =
+        (region.separatism + separatismDelta).clamp(0.0, 100.0);
+    final separatismPressure = separatism > 70 ? 0.03 : 0.0;
     final unrest =
-        (region.unrest + delta - developmentRelief + corruptionPressure).clamp(
-          0.0,
-          100.0,
-        );
-    if ((unrest - region.unrest).abs() < 1e-9) continue;
-    regions[entry.key] = region.copyWith(unrest: unrest);
+        (region.unrest +
+                delta -
+                developmentRelief +
+                corruptionPressure +
+                separatismPressure)
+            .clamp(0.0, 100.0);
+    if ((unrest - region.unrest).abs() < 1e-9 &&
+        (separatism - region.separatism).abs() < 1e-9) {
+      continue;
+    }
+    regions[entry.key] = region.copyWith(
+      unrest: unrest,
+      separatism: separatism,
+    );
     changed = true;
   }
   return changed ? state.copyWith(regions: regions) : state;

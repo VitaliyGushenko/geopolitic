@@ -77,6 +77,12 @@ class WorldFactory {
           country.id.codeUnits.fold<int>(0, (sum, code) => sum * 31 + code) %
           365;
       final government = governmentFor(country.id);
+      final partySupport = _partySupportFor(
+        government,
+        stability,
+        gdpPerCapita,
+        0.12,
+      );
 
       final base = CountryState(
         id: country.id,
@@ -105,10 +111,24 @@ class WorldFactory {
         sovereign: country.sovereign,
         parentId: parentCountryFor(country.id),
         aiProfile: aiProfileFor(effectiveSeed, country.id),
+        sectorShares: _sectorSharesFor(country.id, gdpPerCapita),
+        inflation: (2 + (100 - stability) * 0.12).clamp(1.0, 25.0),
+        unemployment: (5 + (100 - stability) * 0.15).clamp(3.0, 30.0),
+        inequality: (0.25 + (100 - stability) * 0.002 +
+                (gdpPerCapita < 5000 ? 0.15 : 0))
+            .clamp(0.15, 0.75),
+        researchFocus: ResearchFocus.balanced,
+        reputation: 50,
+        partySupport: partySupport,
+        armyComposition: _armyCompositionFor(
+          tech,
+          coastal: !isLandlockedCountryId(country.id),
+        ),
       );
       countries[country.id] = base.copyWith(
         leader: leaderFor(country.id, government),
         factions: initialFactions(base),
+        coalition: _coalitionFor(partySupport),
       );
     }
 
@@ -185,6 +205,107 @@ class WorldFactory {
     );
     final seeded = refineAiProfiles(seedInitialAlliances(state));
     return _applyScenario(seeded, scenario);
+  }
+
+  static Map<String, double> _sectorSharesFor(
+    String countryId,
+    double gdpPerCapita,
+  ) {
+    final exports = resourceExports(countryId);
+    var agriculture = gdpPerCapita < 4000
+        ? 0.30
+        : gdpPerCapita < 15000
+        ? 0.14
+        : 0.04;
+    var energy = 0.08;
+    var industry = gdpPerCapita < 4000
+        ? 0.18
+        : gdpPerCapita < 15000
+        ? 0.24
+        : 0.20;
+    var services = gdpPerCapita < 4000
+        ? 0.38
+        : gdpPerCapita < 15000
+        ? 0.45
+        : 0.55;
+    var technology = gdpPerCapita < 4000
+        ? 0.06
+        : gdpPerCapita < 15000
+        ? 0.09
+        : 0.16;
+    if (exports.contains(ResourceKind.energy)) energy += 0.08;
+    if (exports.contains(ResourceKind.food)) agriculture += 0.06;
+    if (exports.contains(ResourceKind.metals)) industry += 0.04;
+    if (exports.contains(ResourceKind.technology)) technology += 0.05;
+    return _normalizedShares({
+      'agriculture': agriculture,
+      'energy': energy,
+      'industry': industry,
+      'services': services,
+      'technology': technology,
+    });
+  }
+
+  static Map<String, double> _normalizedShares(
+    Map<String, double> raw,
+  ) {
+    final total = raw.values.fold<double>(0, (sum, value) => sum + value);
+    if (total <= 0) return raw;
+    return {
+      for (final entry in raw.entries)
+        entry.key: (entry.value / total).clamp(0.01, 0.90),
+    };
+  }
+
+  static Map<String, double> _partySupportFor(
+    GovernmentType government,
+    double stability,
+    double gdpPerCapita,
+    double socialShare,
+  ) {
+    final raw = <String, double>{
+      PoliticalParty.order.code: 24 + (100 - stability) * 0.15,
+      PoliticalParty.business.code: 22 + (gdpPerCapita / 5000).clamp(0, 12),
+      PoliticalParty.social.code: 22 + socialShare * 60,
+      PoliticalParty.regional.code: 18 + (100 - stability) * 0.08,
+      PoliticalParty.green.code: 8 +
+          (government == GovernmentType.democracy ? 6 : 0) +
+          (gdpPerCapita / 8000).clamp(0, 8),
+    };
+    return _normalizedShares(raw);
+  }
+
+  static List<String> _coalitionFor(Map<String, double> support) {
+    final sorted = support.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    if (sorted.isEmpty) return const [];
+    final coalition = <String>[sorted.first.key];
+    var total = sorted.first.value;
+    for (final entry in sorted.skip(1)) {
+      if (total >= 50) break;
+      if (entry.value < 8) break;
+      coalition.add(entry.key);
+      total += entry.value;
+    }
+    return coalition;
+  }
+
+  static Map<String, double> _armyCompositionFor(
+    double tech, {
+    required bool coastal,
+  }) {
+    final air = (0.04 + tech * 0.006).clamp(0.03, 0.12);
+    final navy = coastal ? (0.03 + tech * 0.004).clamp(0.02, 0.10) : 0.0;
+    final armor = (0.14 + tech * 0.008).clamp(0.10, 0.24);
+    final artillery = (0.12 + tech * 0.004).clamp(0.10, 0.18);
+    final infantry = (1 - air - navy - armor - artillery).clamp(0.35, 0.70);
+    return _normalizedShares({
+      'infantry': infantry,
+      'armor': armor,
+      'artillery': artillery,
+      'air': air,
+      'navy': navy,
+    });
   }
 
   static TerrainType _terrainFor(MapRegion region) {

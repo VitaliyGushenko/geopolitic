@@ -926,6 +926,8 @@ class _GameScreenState extends State<GameScreen> {
             const SizedBox(height: 12),
             _buildForecastCard(controller),
             const SizedBox(height: 12),
+            _buildEconomyStructure(controller),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 6,
               runSpacing: 4,
@@ -1078,6 +1080,129 @@ class _GameScreenState extends State<GameScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildEconomyStructure(GameController controller) {
+    final country = controller.country;
+    const sectorLabels = {
+      'agriculture': 'Сельское хозяйство',
+      'energy': 'Энергетика',
+      'industry': 'Промышленность',
+      'services': 'Услуги',
+      'technology': 'Технологии',
+    };
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Структура экономики',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              SizedBox(
+                width: 150,
+                child: _InfoRow(
+                  label: 'Инфляция',
+                  value: '${country.inflation.toStringAsFixed(1)}%',
+                ),
+              ),
+              SizedBox(
+                width: 150,
+                child: _InfoRow(
+                  label: 'Безработица',
+                  value: '${country.unemployment.toStringAsFixed(1)}%',
+                ),
+              ),
+              SizedBox(
+                width: 160,
+                child: _InfoRow(
+                  label: 'Неравенство',
+                  value: '${(country.inequality * 100).toStringAsFixed(0)}%',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final entry in sectorLabels.entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 130,
+                    child: Text(
+                      entry.value,
+                      style: TextStyle(
+                        color: AppColors.text.withValues(alpha: 0.65),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        minHeight: 8,
+                        value: (country.sectorShares[entry.key] ?? 0).clamp(
+                          0.0,
+                          1.0,
+                        ),
+                        backgroundColor: AppColors.border,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 44,
+                    child: Text(
+                      '${((country.sectorShares[entry.key] ?? 0) * 100).toStringAsFixed(0)}%',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            'Наука: ${country.researchFocus.label} · '
+            '${country.tech.toStringAsFixed(1)} тех. · '
+            '${country.researchPoints.toStringAsFixed(0)}/100 очков',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.6),
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final focus in sim.ResearchFocus.values)
+                ChoiceChip(
+                  label: Text(focus.label),
+                  selected: country.researchFocus == focus,
+                  onSelected: (_) => controller.setResearchFocus(focus),
+                  labelStyle: const TextStyle(fontSize: 10),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

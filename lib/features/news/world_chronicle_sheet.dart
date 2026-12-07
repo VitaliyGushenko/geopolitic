@@ -276,6 +276,16 @@ class _ChronicleEntry extends StatelessWidget {
               height: 1.35,
             ),
           ),
+          if (item.cause.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Причина: ${item.cause}',
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.42),
+                fontSize: 10,
+              ),
+            ),
+          ],
         ],
       ),
     );

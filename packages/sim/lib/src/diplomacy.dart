@@ -80,6 +80,7 @@ WorldState _withNews(
   required String title,
   required String body,
   NewsImportance importance = NewsImportance.normal,
+  String cause = '',
 }) {
   final item = NewsItem(
     day: state.day,
@@ -87,6 +88,7 @@ WorldState _withNews(
     body: body,
     type: 'diplomacy',
     importance: importance,
+    cause: cause,
   );
   return state.copyWith(
     news: [item, ...state.news].take(_maxNews).toList(growable: false),
@@ -267,6 +269,12 @@ DiplomaticDecision treatyDecisionBetween(
       target.aiProfile == AiProfile.defender) {
     factors.add(const DecisionFactor('Оборонный профиль партнёра', 8));
   }
+  factors.add(
+    DecisionFactor(
+      'Репутация партнёра',
+      ((proposer.reputation - 50) / 10).round(),
+    ),
+  );
   final mood = randomInt(
     state.seed,
     state.day,
@@ -332,6 +340,7 @@ DiplomacyOutcome sendAid(WorldState state, String other) {
   var next = _spendInfluence(_adjustTreasury(state, -cost), 1);
   next = _changeRelation(next, other, 15);
   next = adjustTrust(next, other, state.playerCountryId, 6);
+  next = adjustReputation(next, state.playerCountryId, 2);
   final value = _relation(next, other);
   next = _withNews(
     next,
@@ -516,6 +525,7 @@ DiplomacyOutcome proposeTreaty(
   );
   next = next.copyWith(treaties: [...next.treaties, treaty]);
   next = _changeRelation(next, other, 5);
+  next = adjustReputation(next, state.playerCountryId, 1);
   next = _withNews(
     next,
     title: 'Договор заключён',
@@ -542,6 +552,7 @@ DiplomacyOutcome proposeTreatyPackage(
   String other,
   TreatyType type, {
   double aidShare = 0.001,
+  bool liftSanctionsInPackage = false,
 }) {
   final target = state.countries[other];
   if (target == null) return _failure(state, 'Страна не найдена');
@@ -558,6 +569,9 @@ DiplomacyOutcome proposeTreatyPackage(
       other: target.copyWith(treasury: target.treasury + amount),
     },
   );
+  if (liftSanctionsInPackage) {
+    next = liftSanctionsBetween(next, state.playerCountryId, other);
+  }
   next = _changeRelation(next, other, 8);
   next = _withNews(
     next,
@@ -628,6 +642,7 @@ DiplomacyOutcome proposeTreatyBetween(
   );
   var next = state.copyWith(treaties: [...state.treaties, treaty]);
   next = _changeRelationBetween(next, proposerId, targetId, 5);
+  next = adjustReputation(next, proposerId, 1);
   next = _withNews(
     next,
     title: 'Договор заключён',

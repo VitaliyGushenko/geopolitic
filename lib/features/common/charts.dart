@@ -18,7 +18,7 @@ class ChartSeries {
 }
 
 /// Компактная карточка с линейным графиком и легендой.
-class LineChartCard extends StatelessWidget {
+class LineChartCard extends StatefulWidget {
   const LineChartCard({
     super.key,
     required this.title,
@@ -37,8 +37,17 @@ class LineChartCard extends StatelessWidget {
   final double height;
 
   @override
+  State<LineChartCard> createState() => _LineChartCardState();
+}
+
+class _LineChartCardState extends State<LineChartCard> {
+  int? _selectedIndex;
+
+  @override
   Widget build(BuildContext context) {
-    final nonEmpty = series.where((item) => item.values.isNotEmpty).toList();
+    final nonEmpty = widget.series
+        .where((item) => item.values.isNotEmpty)
+        .toList();
     if (nonEmpty.isEmpty) {
       return Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -50,7 +59,7 @@ class LineChartCard extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                title,
+                widget.title,
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -72,9 +81,13 @@ class LineChartCard extends StatelessWidget {
     final allValues = [for (final item in nonEmpty) ...item.values];
     final dataMin = allValues.reduce(math.min);
     final dataMax = allValues.reduce(math.max);
-    final minValue = minOverride ?? dataMin;
-    final maxValue = maxOverride ?? dataMax;
+    final minValue = widget.minOverride ?? dataMin;
+    final maxValue = widget.maxOverride ?? dataMax;
     final safeMax = maxValue <= minValue ? minValue + 1 : maxValue;
+    final length = nonEmpty
+        .map((item) => item.values.length)
+        .reduce(math.max);
+    final selected = _selectedIndex?.clamp(0, length - 1);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
@@ -86,7 +99,7 @@ class LineChartCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            title,
+            widget.title,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
@@ -108,7 +121,7 @@ class LineChartCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      '${item.label}: ${format(item.values.last)}',
+                      '${item.label}: ${widget.format(item.values[selected ?? item.values.length - 1])}',
                       style: TextStyle(
                         color: item.color,
                         fontSize: 10,
@@ -120,16 +133,40 @@ class LineChartCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          SizedBox(
-            height: height,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _MultiLinePainter(
-                series: nonEmpty,
-                minValue: minValue,
-                maxValue: safeMax,
-              ),
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) {
+                  if (constraints.maxWidth <= 0) return;
+                  final index =
+                      (details.localPosition.dx / constraints.maxWidth * length)
+                          .floor()
+                          .clamp(0, length - 1);
+                  setState(() => _selectedIndex = index);
+                },
+                onHorizontalDragUpdate: (details) {
+                  if (constraints.maxWidth <= 0) return;
+                  final index =
+                      (details.localPosition.dx / constraints.maxWidth * length)
+                          .floor()
+                          .clamp(0, length - 1);
+                  setState(() => _selectedIndex = index);
+                },
+                child: SizedBox(
+                  height: widget.height,
+                  width: double.infinity,
+                  child: CustomPaint(
+                    painter: _MultiLinePainter(
+                      series: nonEmpty,
+                      minValue: minValue,
+                      maxValue: safeMax,
+                      selectedIndex: selected,
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -142,11 +179,13 @@ class _MultiLinePainter extends CustomPainter {
     required this.series,
     required this.minValue,
     required this.maxValue,
+    this.selectedIndex,
   });
 
   final List<ChartSeries> series;
   final double minValue;
   final double maxValue;
+  final int? selectedIndex;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -196,12 +235,34 @@ class _MultiLinePainter extends CustomPainter {
           ..strokeJoin = StrokeJoin.round,
       );
     }
+
+    final selected = selectedIndex;
+    if (selected != null) {
+      final x = size.width * selected / math.max(1, series.first.values.length - 1);
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        Paint()
+          ..color = AppColors.text.withValues(alpha: 0.35)
+          ..strokeWidth = 1,
+      );
+      for (final item in series) {
+        if (selected >= item.values.length) continue;
+        final y =
+            size.height *
+            (1 - (item.values[selected] - minValue) / range)
+                .clamp(0.0, 1.0)
+                .toDouble();
+        canvas.drawCircle(Offset(x, y), 3, Paint()..color = item.color);
+      }
+    }
   }
 
   @override
   bool shouldRepaint(covariant _MultiLinePainter oldDelegate) {
     if (oldDelegate.minValue != minValue ||
         oldDelegate.maxValue != maxValue ||
+        oldDelegate.selectedIndex != selectedIndex ||
         oldDelegate.series.length != series.length) {
       return true;
     }

@@ -1827,6 +1827,7 @@ _WarCandidate? _aiWarCandidate(
 ) {
   final country = state.countries[countryId];
   if (country == null || country.collapsed || !country.sovereign) return null;
+  if (country.civilWar) return null;
   if (state.day < 30) return null;
   if (state.wars.length >= 15) return null;
   if (state.wars.any((war) => war.involves(countryId))) return null;
@@ -2144,6 +2145,7 @@ WorldState _resolveAiBattle(
       (1 + attacker.tech * 0.03) *
       (0.70 + warSupplyFor(state, war, attacker.id) / 100 * 0.30) *
       (0.75 + warMoraleFor(state, war, attacker.id) / 100 * 0.25) *
+      armyCompositionBonus(attacker, attack: true) *
       (attack.naval ? 0.75 : 1.0);
   final defenderSide = war.sideOf(attack.target.controllerId);
   final allyBonus = 1 + 0.03 * math.max(0, defenderSide.length - 1);
@@ -2157,6 +2159,7 @@ WorldState _resolveAiBattle(
       (0.70 + warSupplyFor(state, war, defender.id) / 100 * 0.30) *
       (0.75 + warMoraleFor(state, war, defender.id) / 100 * 0.25) *
       1.1 *
+      armyCompositionBonus(defender, attack: false) *
       allyBonus;
 
   final attackRoll =

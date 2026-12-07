@@ -177,6 +177,16 @@ class GameController extends ChangeNotifier {
     );
   }
 
+  void setResearchFocus(sim.ResearchFocus focus) {
+    _updatePlayer(_state.player.copyWith(researchFocus: focus));
+  }
+
+  void reconstructRegion(String regionId) {
+    final outcome = sim.reconstructRegion(_state, regionId);
+    _state = outcome.state;
+    notifyListeners();
+  }
+
   void applyBudgetPreset(BudgetPreset preset) {
     final country = _state.player;
     final updated = switch (preset) {
@@ -718,8 +728,16 @@ class GameController extends ChangeNotifier {
 
   sim.DiplomacyOutcome proposeTreatyPackage(
     String other,
-    sim.TreatyType type,
-  ) => _applyDiplomacy(sim.proposeTreatyPackage(_state, other, type));
+    sim.TreatyType type, {
+    bool liftSanctions = false,
+  }) => _applyDiplomacy(
+    sim.proposeTreatyPackage(
+      _state,
+      other,
+      type,
+      liftSanctionsInPackage: liftSanctions,
+    ),
+  );
 
   sim.DiplomacyOutcome imposeSanctions(String other) =>
       _applyDiplomacy(sim.imposeSanctions(_state, other));
