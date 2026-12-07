@@ -1237,6 +1237,18 @@ class GameController extends ChangeNotifier {
       .where((movement) => movement.countryId == countryId)
       .toList(growable: false);
 
+  /// Отменяет свой марш и разворачивает колонну обратно.
+  sim.ArmyOrderResult cancelMovement(String movementId) {
+    final outcome = sim.cancelMovement(
+      _state,
+      countryId: _state.playerCountryId,
+      movementId: movementId,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
   /// Объявленный фронт игрока: только ещё контролируемые регионы.
   List<String> get frontRegionIds => _state.player.frontRegionIds
       .where((id) => _state.regions[id]?.controllerId == _state.playerCountryId)

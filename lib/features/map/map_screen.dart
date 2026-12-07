@@ -644,70 +644,106 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final playerId = game.state.playerCountryId;
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 460),
-          child: ListView.separated(
-            shrinkWrap: true,
-            itemCount: movements.length,
-            separatorBuilder: (_, _) => const Divider(height: 10),
-            itemBuilder: (context, index) {
-              final movement = movements[index];
-              final country = game.state.countries[movement.countryId];
-              final own = movement.countryId == playerId;
-              final total = movement.totalDays;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CountryFlag(
-                    countryId: movement.countryId,
-                    width: 24,
-                    height: 15,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
+      builder: (context) {
+        var current = movements;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(title),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520, maxHeight: 460),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: current.length,
+                separatorBuilder: (_, _) => const Divider(height: 10),
+                itemBuilder: (context, index) {
+                  final movement = current[index];
+                  final country = game.state.countries[movement.countryId];
+                  final own = movement.countryId == playerId;
+                  final total = movement.totalDays;
+                  final destination = movement.toReserve
+                      ? 'резерв'
+                      : game.regionName(movement.destinationRegionId);
+                  return Semantics(
+                    container: true,
+                    label:
+                        '${country?.name ?? movement.countryId}, '
+                        '${game.regionName(movement.originRegionId)} в '
+                        '$destination, ${_num(movement.troops, 1)} тыс., '
+                        'осталось ${movement.remainingDays} дн.',
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          '${country?.name ?? movement.countryId}'
-                          '${own ? ' · ваши' : ''}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                        CountryFlag(
+                          countryId: movement.countryId,
+                          width: 24,
+                          height: 15,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${country?.name ?? movement.countryId}'
+                                '${own ? ' · ваши' : ''}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${game.regionName(movement.originRegionId)} → '
+                                '$destination',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              Text(
+                                '${_num(movement.troops, 1)} тыс. · '
+                                '${movement.mode.label} · '
+                                '${movement.remainingDays} из $total дн.',
+                                style: TextStyle(
+                                  color: AppColors.text.withValues(alpha: 0.55),
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${game.regionName(movement.originRegionId)} → '
-                          '${movement.toReserve ? 'резерв' : game.regionName(movement.destinationRegionId)}',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        Text(
-                          '${_num(movement.troops, 1)} тыс. · '
-                          '${movement.mode.label} · '
-                          '${movement.remainingDays} из $total дн.',
-                          style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.55),
-                            fontSize: 10,
+                        if (own)
+                          IconButton(
+                            onPressed: () {
+                              final outcome = game.cancelMovement(movement.id);
+                              if (outcome.ok) {
+                                setDialogState(() {
+                                  current = current
+                                      .where((item) => item.id != movement.id)
+                                      .toList(growable: false);
+                                });
+                                FeedbackService.success();
+                              } else {
+                                FeedbackService.warning();
+                              }
+                              _showSnack(outcome.message);
+                            },
+                            tooltip: 'Отменить марш',
+                            icon: const Icon(Icons.close, size: 18),
+                            visualDensity: VisualDensity.compact,
                           ),
-                        ),
                       ],
                     ),
-                  ),
-                ],
-              );
-            },
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Закрыть'),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Закрыть'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 

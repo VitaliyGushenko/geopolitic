@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 28;
+const int currentSaveSchemaVersion = 29;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -761,6 +761,7 @@ class CountryState {
     this.warPreparationDay = -1,
     this.recentDecisions = const [],
     this.frontRegionIds = const [],
+    this.lastFrontDay = -1,
   });
 
   final String id;
@@ -909,6 +910,12 @@ class CountryState {
   /// Объявленный фронт: регионы, куда страна стягивает армию.
   final List<String> frontRegionIds;
 
+  /// День последнего формирования фронта; −1 — фронт ещё не формировался.
+  ///
+  /// Нужен ИИ, чтобы не переставлять фронт каждый день: один приказ
+  /// в [frontFormationCooldownDays] дней.
+  final int lastFrontDay;
+
   /// Дневной лимит перемещения войск, тыс.
   double get armyMovementCapacity {
     final value = army * 0.15;
@@ -985,6 +992,7 @@ class CountryState {
     int? warPreparationDay,
     List<AiDecisionRecord>? recentDecisions,
     List<String>? frontRegionIds,
+    int? lastFrontDay,
   }) {
     return CountryState(
       id: id,
@@ -1042,6 +1050,7 @@ class CountryState {
       warPreparationDay: warPreparationDay ?? this.warPreparationDay,
       recentDecisions: recentDecisions ?? this.recentDecisions,
       frontRegionIds: frontRegionIds ?? this.frontRegionIds,
+      lastFrontDay: lastFrontDay ?? this.lastFrontDay,
     );
   }
 
@@ -1103,6 +1112,7 @@ class CountryState {
       for (final decision in recentDecisions) decision.toJson(),
     ],
     'frontRegionIds': frontRegionIds,
+    'lastFrontDay': lastFrontDay,
   };
 
   factory CountryState.fromJson(Map<String, dynamic> json) {
@@ -1183,6 +1193,7 @@ class CountryState {
                 .map((value) => value.toString())
                 .toList(growable: false)
           : const [],
+      lastFrontDay: _asInt(json['lastFrontDay'], -1),
     );
   }
 }
@@ -3200,6 +3211,7 @@ class ArmyMovement {
     this.attackOnArrival = false,
     this.fromReserve = false,
     this.toReserve = false,
+    this.retreating = false,
   });
 
   final String id;
@@ -3241,6 +3253,13 @@ class ArmyMovement {
   /// Колонна возвращается в резерв: по прибытии растворяется в нём,
   /// а не входит в гарнизон.
   final bool toReserve;
+
+  /// Колонна отступает и может стартовать с чужой территории.
+  ///
+  /// Обычный марш обязан идти только по своим регионам. Отступающая
+  /// колонна уже стоит на потерянной земле или на вражеском берегу,
+  /// поэтому первый отрезок пути может начинаться вне контроля страны.
+  final bool retreating;
 
   bool get isComplete => path.isEmpty || pathIndex >= path.length - 1;
 
@@ -3287,6 +3306,7 @@ class ArmyMovement {
     String? warId,
     bool? attackOnArrival,
     bool? toReserve,
+    bool? retreating,
   }) {
     return ArmyMovement(
       id: id,
@@ -3305,6 +3325,7 @@ class ArmyMovement {
       attackOnArrival: attackOnArrival ?? this.attackOnArrival,
       fromReserve: fromReserve,
       toReserve: toReserve ?? this.toReserve,
+      retreating: retreating ?? this.retreating,
     );
   }
 
@@ -3325,6 +3346,7 @@ class ArmyMovement {
     'attackOnArrival': attackOnArrival,
     'fromReserve': fromReserve,
     'toReserve': toReserve,
+    'retreating': retreating,
   };
 
   factory ArmyMovement.fromJson(Map<String, dynamic> json) {
@@ -3357,6 +3379,7 @@ class ArmyMovement {
       attackOnArrival: json['attackOnArrival'] == true,
       fromReserve: json['fromReserve'] == true,
       toReserve: json['toReserve'] == true,
+      retreating: json['retreating'] == true,
     );
   }
 }

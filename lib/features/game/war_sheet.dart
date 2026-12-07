@@ -156,6 +156,8 @@ class _WarSheetState extends State<WarSheet> {
 
   Widget _buildMyWarsList() {
     final wars = controller.activeWars;
+    final movements = controller.movementsOf(controller.state.playerCountryId)
+      ..sort((a, b) => a.remainingDays.compareTo(b.remainingDays));
     return ListView(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
@@ -167,6 +169,10 @@ class _WarSheetState extends State<WarSheet> {
             onClose: () => setState(() => _message = null),
           ),
           const SizedBox(height: 12),
+        ],
+        if (movements.isNotEmpty) ...[
+          _buildMovementSection(movements),
+          const SizedBox(height: 14),
         ],
         if (wars.isEmpty)
           const _EmptyState(
@@ -180,6 +186,135 @@ class _WarSheetState extends State<WarSheet> {
           ],
       ],
     );
+  }
+
+  Widget _buildMovementSection(List<sim.ArmyMovement> movements) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0x333D5AFE)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.route_outlined,
+                size: 18,
+                color: Color(0xFF3D5AFE),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Марши · ${movements.length}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          for (final movement in movements) ...[
+            _buildMovementRow(movement),
+            if (movement != movements.last) const Divider(height: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMovementRow(sim.ArmyMovement movement) {
+    final origin = controller.regionName(movement.originRegionId);
+    final destination = movement.toReserve
+        ? 'резерв'
+        : controller.regionName(movement.destinationRegionId);
+    final naval = movement.mode == sim.ArmyMoveMode.naval;
+    final label =
+        'Марш $origin в $destination, '
+        '${_num(movement.troops, 1)} тыс., '
+        'осталось ${movement.remainingDays} дн.';
+    return Semantics(
+      container: true,
+      label: label,
+      child: Row(
+        children: [
+          Icon(
+            naval ? Icons.directions_boat_outlined : Icons.shield_outlined,
+            size: 18,
+            color: naval ? const Color(0xFF1B6CA8) : const Color(0xFF3D5AFE),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$origin → $destination',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  '${_num(movement.troops, 1)} тыс. · ${movement.mode.label} · '
+                  '${movement.remainingDays} дн.',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.5),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => _confirmCancelMovement(movement),
+            tooltip: 'Отменить марш',
+            icon: const Icon(Icons.close, size: 18),
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmCancelMovement(sim.ArmyMovement movement) async {
+    final origin = controller.regionName(movement.originRegionId);
+    final destination = movement.toReserve
+        ? 'резерв'
+        : controller.regionName(movement.destinationRegionId);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Отменить марш?'),
+        content: Text(
+          'Колонна $origin → $destination повернёт назад. '
+          'Войска не исчезнут: они вернутся в $origin.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Оставить'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Отменить марш'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final outcome = controller.cancelMovement(movement.id);
+    if (outcome.ok) {
+      FeedbackService.success();
+    } else {
+      FeedbackService.warning();
+    }
+    _showMessage(outcome.message, outcome.ok);
   }
 
   void _showWarOnMap(sim.War war) {

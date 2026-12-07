@@ -1,0 +1,152 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geopolitica/features/game/war_sheet.dart';
+import 'package:geopolitica/services/game/game_controller.dart';
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+sim.CountryState _country(String id, {required String capital}) {
+  return sim.CountryState(
+    id: id,
+    name: id,
+    continent: 'Europe',
+    population: 50,
+    gdp: 1000,
+    taxRate: 0.28,
+    militaryShare: 0.02,
+    socialShare: 0.12,
+    intelShare: 0.005,
+    infraShare: 0.03,
+    debt: 400,
+    treasury: 100,
+    stability: 60,
+    infrastructure: 50,
+    tech: 5,
+    manpower: 0.5,
+    army: 100,
+    capitalRegionId: capital,
+  );
+}
+
+sim.RegionState _region(
+  String id, {
+  required String owner,
+  required List<String> neighbors,
+  double troops = 0,
+}) {
+  return sim.RegionState(
+    id: id,
+    name: id,
+    countryId: owner,
+    ownerId: owner,
+    neighbors: neighbors,
+    troops: troops,
+    population: 10,
+    gdp: 100,
+    unrest: 0,
+    fortification: 0,
+  );
+}
+
+sim.WorldState _world() {
+  return sim.WorldState(
+    seed: 7,
+    day: 0,
+    playerCountryId: 'AAA',
+    countries: {
+      'AAA': _country('AAA', capital: 'A1'),
+      'BBB': _country('BBB', capital: 'B1'),
+    },
+    regions: {
+      'A1': _region('A1', owner: 'AAA', neighbors: ['A2'], troops: 40),
+      'A2': _region('A2', owner: 'AAA', neighbors: ['A1', 'A3'], troops: 0),
+      'A3': _region('A3', owner: 'AAA', neighbors: ['A2'], troops: 0),
+      'B1': _region('B1', owner: 'BBB', neighbors: ['A3'], troops: 10),
+    },
+    news: const [],
+    config: sim.EconomyConfig.defaults,
+  );
+}
+
+GameController _controllerWithMarch() {
+  var moved = sim
+      .orderArmyMove(
+        _world(),
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 10,
+      )
+      .state;
+  moved = sim.advanceArmyMovements(moved);
+  return GameController(moved);
+}
+
+Widget _app(Widget child, {bool scaled = false}) {
+  return MaterialApp(
+    theme: ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF6C8CFF),
+        brightness: Brightness.dark,
+      ),
+    ),
+    builder: scaled
+        ? (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          )
+        : null,
+    home: Scaffold(body: child),
+  );
+}
+
+void main() {
+  testWidgets('в панели войны есть список маршей и отмена', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = _controllerWithMarch();
+    final semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(_app(WarSheet(controller: controller)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Марши · 1'), findsOneWidget);
+    expect(find.text('A1 → A3'), findsOneWidget);
+    expect(find.byTooltip('Отменить марш'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Марш A1 в A3')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('Отменить марш'));
+    await tester.pumpAndSettle();
+    expect(find.text('Отменить марш?'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Отменить марш'));
+    await tester.pumpAndSettle();
+
+    expect(controller.state.movements, hasLength(1));
+    final retreat = controller.state.movements.single;
+    expect(retreat.retreating, isTrue);
+    expect(retreat.path, ['A2', 'A1']);
+    expect(find.textContaining('повернула назад'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('список маршей помещается на телефоне', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = _controllerWithMarch();
+    await tester.pumpWidget(
+      _app(WarSheet(controller: controller), scaled: true),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Марши · 1'), findsOneWidget);
+    expect(find.text('A1 → A3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

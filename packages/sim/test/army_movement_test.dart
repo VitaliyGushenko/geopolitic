@@ -286,5 +286,171 @@ void main() {
       expect(movement.remainingDays, 2);
       expect(decoded.schemaVersion, currentSaveSchemaVersion);
     });
+
+    test('отмена марша разворачивает колонну, а не телепортирует', () {
+      var state = orderArmyMove(
+        _world(),
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 10,
+      ).state;
+      state = advanceArmyMovements(state);
+      expect(state.movements.single.currentRegionId, 'A2');
+      expect(state.regions['A2']!.troops, 30);
+
+      final cancelled = cancelMovement(
+        state,
+        countryId: 'AAA',
+        movementId: state.movements.single.id,
+      );
+
+      expect(cancelled.ok, isTrue);
+      expect(cancelled.state.movements, hasLength(1));
+      final retreat = cancelled.state.movements.single;
+      expect(retreat.retreating, isTrue);
+      expect(retreat.path, ['A2', 'A1']);
+      expect(retreat.destinationRegionId, 'A1');
+      expect(cancelled.state.regions['A2']!.troops, 30);
+
+      final home = advanceArmyMovements(cancelled.state);
+      expect(home.movements, isEmpty);
+      expect(home.regions['A1']!.troops, 40);
+    });
+
+    test('отмена до выхода возвращает войска в исходный регион', () {
+      final moved = orderArmyMove(
+        _world(),
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 10,
+      ).state;
+      expect(moved.regions['A1']!.troops, 30);
+
+      final cancelled = cancelMovement(
+        moved,
+        countryId: 'AAA',
+        movementId: moved.movements.single.id,
+      );
+
+      expect(cancelled.ok, isTrue);
+      expect(cancelled.state.movements, isEmpty);
+      expect(cancelled.state.regions['A1']!.troops, 40);
+    });
+
+    test('потеря региона под колонной разворачивает её домой', () {
+      var state = orderArmyMove(
+        _world(),
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 10,
+      ).state;
+      state = advanceArmyMovements(state);
+      state = state.copyWith(
+        regions: {
+          ...state.regions,
+          'A2': state.regions['A2']!.copyWith(occupierId: 'BBB'),
+        },
+      );
+
+      final retreated = advanceArmyMovements(state);
+
+      expect(retreated.movements, hasLength(1));
+      final retreat = retreated.movements.single;
+      expect(retreat.retreating, isTrue);
+      expect(retreat.destinationRegionId, 'A1');
+      expect(retreat.path, ['A2', 'A1']);
+
+      final home = advanceArmyMovements(retreated);
+      expect(home.movements, isEmpty);
+      expect(home.regions['A1']!.troops, 40);
+    });
+
+    test('ИИ переставляет фронт не чаще раза в 10 дней', () {
+      final base = _world(
+        wars: [War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],
+      );
+      final first = deployArmyToWarFronts(base, 'AAA');
+      expect(first.movements, isNotEmpty);
+      expect(first.countries['AAA']!.lastFrontDay, 0);
+      final active = first.movements.length;
+
+      final sameDay = deployArmyToWarFronts(_clearStaff(first), 'AAA');
+      expect(sameDay.movements.length, active);
+      expect(sameDay.countries['AAA']!.lastFrontDay, 0);
+
+      final dayNine = deployArmyToWarFronts(
+        _clearStaff(sameDay.copyWith(day: 9)),
+        'AAA',
+      );
+      expect(dayNine.movements.length, active);
+      expect(dayNine.countries['AAA']!.lastFrontDay, 0);
+
+      final dayTen = deployArmyToWarFronts(
+        _clearStaff(sameDay.copyWith(day: 10)),
+        'AAA',
+      );
+      expect(dayTen.countries['AAA']!.lastFrontDay, 10);
+    });
+
+    test('день фронта и отступающая колонна переживают сохранение', () {
+      final formed = formFront(
+        _world(),
+        countryId: 'AAA',
+        targetRegionIds: const ['A1', 'A2', 'A3'],
+      ).state;
+      final decodedFront = SaveCodec.decode(SaveCodec.encode(formed));
+      expect(decodedFront.countries['AAA']!.lastFrontDay, 0);
+
+      var moved = orderArmyMove(
+        _world(),
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 10,
+      ).state;
+      moved = advanceArmyMovements(moved);
+      final retreat = cancelMovement(
+        moved,
+        countryId: 'AAA',
+        movementId: moved.movements.single.id,
+      ).state;
+      final decodedRetreat = SaveCodec.decode(SaveCodec.encode(retreat));
+      expect(decodedRetreat.movements.single.retreating, isTrue);
+    });
+
+    test('365 дней с маршами не дают NaN и отрицательных войск', () {
+      var state = _world(
+        wars: [War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],
+      );
+      for (var day = 0; day < 365; day += 1) {
+        if (day % 5 == 0) {
+          final ordered = orderArmyMove(
+            state,
+            countryId: 'AAA',
+            sourceRegionId: 'A1',
+            targetRegionId: 'A3',
+            troops: 1,
+            ignoreDailyLimit: true,
+          );
+          if (ordered.ok) state = ordered.state;
+        }
+        state = advanceDay(state).state;
+        for (final country in state.countries.values) {
+          expect(country.army.isFinite, isTrue);
+          expect(country.army, greaterThanOrEqualTo(0));
+        }
+        for (final region in state.regions.values) {
+          expect(region.troops.isFinite, isTrue);
+          expect(region.troops, greaterThanOrEqualTo(0));
+        }
+        for (final movement in state.movements) {
+          expect(movement.troops.isFinite, isTrue);
+          expect(movement.troops, greaterThan(0));
+        }
+      }
+    });
   });
 }

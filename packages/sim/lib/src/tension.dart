@@ -420,6 +420,10 @@ WorldState aiConcentrateAgainst(
 ) {
   final country = state.countries[countryId];
   if (country == null || countryId == threatId) return state;
+  if (country.lastFrontDay >= 0 &&
+      state.day - country.lastFrontDay < frontFormationCooldownDays) {
+    return state;
+  }
 
   final border = <String>[];
   for (final region in state.regions.values) {

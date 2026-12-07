@@ -461,11 +461,13 @@ WorldState deployArmyToWarFronts(
   final country = state.countries[countryId];
   if (country == null || country.collapsed || !country.sovereign) return state;
   if (!state.wars.any((war) => war.involves(countryId))) return state;
-  // Не плодим десятки колонн: ждём, пока текущие дойдут.
-  final active = state.movements
-      .where((movement) => movement.countryId == countryId)
-      .length;
-  if (active >= 12) return state;
+  // Лимита на число колонн нет: большие страны законно ведут десятки
+  // маршей. От ежедневной перетасовки защищает кулдаун фронта.
+  if (!emergency &&
+      country.lastFrontDay >= 0 &&
+      state.day - country.lastFrontDay < frontFormationCooldownDays) {
+    return state;
+  }
 
   // Если страна уже объявила фронт, ИИ держится его, пока регионы свои.
   final declared = country.frontRegionIds

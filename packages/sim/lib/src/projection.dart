@@ -702,16 +702,45 @@ WorldState _cancelLanding(WorldState state, ArmyMovement movement) {
         .where((item) => item.id != movement.id)
         .toList(growable: false),
   );
-  if (!movement.fromReserve) {
-    final source = next.regions[movement.originRegionId];
-    if (source != null && source.controllerId == movement.countryId) {
-      next = _updateRegion(
-        next,
-        source.id,
-        (region) => region.copyWith(troops: region.troops + movement.troops),
-      );
-    }
+  // Войска не растворяются: конвой возвращается в свой порт тем же морем.
+  if (movement.fromReserve) return next;
+  var returnTo = movement.originRegionId;
+  final source = next.regions[returnTo];
+  if (source == null || source.controllerId != movement.countryId) {
+    returnTo = stagingRegionFor(next, movement.countryId) ?? '';
   }
+  final destination = next.regions[returnTo];
+  if (destination == null || destination.controllerId != movement.countryId) {
+    return next;
+  }
+  final currentId = movement.currentRegionId;
+  if (currentId == returnTo) {
+    next = _updateRegion(
+      next,
+      returnTo,
+      (region) => region.copyWith(troops: region.troops + movement.troops),
+    );
+    return next;
+  }
+  final days = math.max(1, movement.totalDays);
+  final retreat = ArmyMovement(
+    id:
+        'ret|${movement.countryId}|${state.day}|${state.movements.length}'
+        '|${movement.id}',
+    countryId: movement.countryId,
+    troops: movement.troops,
+    originRegionId: currentId,
+    destinationRegionId: returnTo,
+    path: [currentId, returnTo],
+    speed: 1 / days,
+    mode: ArmyMoveMode.naval,
+    startDay: state.day,
+    arrivalDay: state.day + days,
+    retreating: true,
+  );
+  next = next.copyWith(
+    movements: [...next.movements, retreat].take(200).toList(growable: false),
+  );
   return next;
 }
 

@@ -4,6 +4,12 @@ import 'geography.dart';
 import 'intel.dart';
 import 'models.dart';
 
+/// ИИ переставляет фронт не чаще одного раза в столько дней.
+///
+/// Игрок не ограничен: это защита от ежедневной перетасовки колонн ИИ,
+/// а не лимит на количество маршей.
+const int frontFormationCooldownDays = 10;
+
 /// Результат армейского приказа. Один тип для игрока и ИИ.
 class ArmyOrderResult {
   const ArmyOrderResult({
@@ -773,6 +779,114 @@ ArmyOrderResult orderNavalLanding(
   );
 }
 
+/// Отменяет марш игрока или ИИ и разворачивает колонну домой.
+///
+/// Войска не телепортируются: создаётся обратный марш с тем же составом.
+/// Если колонна ещё не вышла из исходного региона, войска остаются там.
+ArmyOrderResult cancelMovement(
+  WorldState state, {
+  required String countryId,
+  required String movementId,
+}) {
+  ArmyMovement? movement;
+  for (final item in state.movements) {
+    if (item.id == movementId && item.countryId == countryId) {
+      movement = item;
+      break;
+    }
+  }
+  if (movement == null) {
+    return ArmyOrderResult(state: state, ok: false, message: 'Марш не найден');
+  }
+  final country = state.countries[countryId];
+  if (country == null || country.collapsed) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Страна не может отменить марш',
+    );
+  }
+
+  final currentId = movement.currentRegionId;
+  var returnTo = movement.originRegionId;
+  final origin = state.regions[returnTo];
+  if (origin == null || origin.controllerId != countryId) {
+    returnTo = stagingRegionFor(state, countryId) ?? '';
+  }
+  if (returnTo.isEmpty) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Нет своего региона, куда можно вернуть колонну',
+    );
+  }
+
+  var next = state.copyWith(
+    movements: state.movements
+        .where((item) => item.id != movementId)
+        .toList(growable: false),
+  );
+  if (currentId == returnTo) {
+    if (!movement.fromReserve) {
+      next = _updateRegion(
+        next,
+        returnTo,
+        (region) => region.copyWith(troops: region.troops + movement!.troops),
+      );
+    }
+    return ArmyOrderResult(
+      state: next,
+      ok: true,
+      message: movement.fromReserve
+          ? 'Марш отменён: войска вернулись в резерв'
+          : 'Марш отменён: войска остались в '
+                '${state.regions[returnTo]?.name ?? returnTo}',
+    );
+  }
+
+  final path = movement.mode == ArmyMoveMode.naval
+      ? <String>[currentId, returnTo]
+      : _returnPathInRegions(next.regions, countryId, currentId, returnTo);
+  if (path == null || path.length <= 1) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Нет пути для возврата колонны',
+    );
+  }
+
+  final days = movement.mode == ArmyMoveMode.naval
+      ? math.max(1, (1 / math.max(movement.speed, 0.001)).ceil())
+      : math.max(1, path.length - 1);
+  final retreat = ArmyMovement(
+    id:
+        'ret|$countryId|${state.day}|${state.movements.length}'
+        '|$movementId',
+    countryId: countryId,
+    troops: movement.troops,
+    originRegionId: currentId,
+    destinationRegionId: returnTo,
+    path: path,
+    speed: movement.mode == ArmyMoveMode.naval ? 1 / days : 1,
+    mode: movement.mode,
+    startDay: state.day,
+    arrivalDay: state.day + days,
+    toReserve: movement.fromReserve,
+    retreating: true,
+  );
+  next = next.copyWith(
+    movements: [...next.movements, retreat].take(200).toList(growable: false),
+  );
+  return ArmyOrderResult(
+    state: next,
+    ok: true,
+    message:
+        'Колонна повернула назад: ${movement.troops.toStringAsFixed(1)} тыс. '
+        'к ${state.regions[returnTo]?.name ?? returnTo}, в пути $days дн.',
+    movementIds: [retreat.id],
+  );
+}
+
 /// Продвигает все колонны на один день и доставляет прибывшие войска.
 WorldState advanceArmyMovements(WorldState state) {
   if (state.movements.isEmpty) return state;
@@ -791,14 +905,24 @@ WorldState advanceArmyMovements(WorldState state) {
     }
     final currentRegion = regions[original.currentRegionId];
     final atAttackDestination = original.attackOnArrival && original.isComplete;
-    if (!atAttackDestination &&
+    if (!original.retreating &&
+        !atAttackDestination &&
         (currentRegion == null ||
             currentRegion.controllerId != original.countryId)) {
-      if (!original.toReserve) {
+      changed = true;
+      final started = _beginReturnMarch(
+        remaining,
+        regions,
+        countries,
+        original,
+        state.day,
+      );
+      if (started) {
+        affected.add(original.countryId);
+      } else if (!original.toReserve) {
         _returnMovement(regions, countries, original);
         affected.add(original.countryId);
       }
-      changed = true;
       continue;
     }
 
@@ -825,7 +949,17 @@ WorldState advanceArmyMovements(WorldState state) {
           movement.destinationRegionId,
         );
         if (path == null) {
-          if (!movement.toReserve) {
+          changed = true;
+          final started = _beginReturnMarch(
+            remaining,
+            regions,
+            countries,
+            movement,
+            state.day,
+          );
+          if (started) {
+            affected.add(movement.countryId);
+          } else if (!movement.toReserve) {
             _returnMovement(regions, countries, movement);
             affected.add(movement.countryId);
           }
@@ -875,7 +1009,19 @@ WorldState advanceArmyMovements(WorldState state) {
           troops: destination.troops + movement.troops,
         );
       } else {
-        _returnMovement(regions, countries, movement);
+        final started = _beginReturnMarch(
+          remaining,
+          regions,
+          countries,
+          movement,
+          state.day,
+        );
+        if (started) {
+          affected.add(movement.countryId);
+        } else if (!movement.toReserve) {
+          _returnMovement(regions, countries, movement);
+          affected.add(movement.countryId);
+        }
       }
       affected.add(movement.countryId);
       changed = true;
@@ -903,6 +1049,114 @@ WorldState advanceArmyMovements(WorldState state) {
     next = normalizeArmyDeploymentFor(next, countryId);
   }
   return next;
+}
+
+/// Разворачивает колонну домой, не телепортируя войска.
+///
+/// Возвращает `true`, если войска уже доставлены в свой регион или для них
+/// создан обратный марш. `false` — путь назад найти не удалось, вызывающий
+/// код сам решает, как вернуть войска.
+bool _beginReturnMarch(
+  List<ArmyMovement> remaining,
+  Map<String, RegionState> regions,
+  Map<String, CountryState> countries,
+  ArmyMovement movement,
+  int day,
+) {
+  final currentId = movement.currentRegionId;
+  var returnTo = movement.originRegionId;
+  final origin = regions[returnTo];
+  if (origin == null || origin.controllerId != movement.countryId) {
+    returnTo = _stagingIn(regions, countries[movement.countryId]) ?? '';
+  }
+  if (returnTo.isEmpty) return false;
+  if (returnTo == currentId) {
+    if (movement.toReserve) return true;
+    final region = regions[returnTo]!;
+    regions[returnTo] = region.copyWith(
+      troops: region.troops + movement.troops,
+    );
+    return true;
+  }
+
+  final path = movement.mode == ArmyMoveMode.naval
+      ? <String>[currentId, returnTo]
+      : _returnPathInRegions(regions, movement.countryId, currentId, returnTo);
+  if (path == null || path.length <= 1) return false;
+
+  final days = movement.mode == ArmyMoveMode.naval
+      ? math.max(1, (1 / math.max(movement.speed, 0.001)).ceil())
+      : math.max(1, path.length - 1);
+  remaining.add(
+    ArmyMovement(
+      id: 'ret|${movement.countryId}|$day|${remaining.length}|${movement.id}',
+      countryId: movement.countryId,
+      troops: movement.troops,
+      originRegionId: currentId,
+      destinationRegionId: returnTo,
+      path: path,
+      speed: movement.mode == ArmyMoveMode.naval ? 1 / days : 1,
+      mode: movement.mode,
+      startDay: day,
+      arrivalDay: day + days,
+      toReserve: movement.fromReserve || movement.toReserve,
+      retreating: true,
+    ),
+  );
+  return true;
+}
+
+/// Путь возврата: стартовый регион может быть уже потерян.
+///
+/// В отличие от обычного марша, первый регион не обязан принадлежать стране:
+/// колонна может отступать с оккупированной земли или с вражеского берега.
+List<String>? _returnPathInRegions(
+  Map<String, RegionState> regions,
+  String countryId,
+  String fromId,
+  String toId,
+) {
+  if (fromId == toId) return [fromId];
+  final to = regions[toId];
+  if (to == null) return null;
+
+  final reverse = <String, List<String>>{};
+  for (final region in regions.values) {
+    if (region.controllerId != countryId) continue;
+    for (final neighborId in region.neighbors) {
+      reverse.putIfAbsent(neighborId, () => <String>[]).add(region.id);
+    }
+  }
+
+  final queue = <String>[fromId];
+  var head = 0;
+  final previous = <String, String>{};
+  final visited = <String>{fromId};
+  while (head < queue.length) {
+    final currentId = queue[head];
+    head += 1;
+    final current = regions[currentId];
+    final neighbors = <String>{...?current?.neighbors, ...?reverse[currentId]};
+    for (final neighborId in neighbors) {
+      final neighbor = regions[neighborId];
+      if (neighbor == null || neighbor.controllerId != countryId) continue;
+      if (!visited.add(neighborId)) continue;
+      previous[neighborId] = currentId;
+      if (neighborId == toId) {
+        final path = <String>[toId];
+        var cursor = toId;
+        while (cursor != fromId) {
+          final parent = previous[cursor];
+          if (parent == null) return null;
+          path.add(parent);
+          cursor = parent;
+        }
+        return path.reversed.toList(growable: false);
+      }
+      queue.add(neighborId);
+    }
+  }
+  return null;
 }
 
 void _returnMovement(
@@ -956,7 +1210,10 @@ WorldState _withFront(
   return state.copyWith(
     countries: {
       ...state.countries,
-      countryId: country.copyWith(frontRegionIds: List.unmodifiable(regionIds)),
+      countryId: country.copyWith(
+        frontRegionIds: List.unmodifiable(regionIds),
+        lastFrontDay: state.day,
+      ),
     },
   );
 }

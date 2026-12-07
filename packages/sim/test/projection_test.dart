@@ -206,6 +206,94 @@ void main() {
     expect(next.player.army, lessThanOrEqualTo(state.player.army));
   });
 
+  test('отмена конвоя у берега возвращает его морем', () {
+    final state = _world();
+    final result = strategicAttack(
+      state,
+      state.wars.first.id,
+      'BBB-1',
+      50,
+      mode: StrategicAttackMode.naval,
+    );
+    expect(result.ok, isTrue);
+
+    var next = result.state;
+    for (var day = 0; day < 6; day += 1) {
+      next = advanceArmyMovements(next);
+      if (next.movements.isNotEmpty && next.movements.single.isComplete) {
+        break;
+      }
+    }
+    expect(next.movements.single.isComplete, isTrue);
+
+    final cancelled = cancelMovement(
+      next,
+      countryId: 'AAA',
+      movementId: next.movements.single.id,
+    );
+    expect(cancelled.ok, isTrue);
+    final retreat = cancelled.state.movements.single;
+    expect(retreat.retreating, isTrue);
+    expect(retreat.mode, ArmyMoveMode.naval);
+    expect(retreat.destinationRegionId, 'AAA-1');
+
+    var home = cancelled.state;
+    for (var day = 0; day < 6 && home.movements.isNotEmpty; day += 1) {
+      home = advanceArmyMovements(home);
+    }
+    expect(home.movements, isEmpty);
+    expect(armyInTransit(home, 'AAA'), 0);
+  });
+
+  test('конвой возвращается, если цель перестала быть вражеской', () {
+    final base = _world();
+    final withGarrison = base.copyWith(
+      regions: {
+        ...base.regions,
+        'AAA-1': base.regions['AAA-1']!.copyWith(troops: 50),
+      },
+    );
+    final landing = orderNavalLanding(
+      withGarrison,
+      countryId: 'AAA',
+      warId: withGarrison.wars.first.id,
+      targetRegionId: 'BBB-1',
+      troops: 20,
+      sourceRegionId: 'AAA-1',
+    );
+    expect(landing.ok, isTrue);
+
+    var next = landing.state;
+    for (var day = 0; day < 6; day += 1) {
+      next = advanceArmyMovements(next);
+      if (next.movements.isNotEmpty && next.movements.single.isComplete) {
+        break;
+      }
+    }
+    expect(next.movements.single.isComplete, isTrue);
+
+    next = next.copyWith(
+      regions: {
+        ...next.regions,
+        'BBB-1': next.regions['BBB-1']!.copyWith(occupierId: 'CCC'),
+      },
+    );
+    final resolved = resolveNavalLandings(next);
+
+    expect(resolved.movements, hasLength(1));
+    final retreat = resolved.movements.single;
+    expect(retreat.retreating, isTrue);
+    expect(retreat.mode, ArmyMoveMode.naval);
+    expect(retreat.destinationRegionId, 'AAA-1');
+
+    var home = resolved;
+    for (var day = 0; day < 6 && home.movements.isNotEmpty; day += 1) {
+      home = advanceArmyMovements(home);
+    }
+    expect(home.movements, isEmpty);
+    expect(home.regions['AAA-1']!.troops, 50);
+  });
+
   test('экспедиция через союзника не требует общей границы', () {
     final state = _world(
       alliances: [
