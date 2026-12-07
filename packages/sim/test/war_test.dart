@@ -921,4 +921,41 @@ void main() {
       expect(war.battles, isEmpty);
     });
   });
+
+  test('снабжение падает с расстоянием от столицы', () {
+    final near = region(
+      'AAA-1',
+      country: 'AAA',
+      gdp: 100,
+      population: 10,
+    ).copyWith(mapX: 0.1, mapY: 0.1);
+    final far = region(
+      'AAA-2',
+      country: 'AAA',
+      gdp: 100,
+      population: 10,
+    ).copyWith(mapX: 0.8, mapY: 0.8);
+    final state = WorldState(
+      seed: 42,
+      day: 10,
+      playerCountryId: 'AAA',
+      config: EconomyConfig.defaults,
+      news: const [],
+      countries: {
+        'AAA': country(
+          'AAA',
+          gdp: 1000,
+          population: 100,
+        ).copyWith(capitalRegionId: 'AAA-1'),
+      },
+      regions: {'AAA-1': near, 'AAA-2': far},
+    );
+
+    expect(
+      supplyLineFactor(state, 'AAA', near),
+      greaterThan(supplyLineFactor(state, 'AAA', far)),
+    );
+    expect(supplyLineFactor(state, 'AAA', near), greaterThan(0.9));
+    expect(supplyLineFactor(state, 'AAA', far), lessThan(0.9));
+  });
 }

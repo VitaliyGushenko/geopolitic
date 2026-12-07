@@ -2289,6 +2289,10 @@ _WarCandidate? _aiWarCandidate(
 /// «застоявшейся», поэтому поздние конфликты больше не голодают.
 const int maxAiBattlesPerDay = 8;
 
+/// Сколько боёв одна война может провести за день. Фронт — это не одна
+/// точка: несколько корпусов могут атаковать разные участки.
+const int maxBattlesPerWarPerDay = 3;
+
 WorldState _aiBattles(WorldState state) {
   if (state.wars.isEmpty) return state;
   var next = state;
@@ -2305,39 +2309,41 @@ WorldState _aiBattles(WorldState state) {
 
   for (final listed in ordered) {
     if (battles >= maxAiBattlesPerDay) break;
-    final current = warById(next, listed.id);
-    if (current == null) continue;
-    if (current.lastBattleDay == state.day) continue;
+    for (var index = 0; index < maxBattlesPerWarPerDay; index += 1) {
+      if (battles >= maxAiBattlesPerDay) break;
+      final current = warById(next, listed.id);
+      if (current == null) break;
 
-    String aiLeader;
-    if (current.involves(state.playerCountryId)) {
-      aiLeader = current.opponentLeaderOf(state.playerCountryId);
-    } else {
-      // В AI-войне право инициативы переходит от одной стороны к другой.
-      // Иначе сильнейшая сторона атакует всегда, а слабая только обороняется.
-      final initiative =
-          (state.day +
-              current.startDay +
-              current.id.codeUnits.fold<int>(0, (sum, code) => sum + code)) %
-          2;
-      aiLeader = initiative == 0 ? current.attackerId : current.defenderId;
-    }
-    if (aiLeader.isEmpty) continue;
-
-    var attack = _bestAiAttack(next, current, aiLeader);
-    if (attack == null && !current.involves(state.playerCountryId)) {
-      final otherLeader = aiLeader == current.attackerId
-          ? current.defenderId
-          : current.attackerId;
-      final otherAttack = _bestAiAttack(next, current, otherLeader);
-      if (otherAttack != null) {
-        aiLeader = otherLeader;
-        attack = otherAttack;
+      String aiLeader;
+      if (current.involves(state.playerCountryId)) {
+        aiLeader = current.opponentLeaderOf(state.playerCountryId);
+      } else {
+        // В AI-войне право инициативы переходит от одной стороны к другой.
+        // Иначе сильнейшая сторона атакует всегда, а слабая только обороняется.
+        final initiative =
+            (state.day +
+                current.startDay +
+                current.id.codeUnits.fold<int>(0, (sum, code) => sum + code)) %
+            2;
+        aiLeader = initiative == 0 ? current.attackerId : current.defenderId;
       }
+      if (aiLeader.isEmpty) break;
+
+      var attack = _bestAiAttack(next, current, aiLeader);
+      if (attack == null && !current.involves(state.playerCountryId)) {
+        final otherLeader = aiLeader == current.attackerId
+            ? current.defenderId
+            : current.attackerId;
+        final otherAttack = _bestAiAttack(next, current, otherLeader);
+        if (otherAttack != null) {
+          aiLeader = otherLeader;
+          attack = otherAttack;
+        }
+      }
+      if (attack == null) break;
+      next = _resolveAiBattle(next, current, aiLeader, attack);
+      battles += 1;
     }
-    if (attack == null) continue;
-    next = _resolveAiBattle(next, current, aiLeader, attack);
-    battles += 1;
   }
   return next;
 }
@@ -2440,6 +2446,7 @@ WorldState _resolveAiBattle(
       (1 + attacker.tech * 0.03) *
       (0.70 + warSupplyFor(state, war, attacker.id) / 100 * 0.30) *
       (0.75 + warMoraleFor(state, war, attacker.id) / 100 * 0.25) *
+      supplyLineFactor(state, attacker.id, attack.source) *
       armyCompositionBonus(attacker, attack: true) *
       (attack.naval ? 0.75 : 1.0);
   final defenderSide = war.sideOf(attack.target.controllerId);
@@ -2453,6 +2460,7 @@ WorldState _resolveAiBattle(
       (1 + attack.target.development / 100 * 0.05) *
       (0.70 + warSupplyFor(state, war, defender.id) / 100 * 0.30) *
       (0.75 + warMoraleFor(state, war, defender.id) / 100 * 0.25) *
+      supplyLineFactor(state, defender.id, attack.target) *
       1.1 *
       armyCompositionBonus(defender, attack: false) *
       allyBonus;
@@ -2635,7 +2643,10 @@ WorldState _aiPeace(WorldState state) {
     final noProgressStalemate =
         days >= 90 && attackerScore.abs() < 10 && defenderScore.abs() < 10;
 
-    final attackerWins = attackerScore >= 30 || fullyOccupied;
+    final attackerWins =
+        attackerScore >= 30 ||
+        fullyOccupied ||
+        warGoalProgress(next, current, current.attackerId) >= 100;
     final defenderWins = defenderScore >= 30;
     if (!attackerWins &&
         !defenderWins &&

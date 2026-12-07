@@ -8,6 +8,7 @@ import '../diplomacy/official_letter_dialog.dart';
 import '../map/map_focus.dart';
 import '../war/region_exchange_dialog.dart';
 import '../war/strategic_attack_dialog.dart';
+import '../war/army_composition_dialog.dart';
 import 'alliances_tab.dart';
 import 'world_conflicts_tab.dart';
 import 'world_dashboard_tab.dart';
@@ -268,6 +269,15 @@ class _WarSheetState extends State<WarSheet> {
               if (widget.mapEnabled) ...[
                 const SizedBox(width: 4),
                 IconButton(
+                  onPressed: () => showArmyCompositionDialog(
+                    context,
+                    controller: controller,
+                  ),
+                  icon: const Icon(Icons.tune, size: 18),
+                  tooltip: 'Состав армии',
+                  visualDensity: VisualDensity.compact,
+                ),
+                IconButton(
                   onPressed: () => _showWarOnMap(war),
                   icon: const Icon(Icons.map_outlined, size: 18),
                   tooltip: 'Показать на карте',
@@ -309,6 +319,16 @@ class _WarSheetState extends State<WarSheet> {
               ),
             ),
           ],
+          const SizedBox(height: 4),
+          Text(
+            'Фронты: ${sim.warFrontRegions(controller.state, playerId).length}'
+            ' · до 3 боёв в день; дальние участки снабжаются хуже.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.55),
+              fontSize: 11,
+              height: 1.3,
+            ),
+          ),
           if (controller.blockadeAgainst(playerId)?.enemyId == enemyId) ...[
             const SizedBox(height: 4),
             Text(

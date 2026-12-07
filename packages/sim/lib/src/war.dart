@@ -1402,6 +1402,7 @@ BattleEstimate battleEstimate(
       (1 + attacker.tech * 0.03) *
       (0.70 + attackSupply / 100 * 0.30) *
       (0.75 + attackMorale / 100 * 0.25) *
+      supplyLineFactor(state, attacker.id, source) *
       armyCompositionBonus(attacker, attack: true);
   final defenderSide = war.sideOf(region.controllerId);
   final allyBonus = 1 + 0.03 * math.max(0, defenderSide.length - 1);
@@ -1416,6 +1417,7 @@ BattleEstimate battleEstimate(
       (1 + region.development / 100 * 0.05) *
       (0.70 + defenseSupply / 100 * 0.30) *
       (0.75 + defenseMorale / 100 * 0.25) *
+      supplyLineFactor(state, defender.id, region) *
       1.1 *
       armyCompositionBonus(defender, attack: false) *
       allyBonus;
@@ -1743,6 +1745,28 @@ double _averageUnrest(WorldState state, String countryId) {
     count += 1;
   }
   return count == 0 ? 0 : total / count;
+}
+
+/// Множитель снабжения конкретного региона: чем дальше регион от столицы
+/// и портов, тем хуже снабжение. Это не линия снабжения, а честная цена
+/// расстояния и потери узлов.
+double supplyLineFactor(
+  WorldState state,
+  String countryId,
+  RegionState region,
+) {
+  final country = state.countries[countryId];
+  if (country == null) return 1.0;
+  var best = 1.0;
+  final capital = state.regions[country.capitalRegionId];
+  if (capital != null && capital.controllerId == countryId) {
+    best = math.min(best, regionDistance(capital, region));
+  }
+  for (final port in countryPorts(state, countryId)) {
+    best = math.min(best, regionDistance(port, region));
+  }
+  final penalty = (best * 0.9).clamp(0.0, 0.35);
+  return (1 - penalty).clamp(0.65, 1.0);
 }
 
 /// Снабжение стороны войны: 0–100.

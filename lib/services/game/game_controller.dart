@@ -181,6 +181,34 @@ class GameController extends ChangeNotifier {
     _updatePlayer(_state.player.copyWith(researchFocus: focus));
   }
 
+  /// Меняет состав армии. Изменения стоят денег: перевооружение — не
+  /// бесплатный слайдер, а закупка техники и подготовка.
+  String setArmyComposition(Map<String, double> values) {
+    const branches = ['infantry', 'armor', 'artillery', 'air', 'navy'];
+    final total = values.values.fold<double>(0, (sum, value) => sum + value);
+    if (total <= 0) return 'Состав армии не может быть пустым';
+    final normalized = <String, double>{
+      for (final branch in branches)
+        branch: ((values[branch] ?? 0) / total).clamp(0.0, 1.0),
+    };
+    final current = _state.player.armyComposition;
+    var delta = 0.0;
+    for (final branch in branches) {
+      delta += ((normalized[branch] ?? 0) - (current[branch] ?? 0)).abs();
+    }
+    final cost = _state.player.gdp * 0.0015 * delta;
+    if (_state.player.treasury < cost) {
+      return 'Недостаточно средств: нужно ${cost.toStringAsFixed(2)} млрд';
+    }
+    _updatePlayer(
+      _state.player.copyWith(
+        armyComposition: normalized,
+        treasury: _state.player.treasury - cost,
+      ),
+    );
+    return 'Состав армии обновлён за ${cost.toStringAsFixed(2)} млрд';
+  }
+
   void reconstructRegion(String regionId) {
     final outcome = sim.reconstructRegion(_state, regionId);
     _state = outcome.state;
