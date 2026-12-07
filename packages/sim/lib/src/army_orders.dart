@@ -267,19 +267,37 @@ ArmyOrderResult orderArmyMove(
     );
   }
 
-  final path = findArmyPathInRegions(
+  var path = findArmyPathInRegions(
     state.regions,
     countryId,
     sourceRegionId,
     targetRegionId,
   );
+  var seaTransfer = false;
   if (path == null) {
-    return ArmyOrderResult(
-      state: state,
-      ok: false,
-      message: 'Нет пути по своей территории',
-    );
+    // Отрезанный свой регион: если у обоих концов есть берег или порт,
+    // перебрасываем войска морем. Это тот же марш, только дольше.
+    final canSail =
+        regionAllowsNavalLanding(source) &&
+        regionAllowsNavalLanding(target) &&
+        regionDistance(source, target) <= navalRangeFor(state, countryId);
+    if (!canSail) {
+      return ArmyOrderResult(
+        state: state,
+        ok: false,
+        message:
+            'Нет пути: регион отрезан от вашей территории '
+            'и морского сообщения',
+      );
+    }
+    path = [sourceRegionId, targetRegionId];
+    seaTransfer = true;
   }
+
+  final seaDays = seaTransfer
+      ? navalTravelDaysFor(state, countryId, source, target)
+      : 0;
+  final travelDays = seaTransfer ? seaDays : math.max(1, path.length - 1);
 
   var next = state;
   if (!fromReserve) {
@@ -299,9 +317,10 @@ ArmyOrderResult orderArmyMove(
     originRegionId: sourceRegionId,
     destinationRegionId: targetRegionId,
     path: path,
-    speed: 1,
+    speed: seaTransfer ? 1 / travelDays : 1,
+    mode: seaTransfer ? ArmyMoveMode.naval : ArmyMoveMode.land,
     startDay: state.day,
-    arrivalDay: state.day + math.max(1, path.length - 1),
+    arrivalDay: state.day + travelDays,
     fromReserve: fromReserve,
     toReserve: toReserve,
   );
@@ -322,9 +341,11 @@ ArmyOrderResult orderArmyMove(
   return ArmyOrderResult(
     state: next,
     ok: true,
-    message:
-        'Колонна вышла: ${troops.toStringAsFixed(1)} тыс. '
-        'из ${source.name} в $destinationLabel, в пути $days дн.',
+    message: seaTransfer
+        ? 'Колонна пойдёт морем: ${troops.toStringAsFixed(1)} тыс. '
+              'из ${source.name} в $destinationLabel, в пути $days дн.'
+        : 'Колонна вышла: ${troops.toStringAsFixed(1)} тыс. '
+              'из ${source.name} в $destinationLabel, в пути $days дн.',
     movementIds: [movement.id],
   );
 }
@@ -458,6 +479,7 @@ ArmyOrderResult formFront(
   var created = 0;
   var unfilled = 0.0;
   final movementIds = <String>[];
+  final unreachable = <String>[];
   final orderedDeficits = deficits.entries.toList()
     ..sort((a, b) {
       final byNeed = b.value.compareTo(a.value);
@@ -467,6 +489,7 @@ ArmyOrderResult formFront(
   for (final entry in orderedDeficits) {
     final targetId = entry.key;
     var need = entry.value;
+    var sent = false;
     final candidates =
         sources
             .where((source) => source.remaining > minOrder)
@@ -501,6 +524,7 @@ ArmyOrderResult formFront(
         need -= amount;
         moved += amount;
         created += 1;
+        sent = true;
         continue;
       }
       final result = orderArmyMove(
@@ -520,15 +544,23 @@ ArmyOrderResult formFront(
       need -= amount;
       moved += amount;
       created += 1;
+      sent = true;
     }
-    if (need > minOrder) unfilled += need;
+    if (need > minOrder) {
+      unfilled += need;
+      if (!sent) unreachable.add(targetId);
+    }
   }
 
   if (moved <= 0.001) {
+    final names =
+        unreachable.map((id) => state.regions[id]?.name ?? id).toList()..sort();
     return ArmyOrderResult(
       state: state,
       ok: false,
-      message: 'Не удалось отправить войска: нет доступных путей',
+      message: names.isEmpty
+          ? 'Не удалось отправить войска: нет доступных путей'
+          : 'Не удалось отправить войска: нет пути в ${names.join(', ')}',
     );
   }
   if (consumeStaff) {
@@ -544,9 +576,21 @@ ArmyOrderResult formFront(
   }
   state = _withFront(state, countryId, targets);
 
-  final suffix = unfilled > 0.01
-      ? ' Часть войск осталась: ${unfilled.toStringAsFixed(1)} тыс.'
-      : '';
+  final suffixParts = <String>[];
+  if (unfilled > 0.01) {
+    suffixParts.add(
+      'Часть войск осталась: ${unfilled.toStringAsFixed(1)} тыс.',
+    );
+  }
+  if (unreachable.isNotEmpty) {
+    final names =
+        unreachable.map((id) => state.regions[id]?.name ?? id).toList()..sort();
+    suffixParts.add(
+      'Нет пути в: ${names.join(', ')} '
+      '(нужен сухопутный коридор или порт).',
+    );
+  }
+  final suffix = suffixParts.isEmpty ? '' : ' ${suffixParts.join(' ')}';
   return ArmyOrderResult(
     state: state,
     ok: true,

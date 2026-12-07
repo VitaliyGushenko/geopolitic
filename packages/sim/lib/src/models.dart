@@ -3403,8 +3403,10 @@ class ArmyMovement {
   /// Сколько ещё дней идти. Округляется вверх, минимум 1 для незавершённой.
   int get remainingDays {
     if (isComplete) return 0;
-    final remaining = (path.length - 1 - pathIndex).toDouble() - legProgress;
-    if (remaining <= 0) return 0;
+    final remainingLegs =
+        (path.length - 1 - pathIndex).toDouble() - legProgress;
+    if (remainingLegs <= 0) return 0;
+    final remaining = remainingLegs / speed;
     return remaining.ceil();
   }
 

@@ -149,6 +149,7 @@
 - Релиз 0.46.5 (баланс морского десанта): [RELEASE_0.46.5.md](RELEASE_0.46.5.md)
 - Релиз 0.47.0 (A6: надёжные марши и отмена): [RELEASE_0.47.0.md](RELEASE_0.47.0.md)
 - Релиз 0.48.0 (B1: пленные в бою): [RELEASE_0.48.0.md](RELEASE_0.48.0.md)
+- Релиз 0.48.1 (фронт без разрывов): [RELEASE_0.48.1.md](RELEASE_0.48.1.md)
 - Описание игры, механик и история разработки: [GAME.md](GAME.md)
 - План разработки: [PLAN_v0.1.md](PLAN_v0.1.md)
 - План мировых союзов и газеты событий: [PLAN_ALLIANCES_AND_NEWSPAPER.md](PLAN_ALLIANCES_AND_NEWSPAPER.md)

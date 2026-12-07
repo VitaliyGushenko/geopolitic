@@ -32,6 +32,10 @@ RegionState _region(
   required String owner,
   required List<String> neighbors,
   double troops = 0,
+  bool isCoastal = false,
+  bool isPort = false,
+  double mapX = 0.5,
+  double mapY = 0.5,
 }) {
   return RegionState(
     id: id,
@@ -44,6 +48,10 @@ RegionState _region(
     gdp: 100,
     unrest: 0,
     fortification: 0,
+    isCoastal: isCoastal,
+    isPort: isPort,
+    mapX: mapX,
+    mapY: mapY,
   );
 }
 
@@ -66,6 +74,58 @@ WorldState _world({List<War> wars = const []}) {
     news: const [],
     config: EconomyConfig.defaults,
     wars: wars,
+  );
+}
+
+/// Мир с отрезанным прибрежным регионом A3 и сухопутным тупиком A4.
+WorldState _frontWorld() {
+  return WorldState(
+    seed: 7,
+    day: 0,
+    playerCountryId: 'AAA',
+    countries: {
+      'AAA': _country('AAA', army: 100, capital: 'A1'),
+      'BBB': _country('BBB', army: 50, capital: 'B1'),
+    },
+    regions: {
+      'A1': _region(
+        'A1',
+        owner: 'AAA',
+        neighbors: ['A2'],
+        troops: 70,
+        isCoastal: true,
+        isPort: true,
+        mapX: 0.20,
+        mapY: 0.40,
+      ),
+      'A2': _region(
+        'A2',
+        owner: 'AAA',
+        neighbors: ['A1'],
+        troops: 30,
+        mapX: 0.24,
+        mapY: 0.40,
+      ),
+      'A3': _region(
+        'A3',
+        owner: 'AAA',
+        neighbors: const [],
+        isCoastal: true,
+        isPort: true,
+        mapX: 0.30,
+        mapY: 0.40,
+      ),
+      'A4': _region(
+        'A4',
+        owner: 'AAA',
+        neighbors: const [],
+        mapX: 0.36,
+        mapY: 0.40,
+      ),
+      'B1': _region('B1', owner: 'BBB', neighbors: ['A2'], troops: 10),
+    },
+    news: const [],
+    config: EconomyConfig.defaults,
   );
 }
 
@@ -133,6 +193,80 @@ void main() {
       expect(result.ok, isFalse);
       expect(result.state.movements, isEmpty);
       expect(result.message, contains('Нет пути'));
+    });
+
+    test('отрезанный прибрежный регион получает войска морем', () {
+      final result = orderArmyMove(
+        _frontWorld(),
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A3',
+        troops: 10,
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.message, contains('морем'));
+      final movement = result.state.movements.single;
+      expect(movement.mode, ArmyMoveMode.naval);
+      expect(movement.attackOnArrival, isFalse);
+      expect(movement.path, ['A1', 'A3']);
+      expect(movement.remainingDays, greaterThanOrEqualTo(2));
+
+      var next = result.state;
+      for (var day = 0; day < 10 && next.movements.isNotEmpty; day += 1) {
+        next = advanceArmyMovements(next);
+      }
+      expect(next.movements, isEmpty);
+      expect(next.regions['A3']!.troops, 10);
+    });
+
+    test('отрезанный сухопутный регион честно отклоняет приказ', () {
+      final result = orderArmyMove(
+        _frontWorld(),
+        countryId: 'AAA',
+        sourceRegionId: 'A1',
+        targetRegionId: 'A4',
+        troops: 10,
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.message, contains('морского'));
+      expect(result.state.movements, isEmpty);
+    });
+
+    test('фронт отправляет войска в отрезанный порт морем', () {
+      final result = formFront(
+        _frontWorld(),
+        countryId: 'AAA',
+        targetRegionIds: ['A1', 'A2', 'A3'],
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.message, isNot(contains('Нет пути')));
+      final sea = result.state.movements.where(
+        (movement) =>
+            movement.mode == ArmyMoveMode.naval &&
+            movement.destinationRegionId == 'A3',
+      );
+      expect(sea, isNotEmpty);
+
+      var next = result.state;
+      for (var day = 0; day < 10 && next.movements.isNotEmpty; day += 1) {
+        next = advanceArmyMovements(next);
+      }
+      expect(next.movements, isEmpty);
+      expect(next.regions['A3']!.troops, greaterThan(0));
+    });
+
+    test('фронт называет регион, куда нет ни земли, ни моря', () {
+      final result = formFront(
+        _frontWorld(),
+        countryId: 'AAA',
+        targetRegionIds: ['A1', 'A2', 'A4'],
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.message, contains('Нет пути в: A4'));
     });
 
     test('резерв не тратится дважды, пока колонна в пути', () {

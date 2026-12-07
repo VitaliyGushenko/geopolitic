@@ -2830,7 +2830,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         const SizedBox(height: 4),
         Text(
           'Выбери свои регионы для фронта. Армия пойдёт туда колоннами '
-          'по соседним регионам, а не телепортом.',
+          'по соседним регионам. Если регион отрезан, но у него есть '
+          'берег или порт, войска пойдут морем.',
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.6),
             fontSize: 11,
@@ -2917,7 +2918,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         content: Text(
           'Регионы: $names.\n\n'
           'Армия распределится по ним равномерно. Войска выйдут '
-          'колоннами и прибудут через несколько дней.',
+          'колоннами и прибудут через несколько дней. Отрезанные '
+          'регионы получат войска морем, если у них есть порт или берег.',
         ),
         actions: [
           TextButton(
