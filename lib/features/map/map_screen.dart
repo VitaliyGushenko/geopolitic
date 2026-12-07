@@ -2412,13 +2412,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               color: AppColors.surface,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppColors.text.withValues(alpha: 0.1)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x66000000),
-                  blurRadius: 20,
-                  offset: Offset(0, 8),
-                ),
-              ],
             ),
             child: Row(
               children: [
@@ -2748,33 +2741,33 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       width: width,
       child: SafeArea(
         top: false,
-        child: Container(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
+        child: RepaintBoundary(
+          child: Material(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: _warAction == _WarAction.redeploy
-                  ? const Color(0x5566D9A8)
-                  : const Color(0x55FFB74D),
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x66000000),
-                blurRadius: 24,
-                offset: Offset(0, 10),
+            clipBehavior: Clip.antiAlias,
+            child: Container(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: _warAction == _WarAction.redeploy
+                      ? const Color(0x5566D9A8)
+                      : const Color(0x55FFB74D),
+                ),
               ),
-            ],
-          ),
-          child: SingleChildScrollView(
-            child: _buildWarPanelBody(
-              game,
-              source,
-              target,
-              redeployTarget,
-              reserve,
-              known,
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: _buildWarPanelBody(
+                  game,
+                  source,
+                  target,
+                  redeployTarget,
+                  reserve,
+                  known,
+                ),
+              ),
             ),
           ),
         ),
@@ -3543,76 +3536,77 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       bottom: 16,
       child: SafeArea(
         top: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
-          decoration: BoxDecoration(
+        child: RepaintBoundary(
+          child: Material(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x66000000),
-                blurRadius: 24,
-                offset: Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: const Color(0x33FFD166),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.place, color: Color(0xFFB26A00)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      region.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${country?.nameRu ?? region.country} · соседей: ${region.neighbors.length}',
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.6),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+            clipBehavior: Clip.antiAlias,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: AppColors.text.withValues(alpha: 0.08),
                 ),
               ),
-              FilledButton.icon(
-                onPressed: () => _startGame(region.country),
-                icon: const Icon(Icons.play_arrow, size: 18),
-                label: const Text('Играть'),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: const Color(0x33FFD166),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.place, color: Color(0xFFB26A00)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          region.name,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${country?.nameRu ?? region.country} · соседей: ${region.neighbors.length}',
+                          style: TextStyle(
+                            color: AppColors.text.withValues(alpha: 0.6),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => _startGame(region.country),
+                    icon: const Icon(Icons.play_arrow, size: 18),
+                    label: const Text('Играть'),
+                  ),
+                  const SizedBox(width: 4),
+                  TextButton(
+                    onPressed: () => _focusCountry(region.country),
+                    child: const Text('К стране'),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() {
+                      _selectedRegion = null;
+                      _selectedCountry = null;
+                    }),
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Закрыть',
+                  ),
+                ],
               ),
-              const SizedBox(width: 4),
-              TextButton(
-                onPressed: () => _focusCountry(region.country),
-                child: const Text('К стране'),
-              ),
-              IconButton(
-                onPressed: () => setState(() {
-                  _selectedRegion = null;
-                  _selectedCountry = null;
-                }),
-                icon: const Icon(Icons.close),
-                tooltip: 'Закрыть',
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -1198,6 +1198,7 @@ class ArmyMovement {
 | B3 | 7 дек 2026 | Обмен пленными 1:1/1:2/все на всех, возврат за 30 дней, предложения ИИ, сейв 32 | dart test 337, flutter test 85, analyze чисто | WAITING FOR CHECK | офицеры в цене — позже |
 | UI-1 | 7 дек 2026 | Карточка войны: одинаковые сворачиваемые блоки, действия в одном дропдауне на блок | dart test 337, flutter test 85, analyze чисто | WAITING FOR CHECK | только UI, механики не менялись |
 | UI-1.1 | 7 дек 2026 | Подписи чисел: влияние, шанс, млрд, тыс., целей, в пути; офицеры разделены по сторонам | dart test 337, flutter test 85, analyze чисто | WAITING FOR CHECK | только UI |
+| UI-1.2 | 7 дек 2026 | Убраны тяжёлые тени у плавающих панелей, непрозрачный Material, RepaintBoundary, ClampingScrollPhysics | dart test 337, flutter test 85, analyze чисто | WAITING FOR CHECK | если артефакт останется — нужен device info |
 
 ### Шаблон записи
 
