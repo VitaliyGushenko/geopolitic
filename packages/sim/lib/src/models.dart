@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 29;
+const int currentSaveSchemaVersion = 30;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -2367,6 +2367,89 @@ class CasusBelli {
   final String text;
 }
 
+/// Группа военнопленных, которую удерживает одна страна.
+///
+/// Пленные появляются из потерь проигравшей стороны и хранятся отдельно
+/// от армии: они не участвуют в боях, но влияют на политику и обмен.
+class PowCohort {
+  const PowCohort({
+    required this.id,
+    required this.holderId,
+    required this.originId,
+    required this.count,
+    this.officers = 0,
+    this.condition = 70,
+    required this.sinceDay,
+  });
+
+  final String id;
+
+  /// Страна, которая держит пленных.
+  final String holderId;
+
+  /// Страна, из которой взяты пленные.
+  final String originId;
+
+  /// Численность в тысячах человек.
+  final double count;
+
+  /// Число офицеров среди пленных.
+  final int officers;
+
+  /// Условия содержания: 0–100.
+  final double condition;
+
+  /// День первого захвата этой группы.
+  final int sinceDay;
+
+  PowCohort copyWith({
+    double? count,
+    int? officers,
+    double? condition,
+    int? sinceDay,
+  }) {
+    return PowCohort(
+      id: id,
+      holderId: holderId,
+      originId: originId,
+      count: count ?? this.count,
+      officers: officers ?? this.officers,
+      condition: condition ?? this.condition,
+      sinceDay: sinceDay ?? this.sinceDay,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'holderId': holderId,
+    'originId': originId,
+    'count': count,
+    'officers': officers,
+    'condition': condition,
+    'sinceDay': sinceDay,
+  };
+
+  factory PowCohort.fromJson(Map<String, dynamic> json) {
+    final holderId = json['holderId']?.toString() ?? '';
+    final originId = json['originId']?.toString() ?? '';
+    final count = math.max(0.0, _asDouble(json['count']));
+    if (holderId.isEmpty || originId.isEmpty || count <= 0) {
+      throw const FormatException('Некорректная группа пленных');
+    }
+    return PowCohort(
+      id:
+          json['id']?.toString() ??
+          'pow|$holderId|$originId|${_asInt(json['sinceDay'])}',
+      holderId: holderId,
+      originId: originId,
+      count: count,
+      officers: math.max(0, _asInt(json['officers'])),
+      condition: _asDouble(json['condition'], 70).clamp(0.0, 100.0),
+      sinceDay: _asInt(json['sinceDay']),
+    );
+  }
+}
+
 /// Один бой в рамках войны: кто атаковал, чем закончилось и потери.
 class WarBattle {
   const WarBattle({
@@ -2379,6 +2462,8 @@ class WarBattle {
     required this.attackerLoss,
     required this.defenderLoss,
     required this.attackerWasWarAttacker,
+    this.attackerPrisonersTaken = 0,
+    this.defenderPrisonersTaken = 0,
   });
 
   final int day;
@@ -2401,6 +2486,12 @@ class WarBattle {
   /// Атаковала ли страна на стороне изначального нападавшего.
   final bool attackerWasWarAttacker;
 
+  /// Сколько пленных взял атакующий, тыс. человек.
+  final double attackerPrisonersTaken;
+
+  /// Сколько пленных взял обороняющийся, тыс. человек.
+  final double defenderPrisonersTaken;
+
   Map<String, dynamic> toJson() => {
     'day': day,
     'regionId': regionId,
@@ -2411,6 +2502,8 @@ class WarBattle {
     'attackerLoss': attackerLoss,
     'defenderLoss': defenderLoss,
     'attackerWasWarAttacker': attackerWasWarAttacker,
+    'attackerPrisonersTaken': attackerPrisonersTaken,
+    'defenderPrisonersTaken': defenderPrisonersTaken,
   };
 
   factory WarBattle.fromJson(Map<String, dynamic> json) {
@@ -2424,6 +2517,14 @@ class WarBattle {
       attackerLoss: _asDouble(json['attackerLoss']),
       defenderLoss: _asDouble(json['defenderLoss']),
       attackerWasWarAttacker: json['attackerWasWarAttacker'] != false,
+      attackerPrisonersTaken: math.max(
+        0.0,
+        _asDouble(json['attackerPrisonersTaken']),
+      ),
+      defenderPrisonersTaken: math.max(
+        0.0,
+        _asDouble(json['defenderPrisonersTaken']),
+      ),
     );
   }
 }
@@ -2498,6 +2599,8 @@ class War {
     this.defenderLosses = 0,
     this.attackerCaptures = 0,
     this.defenderCaptures = 0,
+    this.attackerPrisonersTaken = 0,
+    this.defenderPrisonersTaken = 0,
     this.battles = const [],
     this.defenderAllianceId = '',
     this.casusBelliCode = '',
@@ -2560,6 +2663,12 @@ class War {
   /// Сколько регионов заняла обороняющаяся сторона.
   final int defenderCaptures;
 
+  /// Сколько пленных взяла нападающая сторона, тыс. человек.
+  final double attackerPrisonersTaken;
+
+  /// Сколько пленных взяла обороняющаяся сторона, тыс. человек.
+  final double defenderPrisonersTaken;
+
   /// Последние бои, новые сверху.
   final List<WarBattle> battles;
 
@@ -2590,6 +2699,9 @@ class War {
   int get totalBattles => attackerVictories + defenderVictories;
 
   int get totalCaptures => attackerCaptures + defenderCaptures;
+
+  double get totalPrisonersTaken =>
+      attackerPrisonersTaken + defenderPrisonersTaken;
 
   List<String> get attackerSide => [attackerId, ...attackerAllies];
   List<String> get defenderSide => [defenderId, ...defenderAllies];
@@ -2640,6 +2752,8 @@ class War {
     double? defenderLosses,
     int? attackerCaptures,
     int? defenderCaptures,
+    double? attackerPrisonersTaken,
+    double? defenderPrisonersTaken,
     List<WarBattle>? battles,
     String? defenderAllianceId,
     String? casusBelliCode,
@@ -2668,6 +2782,10 @@ class War {
       defenderLosses: defenderLosses ?? this.defenderLosses,
       attackerCaptures: attackerCaptures ?? this.attackerCaptures,
       defenderCaptures: defenderCaptures ?? this.defenderCaptures,
+      attackerPrisonersTaken:
+          attackerPrisonersTaken ?? this.attackerPrisonersTaken,
+      defenderPrisonersTaken:
+          defenderPrisonersTaken ?? this.defenderPrisonersTaken,
       battles: battles ?? this.battles,
       defenderAllianceId: defenderAllianceId ?? this.defenderAllianceId,
       casusBelliCode: casusBelliCode ?? this.casusBelliCode,
@@ -2697,6 +2815,8 @@ class War {
     'defenderLosses': defenderLosses,
     'attackerCaptures': attackerCaptures,
     'defenderCaptures': defenderCaptures,
+    'attackerPrisonersTaken': attackerPrisonersTaken,
+    'defenderPrisonersTaken': defenderPrisonersTaken,
     'battles': [for (final battle in battles) battle.toJson()],
     'defenderAllianceId': defenderAllianceId,
     'casusBelliCode': casusBelliCode,
@@ -2758,6 +2878,14 @@ class War {
       defenderLosses: _asDouble(json['defenderLosses']),
       attackerCaptures: _asInt(json['attackerCaptures']),
       defenderCaptures: _asInt(json['defenderCaptures']),
+      attackerPrisonersTaken: math.max(
+        0.0,
+        _asDouble(json['attackerPrisonersTaken']),
+      ),
+      defenderPrisonersTaken: math.max(
+        0.0,
+        _asDouble(json['defenderPrisonersTaken']),
+      ),
       battles: battles,
       defenderAllianceId: json['defenderAllianceId']?.toString() ?? '',
       casusBelliCode: json['casusBelliCode']?.toString() ?? '',
@@ -3409,6 +3537,7 @@ class WorldState {
     this.wars = const [],
     this.alliances = const [],
     this.movements = const [],
+    this.pows = const [],
     this.aiDecisions = const [],
     this.newspaperReadDay = -1,
     this.aiDifficulty = AiDifficulty.normal,
@@ -3485,6 +3614,9 @@ class WorldState {
 
   /// Колонны войск в пути: игрока и всех стран ИИ.
   final List<ArmyMovement> movements;
+
+  /// Военнопленные, удерживаемые странами мира.
+  final List<PowCohort> pows;
 
   /// Журнал решений ИИ: причины войн, мира, договоров и разведки.
   final List<AiDecisionRecord> aiDecisions;
@@ -3565,6 +3697,7 @@ class WorldState {
     List<War>? wars,
     List<Alliance>? alliances,
     List<ArmyMovement>? movements,
+    List<PowCohort>? pows,
     List<AiDecisionRecord>? aiDecisions,
     int? newspaperReadDay,
     AiDifficulty? aiDifficulty,
@@ -3609,6 +3742,7 @@ class WorldState {
       wars: wars ?? this.wars,
       alliances: alliances ?? this.alliances,
       movements: movements ?? this.movements,
+      pows: pows ?? this.pows,
       aiDecisions: aiDecisions ?? this.aiDecisions,
       newspaperReadDay: newspaperReadDay ?? this.newspaperReadDay,
       aiDifficulty: aiDifficulty ?? this.aiDifficulty,
@@ -3660,6 +3794,7 @@ class WorldState {
     'wars': [for (final war in wars) war.toJson()],
     'alliances': [for (final alliance in alliances) alliance.toJson()],
     'movements': [for (final movement in movements) movement.toJson()],
+    'pows': [for (final pow in pows) pow.toJson()],
     'aiDecisions': [for (final decision in aiDecisions) decision.toJson()],
     'newspaperReadDay': newspaperReadDay,
     'aiDifficulty': aiDifficulty.code,
@@ -3917,6 +4052,20 @@ class WorldState {
       }
     }
 
+    final pows = <PowCohort>[];
+    final rawPows = json['pows'];
+    if (rawPows is List) {
+      for (final item in rawPows) {
+        if (item is Map<String, dynamic>) {
+          try {
+            pows.add(PowCohort.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую группу пленных.
+          }
+        }
+      }
+    }
+
     final aiDecisions = <AiDecisionRecord>[];
     final rawDecisions = json['aiDecisions'];
     if (rawDecisions is List) {
@@ -4027,6 +4176,7 @@ class WorldState {
       wars: wars,
       alliances: alliances,
       movements: movements.take(200).toList(growable: false),
+      pows: pows.take(200).toList(growable: false),
       aiDecisions: aiDecisions.take(1200).toList(growable: false),
       newspaperReadDay: _asInt(json['newspaperReadDay'], -1),
       aiDifficulty:

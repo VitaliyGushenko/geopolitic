@@ -4,6 +4,7 @@ import 'alliances.dart';
 import 'army_orders.dart';
 import 'geography.dart';
 import 'models.dart';
+import 'pows.dart';
 import 'rng.dart';
 import 'war.dart';
 
@@ -444,6 +445,17 @@ StrategicAttackOutcome strategicAttack(
                 lastBattleDay: state.day,
               ));
   next = _replaceWar(next, updatedWar);
+  final capture = capturePowsAfterBattle(
+    next,
+    war: warById(next, warId)!,
+    region: region,
+    attacker: player,
+    defender: defender,
+    attackerWon: success,
+    loserLosses: success ? defenderCommitted : attackerLoss,
+    day: state.day,
+  );
+  next = capture.state;
   next = recordWarBattle(
     next,
     warById(next, warId)!,
@@ -454,6 +466,8 @@ StrategicAttackOutcome strategicAttack(
     success: success,
     attackerLoss: attackerLoss,
     defenderLoss: success ? defenderCommitted : defenderLoss,
+    attackerPrisonersTaken: success ? capture.count : 0,
+    defenderPrisonersTaken: success ? 0 : capture.count,
   );
 
   final modeLabel = target.mode.label;
@@ -638,6 +652,17 @@ WorldState _resolveLanding(WorldState state, War war, ArmyMovement movement) {
                 lastBattleDay: state.day,
               ));
   next = _replaceWar(next, updatedWar);
+  final capture = capturePowsAfterBattle(
+    next,
+    war: warById(next, war.id)!,
+    region: target,
+    attacker: attacker,
+    defender: defender,
+    attackerWon: success,
+    loserLosses: success ? defenderCommitted : attackerLoss,
+    day: state.day,
+  );
+  next = capture.state;
   next = recordWarBattle(
     next,
     warById(next, war.id)!,
@@ -648,6 +673,8 @@ WorldState _resolveLanding(WorldState state, War war, ArmyMovement movement) {
     success: success,
     attackerLoss: attackerLoss,
     defenderLoss: success ? defenderCommitted : defenderLoss,
+    attackerPrisonersTaken: success ? capture.count : 0,
+    defenderPrisonersTaken: success ? 0 : capture.count,
   );
   next = _withNews(
     next,

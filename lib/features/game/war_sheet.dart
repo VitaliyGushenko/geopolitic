@@ -500,6 +500,7 @@ class _WarSheetState extends State<WarSheet> {
               ),
             ],
           ),
+          _buildPowsBlock(playerSide, enemySide),
           if (navalTargets.isNotEmpty || expeditionTargets.isNotEmpty) ...[
             const SizedBox(height: 14),
             const _SectionTitle('Дальний театр'),
@@ -763,6 +764,70 @@ class _WarSheetState extends State<WarSheet> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPowsBlock(Set<String> playerSide, Set<String> enemySide) {
+    var takenByUs = 0.0;
+    var takenFromUs = 0.0;
+    var ourOfficers = 0;
+    var theirOfficers = 0;
+    for (final cohort in controller.state.pows) {
+      final ours =
+          playerSide.contains(cohort.holderId) &&
+          enemySide.contains(cohort.originId);
+      final theirs =
+          enemySide.contains(cohort.holderId) &&
+          playerSide.contains(cohort.originId);
+      if (ours) {
+        takenByUs += cohort.count;
+        ourOfficers += cohort.officers;
+      } else if (theirs) {
+        takenFromUs += cohort.count;
+        theirOfficers += cohort.officers;
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 14),
+        const _SectionTitle('Пленные'),
+        const SizedBox(height: 8),
+        Semantics(
+          container: true,
+          label:
+              'Пленные: мы взяли ${_num(takenByUs, 1)} тыс., '
+              'у нас взяли ${_num(takenFromUs, 1)} тыс.',
+          child: Wrap(
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              _WarMetric(
+                label: 'Взяли мы',
+                value: '${_num(takenByUs, 1)} тыс.',
+              ),
+              _WarMetric(
+                label: 'Взяли у нас',
+                value: '${_num(takenFromUs, 1)} тыс.',
+              ),
+              _WarMetric(
+                label: 'Офицеры',
+                value: '$ourOfficers / $theirOfficers',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Пленные появляются после боёв и не входят в армию. '
+          'Держать их — политический рычаг.',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.45),
+            fontSize: 10,
+            height: 1.35,
+          ),
+        ),
+      ],
     );
   }
 

@@ -12,6 +12,7 @@ import 'memory.dart';
 import 'mobilization.dart';
 import 'models.dart';
 import 'politics.dart';
+import 'pows.dart';
 import 'resources.dart';
 import 'rng.dart';
 import 'tension.dart';
@@ -2601,6 +2602,19 @@ WorldState _resolveAiBattle(
                 lastBattleDay: battleDay,
               ));
   next = _replaceWar(next, updatedWar);
+  final capture = capturePowsAfterBattle(
+    next,
+    war: warById(next, war.id)!,
+    region: attack.target,
+    attacker: attacker,
+    defender: defender,
+    attackerWon: success,
+    loserLosses: success ? defenderCommitted : attackerLoss,
+    day: state.day,
+  );
+  next = capture.state;
+  final attackerPrisoners = success ? capture.count : 0.0;
+  final defenderPrisoners = success ? 0.0 : capture.count;
   next = recordWarBattle(
     next,
     warById(next, war.id)!,
@@ -2611,6 +2625,8 @@ WorldState _resolveAiBattle(
     success: success,
     attackerLoss: attackerLoss,
     defenderLoss: success ? defenderCommitted : defenderLoss,
+    attackerPrisonersTaken: attackerPrisoners,
+    defenderPrisonersTaken: defenderPrisoners,
   );
 
   next = _updateRegion(

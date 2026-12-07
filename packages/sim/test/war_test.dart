@@ -380,6 +380,106 @@ void main() {
       expect(result.state.wars.first.defenderVictories, 1);
     });
 
+    test('победа в бою даёт победителю пленных', () {
+      final state = declaredWorld();
+      final result = attackRegion(state, state.wars.first.id, 'BBB-1');
+
+      expect(result.accepted, isTrue);
+      final war = result.state.wars.first;
+      expect(war.attackerPrisonersTaken, greaterThan(0));
+      expect(war.defenderPrisonersTaken, 0);
+      expect(war.battles.first.attackerPrisonersTaken, greaterThan(0));
+      expect(war.battles.first.defenderPrisonersTaken, 0);
+
+      final cohort = result.state.pows.single;
+      expect(cohort.holderId, 'AAA');
+      expect(cohort.originId, 'BBB');
+      expect(cohort.count, greaterThan(0));
+      expect(cohort.officers, greaterThan(0));
+      expect(powsHeldBy(result.state, 'AAA'), closeTo(cohort.count, 1e-9));
+    });
+
+    test('провал даёт пленных обороняющемуся', () {
+      final state = declaredWorld();
+      final weak = state.copyWith(
+        regions: {
+          ...state.regions,
+          'AAA-1': state.regions['AAA-1']!.copyWith(troops: 1),
+          'BBB-1': state.regions['BBB-1']!.copyWith(troops: 100),
+        },
+      );
+
+      final result = attackRegion(weak, weak.wars.first.id, 'BBB-1');
+
+      expect(result.accepted, isFalse);
+      final war = result.state.wars.first;
+      expect(war.defenderPrisonersTaken, greaterThan(0));
+      expect(war.attackerPrisonersTaken, 0);
+      final cohort = result.state.pows.single;
+      expect(cohort.holderId, 'BBB');
+      expect(cohort.originId, 'AAA');
+    });
+
+    test('шанс захвата пленных ограничен 3–50%', () {
+      final state = declaredWorld();
+      final region = state.regions['BBB-1']!;
+      final winner = state.countries['AAA']!;
+      final loser = state.countries['BBB']!;
+      final open = powCaptureRate(
+        state: state,
+        region: region,
+        winner: winner,
+        loser: loser,
+        winnerSide: const {'AAA'},
+      );
+      final unenclosed = powCaptureRate(
+        state: state,
+        region: region,
+        winner: winner,
+        loser: loser,
+        winnerSide: const {'ZZZ'},
+      );
+      final fortressState = state.copyWith(
+        regions: {
+          ...state.regions,
+          'BBB-1': region.copyWith(fortification: 10),
+        },
+      );
+      final fortress = powCaptureRate(
+        state: fortressState,
+        region: fortressState.regions['BBB-1']!,
+        winner: winner,
+        loser: loser,
+        winnerSide: const {'AAA'},
+      );
+
+      expect(open, inInclusiveRange(0.03, 0.50));
+      expect(fortress, inInclusiveRange(0.03, 0.50));
+      expect(open, greaterThan(unenclosed));
+      expect(fortress, lessThanOrEqualTo(open));
+    });
+
+    test('пленные переживают сохранение и старый сейв без них грузится', () {
+      final withPows = addPows(
+        declaredWorld(),
+        holderId: 'AAA',
+        originId: 'BBB',
+        count: 12.5,
+        officers: 4,
+        day: 3,
+      );
+      final decoded = SaveCodec.decode(SaveCodec.encode(withPows));
+      expect(decoded.pows.single.holderId, 'AAA');
+      expect(decoded.pows.single.originId, 'BBB');
+      expect(decoded.pows.single.count, 12.5);
+      expect(decoded.pows.single.officers, 4);
+      expect(decoded.schemaVersion, currentSaveSchemaVersion);
+
+      final legacy = SaveCodec.encode(declaredWorld())..remove('pows');
+      final legacyDecoded = SaveCodec.decode(legacy);
+      expect(legacyDecoded.pows, isEmpty);
+    });
+
     test('в войне только один бой за день', () {
       final state = declaredWorld();
       final war = state.wars.first;

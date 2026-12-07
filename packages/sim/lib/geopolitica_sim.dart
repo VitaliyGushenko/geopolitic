@@ -17,6 +17,7 @@ export 'src/mobilization.dart';
 export 'src/models.dart';
 export 'src/newspaper.dart';
 export 'src/politics.dart';
+export 'src/pows.dart';
 export 'src/projection.dart';
 export 'src/resources.dart';
 export 'src/rng.dart';

@@ -243,6 +243,13 @@ void main() {
 
     expect(updated.lastBattleDay, 0);
     expect(next.regions['CCC-1']!.controllerId, 'BBB');
+    expect(updated.attackerPrisonersTaken, greaterThan(0));
+    expect(
+      next.pows.any(
+        (cohort) => cohort.holderId == 'BBB' && cohort.originId == 'CCC',
+      ),
+      isTrue,
+    );
   });
 
   test('война ИИ против ИИ заканчивается через 60 дней', () {
@@ -266,6 +273,11 @@ void main() {
       expect(country.gdp, greaterThan(0));
       expect(country.army.isFinite, isTrue);
       expect(country.stability, inInclusiveRange(0, 100));
+    }
+    for (final cohort in state.pows) {
+      expect(cohort.count.isFinite, isTrue);
+      expect(cohort.count, greaterThan(0));
+      expect(cohort.officers, greaterThanOrEqualTo(0));
     }
   });
 

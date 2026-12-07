@@ -64,6 +64,25 @@ sim.WorldState _world() {
     },
     news: const [],
     config: sim.EconomyConfig.defaults,
+    wars: [sim.War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],
+    pows: const [
+      sim.PowCohort(
+        id: 'p1',
+        holderId: 'AAA',
+        originId: 'BBB',
+        count: 10,
+        officers: 2,
+        sinceDay: 0,
+      ),
+      sim.PowCohort(
+        id: 'p2',
+        holderId: 'BBB',
+        originId: 'AAA',
+        count: 4,
+        officers: 1,
+        sinceDay: 0,
+      ),
+    ],
   );
 }
 
@@ -133,6 +152,23 @@ void main() {
     expect(find.textContaining('повернула назад'), findsOneWidget);
     expect(tester.takeException(), isNull);
     semantics.dispose();
+  });
+
+  testWidgets('штаб войны показывает пленных обеих сторон', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = _controllerWithMarch();
+    await tester.pumpWidget(_app(WarSheet(controller: controller)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Пленные'), findsOneWidget);
+    expect(find.text('Взяли мы'), findsOneWidget);
+    expect(find.text('Взяли у нас'), findsOneWidget);
+    expect(find.text('10,0 тыс.'), findsOneWidget);
+    expect(find.text('4,0 тыс.'), findsOneWidget);
+    expect(find.text('2 / 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('список маршей помещается на телефоне', (tester) async {
