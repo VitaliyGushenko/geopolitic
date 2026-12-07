@@ -171,6 +171,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('пленные: освобождение из штаба', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = _controllerWithMarch();
+    await tester.pumpWidget(_app(WarSheet(controller: controller)));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Освободить'));
+    await tester.tap(find.text('Освободить'));
+    await tester.pumpAndSettle();
+
+    expect(
+      controller.state.pows.where(
+        (cohort) => cohort.holderId == 'AAA' && cohort.originId == 'BBB',
+      ),
+      isEmpty,
+    );
+    expect(find.textContaining('Освобождено'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('пленные: выкуп переводит деньги', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = _controllerWithMarch();
+    final beforeHolder = controller.state.countries['AAA']!.treasury;
+    final beforeOrigin = controller.state.countries['BBB']!.treasury;
+    await tester.pumpWidget(_app(WarSheet(controller: controller)));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Выкуп · 5,0'));
+    await tester.tap(find.text('Выкуп · 5,0'));
+    await tester.pumpAndSettle();
+
+    expect(
+      controller.state.countries['AAA']!.treasury,
+      greaterThan(beforeHolder),
+    );
+    expect(controller.state.countries['BBB']!.treasury, lessThan(beforeOrigin));
+    expect(find.textContaining('Выкуп:'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('список маршей помещается на телефоне', (tester) async {
     await tester.binding.setSurfaceSize(const Size(640, 360));
     addTearDown(() => tester.binding.setSurfaceSize(null));

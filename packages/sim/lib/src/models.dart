@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 30;
+const int currentSaveSchemaVersion = 31;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -751,6 +751,7 @@ class CountryState {
     this.researchFocus = ResearchFocus.balanced,
     this.researchPoints = 0,
     this.reputation = 50,
+    this.powPressure = 0,
     this.partySupport = const {},
     this.coalition = const [],
     this.civilWar = false,
@@ -910,6 +911,9 @@ class CountryState {
   /// Объявленный фронт: регионы, куда страна стягивает армию.
   final List<String> frontRegionIds;
 
+  /// Давление от своих солдат в плену: 0–100.
+  final double powPressure;
+
   /// День последнего формирования фронта; −1 — фронт ещё не формировался.
   ///
   /// Нужен ИИ, чтобы не переставлять фронт каждый день: один приказ
@@ -982,6 +986,7 @@ class CountryState {
     ResearchFocus? researchFocus,
     double? researchPoints,
     double? reputation,
+    double? powPressure,
     Map<String, double>? partySupport,
     List<String>? coalition,
     bool? civilWar,
@@ -1040,6 +1045,7 @@ class CountryState {
       researchFocus: researchFocus ?? this.researchFocus,
       researchPoints: researchPoints ?? this.researchPoints,
       reputation: reputation ?? this.reputation,
+      powPressure: powPressure ?? this.powPressure,
       partySupport: partySupport ?? this.partySupport,
       coalition: coalition ?? this.coalition,
       civilWar: civilWar ?? this.civilWar,
@@ -1100,6 +1106,7 @@ class CountryState {
     'researchFocus': researchFocus.code,
     'researchPoints': researchPoints,
     'reputation': reputation,
+    'powPressure': powPressure,
     'partySupport': partySupport,
     'coalition': coalition,
     'civilWar': civilWar,
@@ -1173,6 +1180,7 @@ class CountryState {
       researchFocus: ResearchFocus.fromCode(json['researchFocus']?.toString()),
       researchPoints: _asDouble(json['researchPoints']).clamp(0.0, 1000.0),
       reputation: _asDouble(json['reputation'], 50).clamp(0.0, 100.0),
+      powPressure: _asDouble(json['powPressure']).clamp(0.0, 100.0),
       partySupport: _readFactions(json['partySupport']),
       coalition: json['coalition'] is List
           ? (json['coalition'] as List)

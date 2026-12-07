@@ -72,6 +72,16 @@ sim.WorldState world() {
     config: sim.EconomyConfig.defaults,
     influence: 10,
     relations: {sim.relationKey('AAA', 'BBB'): 50},
+    pows: const [
+      sim.PowCohort(
+        id: 'pow|BBB|AAA',
+        holderId: 'BBB',
+        originId: 'AAA',
+        count: 10,
+        officers: 1,
+        sinceDay: 0,
+      ),
+    ],
   );
 }
 
@@ -106,6 +116,7 @@ void main() {
 
     expect(find.text('Торговое соглашение'), findsOneWidget);
     expect(find.text('Договоры'), findsOneWidget);
+    expect(find.text('Пленные'), findsOneWidget);
 
     await tester.tap(find.text('Предложить · 1').first);
     await tester.pumpAndSettle();

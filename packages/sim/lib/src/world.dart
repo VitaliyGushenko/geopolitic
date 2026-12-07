@@ -12,6 +12,7 @@ import 'memory.dart';
 import 'models.dart';
 import 'newspaper.dart';
 import 'politics.dart';
+import 'pows.dart';
 import 'projection.dart';
 import 'resources.dart';
 import 'tension.dart';
@@ -177,6 +178,7 @@ WorldTickResult advanceDay(WorldState state) {
   );
   next = _expireDiplomacy(next, nextDay);
   next = _expireIntel(next, nextDay);
+  next = advancePowDay(next);
   next = advanceArmyMovements(next);
   next = resolveNavalLandings(next);
   next = advanceWarDay(next, nextDay);

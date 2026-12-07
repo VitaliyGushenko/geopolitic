@@ -281,6 +281,31 @@ void main() {
     }
   });
 
+  test('ИИ освобождает пленных при низкой репутации', () {
+    final base = aiWorld(day: 5);
+    final state = base.copyWith(
+      countries: {
+        ...base.countries,
+        'BBB': base.countries['BBB']!.copyWith(reputation: 10),
+      },
+      pows: [
+        const PowCohort(
+          id: 'pow|BBB|CCC',
+          holderId: 'BBB',
+          originId: 'CCC',
+          count: 10,
+          officers: 1,
+          sinceDay: 0,
+        ),
+      ],
+    );
+
+    final next = advanceAi(state);
+
+    expect(next.pows.where((cohort) => cohort.holderId == 'BBB'), isEmpty);
+    expect(next.countries['BBB']!.reputation, greaterThan(10));
+  });
+
   test('профиль и сложность сохраняются', () {
     final state = aiWorld(
       profile: AiProfile.trader,

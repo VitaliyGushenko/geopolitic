@@ -2,6 +2,37 @@ import 'dart:math' as math;
 
 import 'models.dart';
 
+/// Сколько казны в день стоит содержание тысячи пленных.
+const double powUpkeepPerThousand = 0.004;
+
+/// Сколько платит страна происхождения за выкуп тысячи пленных.
+const double powRansomPerThousand = 0.5;
+
+/// Сколько стоит улучшение условий на тысячу пленных.
+const double powImproveCostPerThousand = 0.02;
+
+/// Насколько улучшаются условия за одну операцию.
+const double powImproveCondition = 15;
+
+/// Какая доля освобождённых возвращается в армию сразу.
+const double powReleaseArmyShare = 0.30;
+
+/// Какая доля освобождённых возвращается в людские ресурсы, млн.
+const double powReleaseManpowerShare = 0.0003;
+
+/// Результат политического решения по пленным.
+class PowActionResult {
+  const PowActionResult({
+    required this.state,
+    required this.ok,
+    required this.message,
+  });
+
+  final WorldState state;
+  final bool ok;
+  final String message;
+}
+
 /// Шанс взять пленного из потерь проигравшей стороны.
 ///
 /// Окружение и мобильность повышают шанс, укрепления и технологическое
@@ -145,4 +176,319 @@ double powsTakenFrom(
     total += cohort.count;
   }
   return total;
+}
+
+/// Дневное содержание всех пленных страны.
+double powDailyUpkeepFor(WorldState state, String holderId) =>
+    powsHeldBy(state, holderId) * powUpkeepPerThousand;
+
+/// Стоимость улучшения условий для всех пленных страны.
+double powImproveCostFor(WorldState state, String holderId) =>
+    powsHeldBy(state, holderId) * powImproveCostPerThousand;
+
+/// Цена выкупа конкретной группы.
+double powRansomPriceFor(PowCohort cohort) =>
+    cohort.count * powRansomPerThousand;
+
+/// Средние условия содержания пленных страны.
+double powAverageCondition(WorldState state, String holderId) {
+  var total = 0.0;
+  var weighted = 0.0;
+  for (final cohort in state.pows) {
+    if (cohort.holderId != holderId) continue;
+    total += cohort.count;
+    weighted += cohort.count * cohort.condition;
+  }
+  return total <= 0 ? 0 : weighted / total;
+}
+
+/// Ежедневное содержание, условия, давление и репутация по пленным.
+///
+/// Давление считается по своим солдатам, которые находятся в плену
+/// у других стран.
+WorldState advancePowDay(WorldState state) {
+  final countries = <String, CountryState>{...state.countries};
+  final pows = <PowCohort>[...state.pows];
+
+  if (pows.isNotEmpty) {
+    final indexesByHolder = <String, List<int>>{};
+    for (var index = 0; index < pows.length; index += 1) {
+      indexesByHolder.putIfAbsent(pows[index].holderId, () => []).add(index);
+    }
+
+    for (final entry in indexesByHolder.entries) {
+      final holder = countries[entry.key];
+      if (holder == null || holder.collapsed) continue;
+      final indexes = entry.value;
+      final total = indexes.fold<double>(
+        0,
+        (sum, index) => sum + pows[index].count,
+      );
+      final upkeep = total * powUpkeepPerThousand;
+      final canPay = holder.treasury + 1e-9 >= upkeep;
+      var conditionDeficit = 0.0;
+      for (final index in indexes) {
+        final cohort = pows[index];
+        final condition = canPay
+            ? (cohort.condition + 0.4).clamp(0.0, 100.0)
+            : (cohort.condition - 2.0).clamp(0.0, 100.0);
+        pows[index] = cohort.copyWith(condition: condition);
+        conditionDeficit += cohort.count * (50 - condition).clamp(0.0, 50.0);
+      }
+      final reputationPenalty = conditionDeficit * 0.0001;
+      final stabilityPenalty = conditionDeficit * 0.00005;
+      countries[entry.key] = holder.copyWith(
+        treasury: canPay ? math.max(0.0, holder.treasury - upkeep) : 0.0,
+        reputation: (holder.reputation - reputationPenalty).clamp(0.0, 100.0),
+        stability: (holder.stability - stabilityPenalty).clamp(0.0, 100.0),
+        legitimacy: (holder.legitimacy - stabilityPenalty * 0.5).clamp(
+          0.0,
+          100.0,
+        ),
+      );
+    }
+  }
+
+  final heldByOrigin = <String, double>{};
+  for (final cohort in pows) {
+    if (cohort.holderId == cohort.originId) continue;
+    heldByOrigin[cohort.originId] =
+        (heldByOrigin[cohort.originId] ?? 0) + cohort.count;
+  }
+
+  for (final country in [...countries.values]) {
+    final held = heldByOrigin[country.id] ?? 0;
+    final pressure = (held / math.max(country.army + held, 1) * 100).clamp(
+      0.0,
+      100.0,
+    );
+    final stability = (country.stability - pressure * 0.02).clamp(0.0, 100.0);
+    final legitimacy = (country.legitimacy - pressure * 0.015).clamp(
+      0.0,
+      100.0,
+    );
+    if (pressure > 0 ||
+        (country.powPressure - pressure).abs() > 1e-9 ||
+        stability != country.stability ||
+        legitimacy != country.legitimacy) {
+      countries[country.id] = country.copyWith(
+        powPressure: pressure,
+        stability: stability,
+        legitimacy: legitimacy,
+      );
+    }
+  }
+
+  return state.copyWith(pows: pows, countries: countries);
+}
+
+/// Освобождает пленных страны [originId] без выкупа.
+PowActionResult releasePows(
+  WorldState state, {
+  required String holderId,
+  required String originId,
+  double? amount,
+}) {
+  final holder = state.countries[holderId];
+  if (holder == null || holder.collapsed) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message: 'Страна не может освобождать пленных',
+    );
+  }
+  final cohort = _cohortFor(state, holderId, originId);
+  if (cohort == null) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message: 'Пленных этой страны нет',
+    );
+  }
+  final released = (amount ?? cohort.count).clamp(0.0, cohort.count);
+  if (released <= 0.001) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message: 'Нужно выбрать количество пленных',
+    );
+  }
+
+  final pows = <PowCohort>[...state.pows];
+  final index = pows.indexWhere(
+    (item) => item.holderId == holderId && item.originId == originId,
+  );
+  if (released >= cohort.count - 1e-9) {
+    pows.removeAt(index);
+  } else {
+    pows[index] = cohort.copyWith(count: cohort.count - released);
+  }
+
+  final countries = <String, CountryState>{...state.countries};
+  countries[holderId] = holder.copyWith(
+    reputation: (holder.reputation + (released * 0.15).clamp(0.5, 8.0)).clamp(
+      0.0,
+      100.0,
+    ),
+  );
+  final origin = countries[originId];
+  if (origin != null) {
+    countries[originId] = origin.copyWith(
+      army: origin.army + released * powReleaseArmyShare,
+      manpower: origin.manpower + released * powReleaseManpowerShare,
+    );
+  }
+
+  return PowActionResult(
+    state: state.copyWith(pows: pows, countries: countries),
+    ok: true,
+    message:
+        'Освобождено ${released.toStringAsFixed(1)} тыс. пленных '
+        'из ${origin?.name ?? originId}.',
+  );
+}
+
+/// Продаёт пленных стране происхождения за выкуп.
+PowActionResult ransomPows(
+  WorldState state, {
+  required String holderId,
+  required String originId,
+  double? amount,
+}) {
+  final holder = state.countries[holderId];
+  final origin = state.countries[originId];
+  if (holder == null || holder.collapsed) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message: 'Страна не может продавать пленных',
+    );
+  }
+  if (origin == null || origin.collapsed) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message: 'Страна происхождения пленных недоступна',
+    );
+  }
+  final cohort = _cohortFor(state, holderId, originId);
+  if (cohort == null) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message: 'Пленных этой страны нет',
+    );
+  }
+  final released = (amount ?? cohort.count).clamp(0.0, cohort.count);
+  if (released <= 0.001) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message: 'Нужно выбрать количество пленных',
+    );
+  }
+  final price = released * powRansomPerThousand;
+  if (origin.treasury + 1e-9 < price) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message:
+          'В казне ${origin.name} не хватает на выкуп: '
+          '${origin.treasury.toStringAsFixed(1)} из '
+          '${price.toStringAsFixed(1)} млрд',
+    );
+  }
+
+  final pows = <PowCohort>[...state.pows];
+  final index = pows.indexWhere(
+    (item) => item.holderId == holderId && item.originId == originId,
+  );
+  if (released >= cohort.count - 1e-9) {
+    pows.removeAt(index);
+  } else {
+    pows[index] = cohort.copyWith(count: cohort.count - released);
+  }
+
+  final countries = <String, CountryState>{...state.countries};
+  countries[holderId] = holder.copyWith(treasury: holder.treasury + price);
+  countries[originId] = origin.copyWith(
+    treasury: math.max(0.0, origin.treasury - price),
+    army: origin.army + released * powReleaseArmyShare,
+    manpower: origin.manpower + released * powReleaseManpowerShare,
+  );
+
+  return PowActionResult(
+    state: state.copyWith(pows: pows, countries: countries),
+    ok: true,
+    message:
+        'Выкуп: ${released.toStringAsFixed(1)} тыс. пленных '
+        'за ${price.toStringAsFixed(1)} млрд.',
+  );
+}
+
+/// Улучшает условия содержания всех пленных страны.
+PowActionResult improvePowConditions(
+  WorldState state, {
+  required String holderId,
+}) {
+  final holder = state.countries[holderId];
+  if (holder == null || holder.collapsed) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message: 'Страна не может улучшить условия',
+    );
+  }
+  final indexes = <int>[];
+  var total = 0.0;
+  for (var index = 0; index < state.pows.length; index += 1) {
+    final cohort = state.pows[index];
+    if (cohort.holderId != holderId) continue;
+    indexes.add(index);
+    total += cohort.count;
+  }
+  if (indexes.isEmpty || total <= 0.001) {
+    return PowActionResult(state: state, ok: false, message: 'Пленных нет');
+  }
+  final cost = total * powImproveCostPerThousand;
+  if (holder.treasury + 1e-9 < cost) {
+    return PowActionResult(
+      state: state,
+      ok: false,
+      message:
+          'Не хватает средств: нужно ${cost.toStringAsFixed(1)} млрд, '
+          'в казне ${holder.treasury.toStringAsFixed(1)}',
+    );
+  }
+
+  final pows = <PowCohort>[...state.pows];
+  for (final index in indexes) {
+    final cohort = pows[index];
+    pows[index] = cohort.copyWith(
+      condition: (cohort.condition + powImproveCondition).clamp(0.0, 100.0),
+    );
+  }
+  final countries = <String, CountryState>{...state.countries};
+  countries[holderId] = holder.copyWith(
+    treasury: math.max(0.0, holder.treasury - cost),
+  );
+
+  return PowActionResult(
+    state: state.copyWith(pows: pows, countries: countries),
+    ok: true,
+    message:
+        'Условия содержания улучшены: '
+        '+${powImproveCondition.toStringAsFixed(0)} к состоянию '
+        '${total.toStringAsFixed(1)} тыс. пленных за '
+        '${cost.toStringAsFixed(1)} млрд.',
+  );
+}
+
+PowCohort? _cohortFor(WorldState state, String holderId, String originId) {
+  for (final cohort in state.pows) {
+    if (cohort.holderId == holderId && cohort.originId == originId) {
+      return cohort;
+    }
+  }
+  return null;
 }

@@ -85,8 +85,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               final crisis = game.politicalCrisisOf(country.id);
               final chain = game.eventChainOf(country.id);
               final plan =
-                  country.aiPlan ??
-                  sim.nationalPlanFor(game.state, country.id);
+                  country.aiPlan ?? sim.nationalPlanFor(game.state, country.id);
               final topGrudge = country.memory.grudges.isEmpty
                   ? null
                   : country.memory.grudges.entries.reduce(
@@ -202,10 +201,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         label: 'Профиль ИИ',
                         value: country.aiProfile.label,
                       ),
-                      _SheetMetric(
-                        label: 'Цель',
-                        value: _goalLabel(plan.goal),
-                      ),
+                      _SheetMetric(label: 'Цель', value: _goalLabel(plan.goal)),
                       _SheetMetric(
                         label: 'Репутация',
                         value: country.reputation.toStringAsFixed(0),
@@ -228,6 +224,16 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         label: 'Армия',
                         value: revealed ? '${_num(country.army, 0)} тыс.' : '—',
                       ),
+                      _SheetMetric(
+                        label: 'Пленные',
+                        value:
+                            '${_num(sim.powsHeldBy(game.state, country.id), 1)} тыс.',
+                      ),
+                      if (country.powPressure > 0.05)
+                        _SheetMetric(
+                          label: 'Давление плена',
+                          value: '${country.powPressure.toStringAsFixed(0)}%',
+                        ),
                       _SheetMetric(
                         label: 'Казна',
                         value: revealed ? _money(country.treasury) : '—',

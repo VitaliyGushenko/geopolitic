@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../../services/settings/feedback_service.dart';
 import '../common/format.dart';
+import '../common/country_flag.dart';
 import '../diplomacy/official_letter_dialog.dart';
 import '../map/map_focus.dart';
 import '../war/region_exchange_dialog.dart';
@@ -768,10 +769,12 @@ class _WarSheetState extends State<WarSheet> {
   }
 
   Widget _buildPowsBlock(Set<String> playerSide, Set<String> enemySide) {
+    final playerId = controller.state.playerCountryId;
     var takenByUs = 0.0;
     var takenFromUs = 0.0;
     var ourOfficers = 0;
     var theirOfficers = 0;
+    final heldCohorts = <sim.PowCohort>[];
     for (final cohort in controller.state.pows) {
       final ours =
           playerSide.contains(cohort.holderId) &&
@@ -782,11 +785,15 @@ class _WarSheetState extends State<WarSheet> {
       if (ours) {
         takenByUs += cohort.count;
         ourOfficers += cohort.officers;
+        if (cohort.holderId == playerId) heldCohorts.add(cohort);
       } else if (theirs) {
         takenFromUs += cohort.count;
         theirOfficers += cohort.officers;
       }
     }
+    heldCohorts.sort((a, b) => b.count.compareTo(a.count));
+    final improveCost = sim.powImproveCostFor(controller.state, playerId);
+    final upkeep = sim.powDailyUpkeepFor(controller.state, playerId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -814,13 +821,48 @@ class _WarSheetState extends State<WarSheet> {
                 label: 'Офицеры',
                 value: '$ourOfficers / $theirOfficers',
               ),
+              _WarMetric(
+                label: 'Давление',
+                value:
+                    '${controller.state.player.powPressure.toStringAsFixed(0)}%',
+              ),
             ],
           ),
         ),
+        if (heldCohorts.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Содержание: ${_num(upkeep, 2)} млрд/день. '
+            'Улучшение условий: ${_num(improveCost, 2)} млрд.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.5),
+              fontSize: 10,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final cohort in heldCohorts.take(5)) _buildPowCohortRow(cohort),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed:
+                    controller.state.player.treasury + 1e-9 >= improveCost
+                    ? () => _runPow(controller.improvePowConditions())
+                    : null,
+                icon: const Icon(Icons.health_and_safety_outlined, size: 16),
+                label: const Text('Улучшить условия'),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 4),
         Text(
           'Пленные появляются после боёв и не входят в армию. '
-          'Держать их — политический рычаг.',
+          'Содержание стоит денег; плохие условия бьют по репутации, '
+          'а свои солдаты в плену давят на стабильность.',
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.45),
             fontSize: 10,
@@ -829,6 +871,78 @@ class _WarSheetState extends State<WarSheet> {
         ),
       ],
     );
+  }
+
+  Widget _buildPowCohortRow(sim.PowCohort cohort) {
+    final origin = controller.state.countries[cohort.originId];
+    final price = sim.powRansomPriceFor(cohort);
+    final canRansom = origin != null && origin.treasury + 1e-9 >= price;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CountryFlag(countryId: cohort.originId, width: 22, height: 14),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${origin?.name ?? cohort.originId} · '
+                      '${_num(cohort.count, 1)} тыс.',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'Состояние ${cohort.condition.toStringAsFixed(0)}% · '
+                      'офицеров ${cohort.officers}',
+                      style: TextStyle(
+                        color: AppColors.text.withValues(alpha: 0.5),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: 4,
+              children: [
+                TextButton(
+                  onPressed: () =>
+                      _runPow(controller.releasePows(cohort.originId)),
+                  child: const Text('Освободить'),
+                ),
+                TextButton(
+                  onPressed: canRansom
+                      ? () => _runPow(controller.ransomPows(cohort.originId))
+                      : null,
+                  child: Text('Выкуп · ${_num(price, 1)}'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _runPow(sim.PowActionResult outcome) {
+    if (outcome.ok) {
+      FeedbackService.success();
+    } else {
+      FeedbackService.warning();
+    }
+    _showMessage(outcome.message, outcome.ok);
   }
 
   String _expectedPeace(sim.War war) {

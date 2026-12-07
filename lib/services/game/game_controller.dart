@@ -1249,6 +1249,41 @@ class GameController extends ChangeNotifier {
     return outcome;
   }
 
+  /// Освобождает пленных страны [originId] без выкупа.
+  sim.PowActionResult releasePows(String originId) {
+    final outcome = sim.releasePows(
+      _state,
+      holderId: _state.playerCountryId,
+      originId: originId,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  /// Продаёт пленных страны [originId] за выкуп.
+  sim.PowActionResult ransomPows(String originId) {
+    final outcome = sim.ransomPows(
+      _state,
+      holderId: _state.playerCountryId,
+      originId: originId,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  /// Улучшает условия содержания всех своих пленных.
+  sim.PowActionResult improvePowConditions() {
+    final outcome = sim.improvePowConditions(
+      _state,
+      holderId: _state.playerCountryId,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
   /// Объявленный фронт игрока: только ещё контролируемые регионы.
   List<String> get frontRegionIds => _state.player.frontRegionIds
       .where((id) => _state.regions[id]?.controllerId == _state.playerCountryId)

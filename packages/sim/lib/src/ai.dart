@@ -759,6 +759,7 @@ WorldState advanceAi(WorldState state) {
     next = aiMobilizeIfLosing(next, current.id);
     next = _maybeAiIntel(next, current.id);
     next = _maybeAiCounterintel(next, current.id);
+    next = _manageAiPows(next, current.id);
 
     final candidate = _aiWarCandidate(next, current.id, active, picture);
     if (candidate != null) candidates.add(candidate);
@@ -817,6 +818,47 @@ WorldState advanceAi(WorldState state) {
   next = advanceTension(next);
   next = _maybeAiEvent(next);
   return next;
+}
+
+WorldState _manageAiPows(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null || country.collapsed) return state;
+  final cohorts = state.pows
+      .where((cohort) => cohort.holderId == countryId)
+      .toList(growable: false);
+  if (cohorts.isEmpty) return state;
+
+  final average = powAverageCondition(state, countryId);
+  if (average < 45 && country.treasury >= powImproveCostFor(state, countryId)) {
+    final improved = improvePowConditions(state, holderId: countryId);
+    if (improved.ok) return improved.state;
+  }
+
+  final atWar = state.wars.any((war) => war.involves(countryId));
+  if (!atWar || country.reputation < 30) {
+    final largest = cohorts.reduce((a, b) => a.count >= b.count ? a : b);
+    final released = releasePows(
+      state,
+      holderId: countryId,
+      originId: largest.originId,
+    );
+    if (released.ok) return released.state;
+  }
+
+  final monthlyUpkeep = powDailyUpkeepFor(state, countryId) * 30;
+  if (country.treasury < monthlyUpkeep) {
+    final largest = cohorts.reduce((a, b) => a.count >= b.count ? a : b);
+    final origin = state.countries[largest.originId];
+    if (origin != null && origin.treasury >= powRansomPriceFor(largest)) {
+      final ransomed = ransomPows(
+        state,
+        holderId: countryId,
+        originId: largest.originId,
+      );
+      if (ransomed.ok) return ransomed.state;
+    }
+  }
+  return state;
 }
 
 WorldState _deployWarArmies(WorldState state) {
