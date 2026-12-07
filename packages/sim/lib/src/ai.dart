@@ -114,37 +114,9 @@ class NationalInterestProfile {
   }
 }
 
-/// Долгосрочная цель страны. План не хранится в сейве: он выводится из
-/// положения страны и памяти, поэтому всегда объясним и не устаревает.
-enum AiGoal {
-  survive,
-  secureBorder,
-  secureResources,
-  recoverTerritory,
-  developEconomy,
-  expandInfluence,
-  containRival,
-}
-
-class AiNationalPlan {
-  const AiNationalPlan({
-    required this.goal,
-    required this.targetId,
-    required this.aggression,
-    required this.diplomacy,
-    required this.military,
-    required this.reason,
-  });
-
-  final AiGoal goal;
-  final String targetId;
-  final double aggression;
-  final double diplomacy;
-  final double military;
-  final String reason;
-}
-
-AiNationalPlan nationalPlanFor(
+/// Долгосрочная цель страны. План хранится в состоянии и пересматривается
+/// не каждый день, а по расписанию или при изменении положения страны.
+AiPlan nationalPlanFor(
   WorldState state,
   String countryId, {
   BorderPicture? picture,
@@ -152,7 +124,7 @@ AiNationalPlan nationalPlanFor(
 }) {
   final country = state.countries[countryId];
   if (country == null || country.collapsed) {
-    return const AiNationalPlan(
+    return const AiPlan(
       goal: AiGoal.survive,
       targetId: '',
       aggression: 0,
@@ -174,7 +146,7 @@ AiNationalPlan nationalPlanFor(
     }
   }
   if (war != null) {
-    return AiNationalPlan(
+    return AiPlan(
       goal: AiGoal.survive,
       targetId: war.opponentLeaderOf(countryId),
       aggression: 0.8,
@@ -194,7 +166,7 @@ AiNationalPlan nationalPlanFor(
       }
     }
     if (target.isNotEmpty) {
-      return AiNationalPlan(
+      return AiPlan(
         goal: AiGoal.recoverTerritory,
         targetId: target,
         aggression: 0.9,
@@ -205,7 +177,7 @@ AiNationalPlan nationalPlanFor(
     }
   }
   if (threats.isNotEmpty) {
-    return AiNationalPlan(
+    return AiPlan(
       goal: AiGoal.secureBorder,
       targetId: threats.first.fromId,
       aggression: 0.35,
@@ -215,9 +187,15 @@ AiNationalPlan nationalPlanFor(
     );
   }
   final dependence = resourceDependence(countryId, state: state);
-  if (dependence >= 0.5) {
+  final security = resourceSecurity(state, countryId);
+  final rich = country.gdpPerCapita >= 18000;
+  // Ресурсная цель — не «у всех подряд», а только при реальном давлении:
+  // импортируется почти всё, а собственная обеспеченность низкая.
+  final resourcePressure = dependence >= 0.75 && security < 0.72;
+
+  String resourceTarget() {
     final neighbors = picture?.neighborsOf(countryId) ?? const <String>{};
-    String target = '';
+    var target = '';
     var best = 0.0;
     for (final otherId in neighbors) {
       final other = state.countries[otherId];
@@ -232,9 +210,56 @@ AiNationalPlan nationalPlanFor(
         target = otherId;
       }
     }
-    return AiNationalPlan(
-      goal: AiGoal.secureResources,
+    return target;
+  }
+
+  AiPlan influencePlan() {
+    final neighbors = picture?.neighborsOf(countryId) ?? const <String>{};
+    var target = '';
+    var best = -1.0;
+    for (final otherId in neighbors) {
+      final other = state.countries[otherId];
+      if (other == null || other.collapsed || !other.sovereign) continue;
+      final score = other.gdp / math.max(1, country.gdp);
+      if (score > best) {
+        best = score;
+        target = otherId;
+      }
+    }
+    return AiPlan(
+      goal: target.isEmpty ? AiGoal.expandInfluence : AiGoal.containRival,
       targetId: target,
+      aggression: 0.6,
+      diplomacy: 0.55,
+      military: 0.65,
+      reason: 'Борьба за влияние',
+    );
+  }
+
+  // Богатой стране выгоднее развитие, чем война за ресурсы, даже если она
+  // импортирует три вида сырья: у неё есть деньги и рынки.
+  if (!resourcePressure &&
+      profile[NationalInterest.prosperity] >=
+          profile[NationalInterest.security] &&
+      (rich || country.gdp >= 600)) {
+    return AiPlan(
+      goal: AiGoal.developEconomy,
+      targetId: '',
+      aggression: 0.25,
+      diplomacy: 0.9,
+      military: 0.35,
+      reason: 'Процветание важнее экспансии',
+    );
+  }
+  if (profile[NationalInterest.influence] >=
+          profile[NationalInterest.security] &&
+      country.gdp >= 150) {
+    return influencePlan();
+  }
+  if (resourcePressure) {
+    return AiPlan(
+      goal: AiGoal.secureResources,
+      targetId: resourceTarget(),
       aggression: 0.6,
       diplomacy: 0.6,
       military: 0.5,
@@ -243,7 +268,7 @@ AiNationalPlan nationalPlanFor(
   }
   if (profile[NationalInterest.prosperity] >=
       profile[NationalInterest.security]) {
-    return AiNationalPlan(
+    return AiPlan(
       goal: AiGoal.developEconomy,
       targetId: '',
       aggression: 0.25,
@@ -254,28 +279,9 @@ AiNationalPlan nationalPlanFor(
   }
   if (profile[NationalInterest.influence] >=
       profile[NationalInterest.security]) {
-    String target = '';
-    var best = -1.0;
-    final neighbors = picture?.neighborsOf(countryId) ?? const <String>{};
-    for (final otherId in neighbors) {
-      final other = state.countries[otherId];
-      if (other == null || other.collapsed || !other.sovereign) continue;
-      final score = other.gdp / math.max(1, country.gdp);
-      if (score > best) {
-        best = score;
-        target = otherId;
-      }
-    }
-    return AiNationalPlan(
-      goal: target.isEmpty ? AiGoal.expandInfluence : AiGoal.containRival,
-      targetId: target,
-      aggression: 0.6,
-      diplomacy: 0.55,
-      military: 0.65,
-      reason: 'Борьба за влияние',
-    );
+    return influencePlan();
   }
-  return AiNationalPlan(
+  return AiPlan(
     goal: AiGoal.developEconomy,
     targetId: '',
     aggression: 0.2,
@@ -284,6 +290,84 @@ AiNationalPlan nationalPlanFor(
     reason: 'Внутреннее развитие',
   );
 }
+
+/// Обновляет хранимый национальный план, если пришло время или положение
+/// страны резко изменилось. План не пересчитывается каждый день: это и есть
+/// обязательство, которое связывает действия ИИ.
+WorldState refreshAiPlan(
+  WorldState state,
+  String countryId, {
+  BorderPicture? picture,
+  NationalInterestProfile? interests,
+}) {
+  final country = state.countries[countryId];
+  if (country == null || country.collapsed || !country.sovereign) return state;
+  final current = country.aiPlan;
+  if (current != null &&
+      current.reviewDay > state.day &&
+      !_planNeedsEmergencyReview(state, country, current)) {
+    return state;
+  }
+  final plan = nationalPlanFor(
+    state,
+    countryId,
+    picture: picture,
+    interests: interests,
+  );
+  final reviewIn = plan.goal == AiGoal.survive
+      ? 14
+      : (plan.aggression >= 0.6 ? 45 : 90);
+  final nextPlan = plan.copyWith(
+    createdDay: state.day,
+    reviewDay: state.day + reviewIn,
+    step: plan.goal == AiGoal.survive
+        ? 'оборона'
+        : _isWarPlan(plan.goal)
+        ? 'подготовка'
+        : 'работа',
+    progress: _isWarPlan(plan.goal)
+        ? ((country.warPreparationDay >= 0
+                      ? state.day - country.warPreparationDay
+                      : 0) /
+                  30 *
+                  100)
+              .clamp(0, 100)
+              .round()
+        : 0,
+  );
+  final keepPreparation =
+      _isWarPlan(nextPlan.goal) && nextPlan.targetId == current?.targetId;
+  return _updateCountry(
+    state,
+    countryId,
+    (currentCountry) => currentCountry.copyWith(
+      aiPlan: nextPlan,
+      warPreparationDay: keepPreparation
+          ? currentCountry.warPreparationDay
+          : -1,
+    ),
+  );
+}
+
+bool _planNeedsEmergencyReview(
+  WorldState state,
+  CountryState country,
+  AiPlan plan,
+) {
+  final atWar = state.wars.any((war) => war.involves(country.id));
+  if (atWar && plan.goal != AiGoal.survive) return true;
+  if (!atWar && plan.goal == AiGoal.survive) return true;
+  if (plan.targetId.isNotEmpty) {
+    final target = state.countries[plan.targetId];
+    if (target == null || target.collapsed || !target.sovereign) return true;
+  }
+  return false;
+}
+
+bool _isWarPlan(AiGoal goal) =>
+    goal == AiGoal.recoverTerritory ||
+    goal == AiGoal.secureResources ||
+    goal == AiGoal.containRival;
 
 /// Национальные интересы страны: не хеш, а производная её положения.
 ///
@@ -344,11 +428,13 @@ class _WarCandidate {
     this.attackerId,
     this.defenderId, {
     this.factors = const [],
+    this.utility = 0,
   });
 
   final String attackerId;
   final String defenderId;
   final List<AiDecisionFactor> factors;
+  final double utility;
 }
 
 class _AiAttack {
@@ -557,6 +643,11 @@ WorldState _removeWar(WorldState state, War war) {
 /// Ежедневный шаг стратегического ИИ.
 WorldState advanceAi(WorldState state) {
   var next = state;
+  // Профиль страны — не приговор на всю партию: раз в месяц он уточняется
+  // по текущему положению. Так шоки меняют поведение, а не только цифры.
+  if (state.day % 30 == 0) {
+    next = refineAiProfiles(next);
+  }
   final countries = state.countries.values.toList()
     ..sort((a, b) => a.id.compareTo(b.id));
   final active = activeCountryIds(state);
@@ -605,7 +696,8 @@ WorldState advanceAi(WorldState state) {
   for (var index = offset; index < countries.length; index += step) {
     orderedIds.add(countries[index].id);
   }
-  for (final id in atWarIds) {
+  final urgentIds = atWarIds.toList(growable: false)..sort();
+  for (final id in urgentIds) {
     if (!orderedIds.contains(id)) orderedIds.add(id);
   }
 
@@ -619,6 +711,31 @@ WorldState advanceAi(WorldState state) {
     }
     // ИИ не управляет страной игрока: бюджет, дипломатия и войны — его решения.
     if (current.id == state.playerCountryId) continue;
+    next = refreshAiPlan(next, current.id, picture: picture);
+    final refreshed = next.countries[current.id] ?? current;
+    final plan = refreshed.aiPlan;
+    if (plan != null &&
+        _isWarPlan(plan.goal) &&
+        refreshed.warPreparationDay < 0) {
+      next = _updateCountry(
+        next,
+        current.id,
+        (country) => country.copyWith(warPreparationDay: state.day),
+      );
+      next = recordAiDecision(
+        next,
+        countryId: current.id,
+        action: 'buildup',
+        targetId: plan.targetId,
+        summary:
+            '${_countryName(next, current.id)} начала подготовку к войне: '
+            '${plan.reason.toLowerCase()}.',
+        factors: [
+          AiDecisionFactor('План', plan.goal.index),
+          AiDecisionFactor('Агрессия', (plan.aggression * 10).round()),
+        ],
+      );
+    }
     final atWar = state.wars.any((war) => war.involves(current.id));
 
     // «Кабинет» страны собирается раз в неделю: бюджет и дипломатия
@@ -629,7 +746,7 @@ WorldState advanceAi(WorldState state) {
     next = aiFortify(next, current.id, picture: picture);
     next = _aiDiplomacy(next, current.id, picture: picture, active: active);
     next = _aiAidAllies(next, current.id);
-    if (!atWar && state.day % 30 == 0) {
+    if (!atWar) {
       next = _aiInvestInRegion(next, current.id);
     }
     next = aiMobilizeIfLosing(next, current.id);
@@ -641,14 +758,16 @@ WorldState advanceAi(WorldState state) {
   }
 
   if (candidates.isNotEmpty) {
-    final chosen =
-        candidates[randomInt(
-          state.seed,
-          state.day,
-          'ai-war-pick',
-          0,
-          candidates.length - 1,
-        )];
+    // Война — не лотерея: выбираем кандидата с максимальной полезностью.
+    // Сортировка детерминированная, чтобы seed-прогоны совпадали.
+    candidates.sort((a, b) {
+      final byUtility = b.utility.compareTo(a.utility);
+      if (byUtility != 0) return byUtility;
+      final byAttacker = a.attackerId.compareTo(b.attackerId);
+      if (byAttacker != 0) return byAttacker;
+      return a.defenderId.compareTo(b.defenderId);
+    });
+    final chosen = candidates.first;
     final result = declareWarBetween(
       next,
       chosen.attackerId,
@@ -667,6 +786,11 @@ WorldState advanceAi(WorldState state) {
         factors: chosen.factors,
       );
       if (result.warId != null) {
+        next = _updateCountry(
+          next,
+          chosen.attackerId,
+          (country) => country.copyWith(warPreparationDay: -1),
+        );
         next = reactToNewWar(next, result.warId!);
       }
     }
@@ -736,6 +860,13 @@ WorldState _maybeAiEvent(WorldState state) {
       choice,
       trigger.targetCountryId,
     );
+    // Память о событиях общая для игрока и ИИ: иначе одна и та же страна
+    // может получать одно и то же событие каждый день.
+    final recent = [
+      trigger.event.id,
+      ...next.recentEvents.where((id) => id != trigger.event.id),
+    ].take(8).toList(growable: false);
+    next = next.copyWith(recentEvents: recent);
     next = recordAiDecision(
       next,
       countryId: country.id,
@@ -773,7 +904,7 @@ WorldState _maybeAiEvent(WorldState state) {
             '${_countryName(next, country.id)}: ${choice.label}. '
             '${choice.description}',
         type: 'event',
-        importance: trigger.event.weight >= 15
+        importance: trigger.event.weight >= 8
             ? NewsImportance.major
             : NewsImportance.normal,
       );
@@ -891,6 +1022,10 @@ WorldState aiFortify(
 WorldState _aiInvestInRegion(WorldState state, String countryId) {
   final country = state.countries[countryId];
   if (country == null || country.collapsed || !country.sovereign) return state;
+  if (country.lastInvestmentDay >= 0 &&
+      state.day - country.lastInvestmentDay < 30) {
+    return state;
+  }
   if (country.treasury < country.gdp * 0.03) return state;
   final owned =
       state.regions.values
@@ -911,8 +1046,13 @@ WorldState _aiInvestInRegion(WorldState state, String countryId) {
     withNews: false,
   );
   if (!outcome.ok) return state;
-  return recordAiDecision(
+  final next = _updateCountry(
     outcome.state,
+    countryId,
+    (current) => current.copyWith(lastInvestmentDay: state.day),
+  );
+  return recordAiDecision(
+    next,
     countryId: countryId,
     action: 'economy',
     targetId: target.id,
@@ -934,57 +1074,56 @@ WorldState _aiBudget(
 }) {
   final country = state.countries[countryId];
   if (country == null) return state;
+  final interests = nationalInterestsFor(state, countryId, picture: picture);
+  final plan =
+      country.aiPlan ?? nationalPlanFor(state, countryId, picture: picture);
+  final security = interests[NationalInterest.security];
+  final prosperity = interests[NationalInterest.prosperity];
+  final influence = interests[NationalInterest.influence];
+  final atWar = state.wars.any((war) => war.involves(countryId));
 
-  var tax = 0.28;
-  var military = 0.02;
-  var social = 0.12;
-  var intel = 0.005;
-  var infra = 0.03;
-  var research = 0.01;
+  // Кабинет исходит из интересов и плана, а профиль лишь слегка смещает курс.
+  var military = 0.014 + security * 0.030 + plan.military * 0.010;
+  var social =
+      0.090 +
+      (1 - security) * 0.035 +
+      (country.stability < 45 ? 0.020 : 0);
+  var intel = 0.003 + influence * 0.008;
+  var infra = 0.018 + prosperity * 0.035;
+  var research = 0.006 + prosperity * 0.012;
+  var tax =
+      0.240 +
+      (country.gdpPerCapita < 8000 ? 0.010 : 0) +
+      (country.debtRatio > 0.8 ? 0.040 : 0);
 
   switch (country.aiProfile) {
     case AiProfile.aggressor:
-      tax = 0.30;
-      military = 0.035;
-      social = 0.10;
-      intel = 0.010;
-      infra = 0.02;
-      research = 0.012;
+      military += 0.004;
+      social -= 0.005;
+      intel += 0.002;
+      tax += 0.05;
     case AiProfile.defender:
-      tax = 0.28;
-      military = 0.030;
-      social = 0.12;
-      intel = 0.006;
-      infra = 0.03;
-      research = 0.015;
+      military += 0.003;
+      social += 0.005;
+      tax += 0.01;
     case AiProfile.trader:
-      tax = 0.25;
-      military = 0.015;
-      social = 0.13;
-      intel = 0.004;
-      infra = 0.05;
-      research = 0.02;
+      military -= 0.003;
+      infra += 0.005;
+      research += 0.002;
+      tax -= 0.02;
     case AiProfile.opportunist:
-      tax = 0.27;
-      military = 0.025;
-      social = 0.11;
-      intel = 0.008;
-      infra = 0.03;
-      research = 0.01;
+      intel += 0.002;
+      tax += 0.01;
     case AiProfile.isolationist:
-      tax = 0.30;
-      military = 0.020;
-      social = 0.14;
-      intel = 0.003;
-      infra = 0.02;
-      research = 0.006;
+      social += 0.005;
+      intel -= 0.002;
+      tax += 0.03;
   }
 
-  if (state.wars.any((war) => war.involves(countryId))) {
+  if (atWar) {
     military = math.max(military, 0.045);
     intel = math.max(intel, 0.010);
     social = math.max(0.08, social - 0.01);
-    // Проигрывающая сторона переводит экономику на военные рельсы.
     for (final war in state.wars) {
       if (!war.involves(countryId)) continue;
       if (warScoreFor(state, war, countryId) <= -25) {
@@ -994,23 +1133,21 @@ WorldState _aiBudget(
       }
     }
   }
-  // Войска соседа у границы — повод усилить оборону и разведку.
   if (threatsTo(state, countryId, picture: picture).isNotEmpty) {
     military += 0.015;
     intel += 0.002;
   }
   if (country.stability < 45) {
-    social += 0.03;
-    tax -= 0.03;
-  }
-  if (country.debtRatio > 0.8) {
-    tax += 0.03;
-    social -= 0.02;
+    social += 0.02;
+    tax -= 0.02;
   }
   if (country.treasury < country.gdp * 0.005) {
     tax += 0.02;
     social -= 0.01;
   }
+
+  final focus = _researchFocusFor(country, plan, atWar: atWar);
+  final composition = _armyCompositionForAi(state, country, plan, atWar: atWar);
 
   return _updateCountry(
     state,
@@ -1022,8 +1159,96 @@ WorldState _aiBudget(
       intelShare: intel.clamp(0.002, 0.02),
       infraShare: infra.clamp(0.01, 0.08),
       researchShare: research.clamp(0.002, 0.03),
+      researchFocus: focus,
+      armyComposition: composition,
     ),
   );
+}
+
+ResearchFocus _researchFocusFor(
+  CountryState country,
+  AiPlan plan, {
+  required bool atWar,
+}) {
+  if (atWar || country.aiProfile == AiProfile.aggressor) {
+    return ResearchFocus.military;
+  }
+  if (plan.goal == AiGoal.developEconomy) {
+    return country.infrastructure < 45
+        ? ResearchFocus.infrastructure
+        : ResearchFocus.economy;
+  }
+  if (plan.goal == AiGoal.expandInfluence ||
+      plan.goal == AiGoal.containRival) {
+    return ResearchFocus.intelligence;
+  }
+  if (country.tech < 5.2) return ResearchFocus.technology;
+  return ResearchFocus.balanced;
+}
+
+Map<String, double> _armyCompositionForAi(
+  WorldState state,
+  CountryState country,
+  AiPlan plan, {
+  required bool atWar,
+}) {
+  final current = country.armyComposition.isEmpty
+      ? const {
+          'infantry': 0.55,
+          'armor': 0.16,
+          'artillery': 0.14,
+          'air': 0.08,
+          'navy': 0.07,
+        }
+      : country.armyComposition;
+  final navy = countryHasPort(state, country.id) ? 0.07 : 0.0;
+  final desired = switch (plan.goal) {
+    AiGoal.recoverTerritory ||
+    AiGoal.secureResources ||
+    AiGoal.containRival => {
+      'infantry': 0.45,
+      'armor': 0.25,
+      'artillery': 0.16,
+      'air': 0.10,
+      'navy': navy,
+    },
+    AiGoal.secureBorder || AiGoal.survive => {
+      'infantry': 0.54,
+      'armor': 0.18,
+      'artillery': 0.18,
+      'air': 0.07,
+      'navy': navy,
+    },
+    AiGoal.developEconomy => {
+      'infantry': 0.52,
+      'armor': 0.13,
+      'artillery': 0.11,
+      'air': 0.08,
+      'navy': navy + 0.06,
+    },
+    AiGoal.expandInfluence => {
+      'infantry': 0.48,
+      'armor': 0.18,
+      'artillery': 0.13,
+      'air': 0.09,
+      'navy': navy + 0.04,
+    },
+  };
+  final result = <String, double>{};
+  var total = 0.0;
+  for (final key in const ['infantry', 'armor', 'artillery', 'air', 'navy']) {
+    final base = current[key] ?? desired[key] ?? 0.0;
+    final target = desired[key] ?? base;
+    final value = (base + (target - base) * (atWar ? 0.18 : 0.06))
+        .clamp(0.0, 1.0);
+    result[key] = value;
+    total += value;
+  }
+  if (total <= 0) return country.armyComposition;
+  for (final key in result.keys.toList(growable: false)) {
+    result[key] = result[key]! / total;
+  }
+  return result;
 }
 
 WorldState _aiAidAllies(WorldState state, String countryId) {
@@ -1037,7 +1262,16 @@ WorldState _aiAidAllies(WorldState state, String countryId) {
     final member = state.countries[memberId];
     if (member == null || member.collapsed) continue;
     final atWar = state.wars.any((war) => war.involves(memberId));
-    if (!atWar && member.treasury >= member.gdp * 0.02) continue;
+    if (!atWar && member.treasury >= member.gdp * 0.01) continue;
+    final aidChance = atWar ? 0.5 : 0.15;
+    if (random01(
+          state.seed,
+          state.day,
+          'ai-aid|$countryId|$memberId',
+        ) >=
+        aidChance) {
+      continue;
+    }
     final amount = math.min(country.treasury * 0.03, country.gdp * 0.002);
     if (amount <= 0) continue;
     var next = _updateCountry(
@@ -1114,7 +1348,9 @@ WorldState _aiDiplomacy(
         type: 'diplomacy',
       );
     }
-    return next;
+    // Угроза не отменяет остальную дипломатию: страна одновременно
+    // готовится к обороне и ищет партнёров.
+    state = next;
   }
 
   final partnerIds = <String>{};
@@ -1163,12 +1399,14 @@ WorldState _aiDiplomacy(
   final partners = partnerIds.toList(growable: false);
   if (partners.isEmpty) return state;
 
-  final plan = nationalPlanFor(
-    state,
-    countryId,
-    picture: picture,
-    interests: interests,
-  );
+  final plan =
+      country.aiPlan ??
+      nationalPlanFor(
+        state,
+        countryId,
+        picture: picture,
+        interests: interests,
+      );
   final delta = switch (country.aiProfile) {
     AiProfile.aggressor => -3,
     AiProfile.opportunist => -2,
@@ -1238,10 +1476,10 @@ WorldState _aiDiplomacy(
 
   // Санкции и эмбарго — не вечные: при восстановлении отношений ИИ
   // снимает ограничения, а не держит их до конца партии.
-  if (relationBetween(next, countryId, target) >= 0 &&
+  if (relationBetween(next, countryId, target) >= 20 &&
       hasSanctionsBy(next, countryId, target) &&
       random01(next.seed, next.day, 'ai-lift-sanction|$countryId|$target') <
-          0.18) {
+          0.05) {
     next = liftSanctionsBetween(next, countryId, target);
     next = recordAiDecision(
       next,
@@ -1259,10 +1497,10 @@ WorldState _aiDiplomacy(
       ],
     );
   }
-  if (relationBetween(next, countryId, target) >= 0 &&
+  if (relationBetween(next, countryId, target) >= 20 &&
       hasEmbargoBy(next, countryId, target) &&
       random01(next.seed, next.day, 'ai-lift-embargo|$countryId|$target') <
-          0.18) {
+          0.05) {
     next = liftEmbargoBetween(next, countryId, target);
     next = recordAiDecision(
       next,
@@ -1313,6 +1551,50 @@ WorldState _aiDiplomacy(
           ],
         );
       }
+    }
+  }
+
+  // Санкции — не только ответ на войну: страна может давить соперника
+  // экономически, если отношения устойчиво плохие.
+  if (relationBetween(next, countryId, target) <= -35 &&
+      !hasSanctionsBy(next, countryId, target)) {
+    final chance = switch (country.aiProfile) {
+      AiProfile.aggressor => 0.10,
+      AiProfile.opportunist => 0.08,
+      AiProfile.defender => 0.04,
+      AiProfile.trader => 0.02,
+      AiProfile.isolationist => 0.0,
+    };
+    if (random01(next.seed, next.day, 'ai-sanction|$countryId|$target') <
+        chance) {
+      next = next.copyWith(
+        sanctions: [
+          ...next.sanctions,
+          Sanction(
+            senderId: countryId,
+            targetId: target,
+            startDay: next.day,
+            expiresDay: next.day + 365,
+            severity: 1,
+          ),
+        ],
+      );
+      next = recordAiDecision(
+        next,
+        countryId: countryId,
+        action: 'sanction',
+        targetId: target,
+        summary:
+            '${_countryName(next, countryId)} ввела санкции против '
+            '${_countryName(next, target)}.',
+        factors: [
+          AiDecisionFactor(
+            'Отношения',
+            relationBetween(next, countryId, target) ~/ 10,
+          ),
+          AiDecisionFactor('Профиль', country.aiProfile.index),
+        ],
+      );
     }
   }
 
@@ -1836,8 +2118,15 @@ _WarCandidate? _aiWarCandidate(
   // Страна в тяжёлом политическом кризисе не начинает новые войны.
   if (politicalCrisisSeverity(state, countryId) >= 45) return null;
 
-  final plan = nationalPlanFor(state, countryId, picture: picture);
-  if (plan.goal == AiGoal.developEconomy || plan.goal == AiGoal.secureBorder) {
+  final plan =
+      country.aiPlan ?? nationalPlanFor(state, countryId, picture: picture);
+  if (!_isWarPlan(plan.goal)) return null;
+  // Война требует подготовки: страна должна показать намерение и сосредоточить
+  // силы. Без этого война выглядит как случайный бросок.
+  final requiredPreparation =
+      country.aiProfile == AiProfile.aggressor ? 14 : 30;
+  if (country.warPreparationDay < 0 ||
+      state.day - country.warPreparationDay < requiredPreparation) {
     return null;
   }
   if (country.aiProfile == AiProfile.defender ||
@@ -1968,7 +2257,9 @@ _WarCandidate? _aiWarCandidate(
       best = _WarCandidate(
         countryId,
         target.id,
+        utility: utility,
         factors: [
+          AiDecisionFactor('Полезность войны', utility.round()),
           AiDecisionFactor('Перевес армий', ratio.round()),
           if (hasBorder)
             AiDecisionFactor('Перевес у границы', frontRatio.round()),
@@ -1976,6 +2267,10 @@ _WarCandidate? _aiWarCandidate(
           AiDecisionFactor('Отношения', -relation ~/ 5),
           AiDecisionFactor('Интерес', interests.dominant.index),
           AiDecisionFactor('План', plan.goal.index),
+          AiDecisionFactor(
+            'Подготовка, дней',
+            state.day - country.warPreparationDay,
+          ),
           if (plan.targetId == target.id) const AiDecisionFactor('Цель плана', 1),
           if (politicalCrisisSeverity(state, target.id) > 0)
             AiDecisionFactor(
@@ -2324,21 +2619,21 @@ WorldState _aiPeace(WorldState state) {
         state.day - current.fullOccupationSince! >= 30;
     // Даже убедительная победа не подписывается в первый же день: армии
     // нужно время закрепиться, а новость — время стать историей.
-    if (days < 21 && !fullyOccupied) continue;
+    if (days < 30 && !fullyOccupied) continue;
 
     // Война без боёв — это не война, а ошибка планирования. Закрываем её
     // белым миром, чтобы она не висела в списке годами и не выглядела
     // «мёртвым конфликтом» на карте.
-    final noBattleStalemate = current.battles.isEmpty && days >= 14;
+    final noBattleStalemate = current.battles.isEmpty && days >= 30;
     final staleBattleStalemate =
         current.lastBattleDay >= 0 &&
-        state.day - current.lastBattleDay >= 14 &&
-        days >= 14;
+        state.day - current.lastBattleDay >= 21 &&
+        days >= 30;
     final exhaustedStalemate =
-        days >= 90 && attackerExhaustion >= 0.5 && defenderExhaustion >= 0.5;
+        days >= 120 && attackerExhaustion >= 0.5 && defenderExhaustion >= 0.5;
     final hardStalemate = days >= 365;
     final noProgressStalemate =
-        days >= 60 && attackerScore.abs() < 10 && defenderScore.abs() < 10;
+        days >= 90 && attackerScore.abs() < 10 && defenderScore.abs() < 10;
 
     final attackerWins = attackerScore >= 30 || fullyOccupied;
     final defenderWins = defenderScore >= 30;
@@ -2363,8 +2658,24 @@ WorldState _aiPeace(WorldState state) {
       continue;
     }
 
-    // Победа обороняющейся стороны или истощение: белый мир и возврат
-    // оккупированных территорий. Захватывать чужое она не пытается.
+    if (defenderWins && defenderScore >= 35) {
+      // Оборона может не только вернуть территории, но и потребовать
+      // компенсацию. Иначе победа защитника выглядит как поражение.
+      next = _applyAiPeaceTerms(
+        next,
+        current,
+        winnerId: current.defenderId,
+        score: defenderScore,
+        days: days,
+        goalOverride: defenderScore >= 60
+            ? WarGoalType.demilitarization
+            : WarGoalType.reparations,
+      );
+      continue;
+    }
+
+    // Истощение или победа обороны без достаточного перевеса: белый мир
+    // и возврат оккупированных территорий.
     next = _whitePeaceAi(
       next,
       current,
@@ -2417,19 +2728,33 @@ WorldState _applyAiPeaceTerms(
   required String winnerId,
   required int score,
   required int days,
+  WarGoalType? goalOverride,
 }) {
   final loserId = war.opponentLeaderOf(winnerId);
   final winnerSide = war.sideOf(winnerId).toSet();
   final loserSide = war.sideOf(loserId).toSet();
   final goal = war.goal;
-  final goalType = goal?.type ?? WarGoalType.territory;
+  final goalType = goalOverride ?? goal?.type ?? WarGoalType.territory;
   var next = state;
   var terms = '';
 
   switch (goalType) {
     case WarGoalType.territory:
+      final goalRegionId = goal?.regionId ?? '';
+      final targets = goalRegionId.isNotEmpty
+          ? [
+              if (state.regions[goalRegionId] != null)
+                state.regions[goalRegionId]!,
+            ]
+          : state.regions.values
+                .where(
+                  (region) =>
+                      loserSide.contains(region.ownerId) &&
+                      winnerSide.contains(region.controllerId),
+                )
+                .toList(growable: false);
       var transferred = 0;
-      for (final region in state.regions.values) {
+      for (final region in targets) {
         if (!loserSide.contains(region.ownerId)) continue;
         if (!winnerSide.contains(region.controllerId)) continue;
         next = _transferRegion(next, region, region.controllerId);

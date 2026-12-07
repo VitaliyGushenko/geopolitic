@@ -45,7 +45,7 @@ class CountryDayResult {
 
 /// Доля населения, до которой армия пополняется автоматически в мирное время.
 /// Ручной призыв по-прежнему доступен до 2% населения.
-const double peacetimeArmyShare = 0.004;
+const double peacetimeArmyShare = 0.003;
 
 /// Доля населения, до которой армия может пополняться автоматически на войне.
 const double wartimeArmyShare = 0.02;
@@ -118,7 +118,7 @@ CountryDayResult applyCountryDay(
           inflationTarget / 100 * 0.20 +
           country.corruption / 100 * 0.20 -
           country.socialShare * 1.2)
-      .clamp(0.10, 0.85);
+      .clamp(0.18, 0.85);
   final inflation =
       (country.inflation + (inflationTarget - country.inflation) * 0.02)
           .clamp(-2.0, 35.0);
@@ -180,9 +180,9 @@ CountryDayResult applyCountryDay(
   if (country.mobilization == MobilizationLevel.partial) stability -= 0.005;
   if (country.mobilization == MobilizationLevel.full) stability -= 0.01;
   if (growthAnnual > 0.02) stability += 0.01;
-  if (stability > 80) stability -= 0.03;
-  if (stability > 85) stability -= (stability - 85) * 0.004;
-  if (stability > 90) stability -= (stability - 90) * 0.002;
+  if (stability > 80) stability -= 0.05;
+  if (stability > 85) stability -= (stability - 85) * 0.006;
+  if (stability > 90) stability -= (stability - 90) * 0.004;
   stability += stabilityBonus;
   if (country.legitimacy < 25) stability -= 0.02;
   if (country.legitimacy > 75) stability += 0.005;
@@ -237,7 +237,7 @@ CountryDayResult applyCountryDay(
 
   // Часть военного бюджета идёт на восстановление потерь и набор армии.
   final militaryDaily = country.gdp * country.militaryShare / 365;
-  final recruitBudget = militaryDaily * 0.12;
+  final recruitBudget = militaryDaily * 0.07;
   final costPerThousand = math.max(0.0005, country.gdp * 0.00003);
   final maxByManpower = manpower * 1000;
   // Армия не должна сама расти до мобилизационного максимума в мирное время.

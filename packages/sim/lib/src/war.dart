@@ -664,7 +664,12 @@ WarGoal warGoalFor(
         break;
       }
     }
-    final score = region.gdp + (borders ? 10000 : 0);
+    final score =
+        region.gdp +
+        (borders ? 10000 : 0) +
+        (reason.type == CasusBelliType.resources && region.resource != null
+            ? 15000
+            : 0);
     if (score > bestScore) {
       bestScore = score;
       bestRegion = region;
@@ -1722,8 +1727,22 @@ double warExhaustion(WorldState state, War war, String countryId) {
   final days = math.max(0, state.day - war.startDay);
   final byTime = (days / 180).clamp(0.0, 1.0);
   final byStability = ((50 - country.stability) / 100).clamp(0.0, 0.5);
-  final byUnrest = (country.revanchism / 200).clamp(0.0, 0.2);
+  final byUnrest = (_averageUnrest(state, countryId) / 100 * 0.2).clamp(
+    0.0,
+    0.2,
+  );
   return (byTime * 0.65 + byStability + byUnrest).clamp(0.0, 1.0);
+}
+
+double _averageUnrest(WorldState state, String countryId) {
+  var total = 0.0;
+  var count = 0;
+  for (final region in state.regions.values) {
+    if (region.ownerId != countryId) continue;
+    total += region.unrest;
+    count += 1;
+  }
+  return count == 0 ? 0 : total / count;
 }
 
 /// Снабжение стороны войны: 0–100.
@@ -1764,18 +1783,20 @@ double warMoraleFor(WorldState state, War war, String countryId) {
   if (country == null || !war.involves(countryId)) return 0;
   final score = warScoreFor(state, war, countryId);
   final exhaustion = warExhaustion(state, war, countryId);
-  final side = war.sideOf(countryId);
-  var losses = 0.0;
-  for (final id in side) {
-    losses += state.countries[id]?.memory.warLosses.toDouble() ?? 0;
-  }
+  final losses = war.isAttackerSide(countryId)
+      ? war.attackerLosses
+      : war.defenderLosses;
+  final lossPressure = (losses / math.max(1.0, country.army) * 35).clamp(
+    0.0,
+    25.0,
+  );
   var morale =
       45 +
       country.stability * 0.35 +
       country.legitimacy * 0.15 +
       score * 0.18 -
       exhaustion * 28 -
-      losses * 1.5;
+      lossPressure;
   if (country.mobilization == MobilizationLevel.full) morale += 4;
   if (country.mobilization == MobilizationLevel.partial) morale += 2;
   return morale.clamp(5.0, 100.0).toDouble();
@@ -1845,34 +1866,48 @@ int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
   final pressure = (enemyCondemned * 5 - ownCondemned * 5).clamp(-20, 20);
   final crisisPressure = (politicalCrisisSeverity(state, enemyLeader) * 0.3)
       .round();
+  final ownExhaustion = (warExhaustion(state, war, state.playerCountryId) * 20)
+      .round();
+  final enemyExhaustion = (warExhaustion(state, war, enemyLeader) * 20)
+      .round();
+  final enemyDebt =
+      ((state.countries[enemyLeader]?.debtRatio ?? 0) * 10).round().clamp(
+        0,
+        15,
+      );
+  final warPressure = enemyExhaustion + enemyDebt - ownExhaustion;
   switch (offer) {
     case PeaceOffer.whitePeace:
-      if (score >= -15) return 100;
-      return (85 + score).clamp(0, 100).round();
+      if (score >= -15) {
+        return (70 + ownExhaustion + enemyExhaustion).clamp(0, 95).round();
+      }
+      return (75 + score + enemyExhaustion).clamp(0, 100).round();
     case PeaceOffer.capitulate:
       return 100;
     case PeaceOffer.reparations:
       if (score <= 0) return 0;
-      return (20 + score + pressure + crisisPressure).clamp(0, 90);
+      return (20 + score + pressure + crisisPressure + warPressure)
+          .clamp(0, 95)
+          .round();
     case PeaceOffer.annexOccupied:
       if (score < 50) return 0;
-      return (20 + (score - 50) * 1.4 + pressure + crisisPressure)
-          .clamp(0, 85)
+      return (20 + (score - 50) * 1.4 + pressure + crisisPressure + warPressure)
+          .clamp(0, 90)
           .round();
     case PeaceOffer.regionExchange:
       if (score <= 0) return 0;
-      return (20 + score * 0.7 + pressure + crisisPressure)
-          .clamp(0, 85)
+      return (20 + score * 0.7 + pressure + crisisPressure + warPressure)
+          .clamp(0, 90)
           .round();
     case PeaceOffer.demilitarization:
       if (score <= 20) return 0;
-      return (20 + score * 0.6 + pressure + crisisPressure)
-          .clamp(0, 90)
+      return (20 + score * 0.6 + pressure + crisisPressure + warPressure)
+          .clamp(0, 95)
           .round();
     case PeaceOffer.regimeChange:
       if (score < 55) return 0;
-      return (10 + (score - 55) * 1.2 + pressure + crisisPressure)
-          .clamp(0, 80)
+      return (10 + (score - 55) * 1.2 + pressure + crisisPressure + warPressure)
+          .clamp(0, 85)
           .round();
   }
 }

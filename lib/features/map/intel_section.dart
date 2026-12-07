@@ -71,14 +71,14 @@ class IntelSection extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.bolt, size: 18, color: Color(0xFFFFD166)),
+                  const Icon(Icons.bolt, size: 18, color: Color(0xFFB26A00)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '${effect.type.label} до '
                       '${_formatDate(_dateForDay(effect.expiresDay))}.',
                       style: const TextStyle(
-                        color: Color(0xFFFFD166),
+                        color: Color(0xFFB26A00),
                         fontSize: 11,
                       ),
                     ),

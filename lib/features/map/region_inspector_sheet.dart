@@ -72,6 +72,8 @@ class _RegionInspectorSheet extends StatelessWidget {
                   .take(4)
                   .toList(growable: false);
               final isPlayer = region.controllerId == state.playerCountryId;
+              final intelKnown =
+                  isPlayer || controller.isIntelRevealed(region.controllerId);
               final investCost = controller.regionalInvestmentCost(region.id);
               final fortCost = controller.fortificationCost(region.id);
 
@@ -139,12 +141,16 @@ class _RegionInspectorSheet extends StatelessWidget {
                       ),
                       _Metric(
                         label: 'Недовольство',
-                        value: '${region.unrest.toStringAsFixed(0)}%',
-                        danger: region.unrest > 60,
+                        value: intelKnown
+                            ? '${region.unrest.toStringAsFixed(0)}%'
+                            : 'скрыто',
+                        danger: intelKnown && region.unrest > 60,
                       ),
                       _Metric(
                         label: 'Укрепления',
-                        value: region.fortification.toStringAsFixed(0),
+                        value: intelKnown
+                            ? region.fortification.toStringAsFixed(0)
+                            : 'скрыто',
                       ),
                       _Metric(
                         label: 'Разрушения',
@@ -159,12 +165,18 @@ class _RegionInspectorSheet extends StatelessWidget {
                       ),
                       _Metric(
                         label: 'Сепаратизм',
-                        value: '${region.separatism.toStringAsFixed(0)}%',
-                        danger: region.separatism > 60,
+                        value: intelKnown
+                            ? '${region.separatism.toStringAsFixed(0)}%'
+                            : 'скрыто',
+                        danger: intelKnown && region.separatism > 60,
                       ),
                       _Metric(
                         label: 'Гарнизон',
-                        value: '${formatNumber(region.troops, digits: 1)} тыс.',
+                        value: intelKnown
+                            ? '${formatNumber(region.troops, digits: 1)} тыс.'
+                            : region.troops <= 0
+                            ? '≈0'
+                            : '≈${(region.troops / 10).round() * 10} тыс.',
                       ),
                       _Metric(
                         label: 'Ресурс',

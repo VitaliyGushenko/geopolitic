@@ -1,6 +1,6 @@
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 23;
+const int currentSaveSchemaVersion = 24;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -322,6 +322,119 @@ enum AiDifficulty {
   }
 }
 
+/// Долгосрочная цель страны. План хранится в состоянии, а не пересчитывается
+/// каждый день: так действия ИИ остаются связными, а игрок видит курс страны.
+enum AiGoal {
+  survive('survive', 'Выживание'),
+  secureBorder('secureBorder', 'Защита границы'),
+  secureResources('secureResources', 'Ресурсная безопасность'),
+  recoverTerritory('recoverTerritory', 'Возврат территорий'),
+  developEconomy('developEconomy', 'Развитие экономики'),
+  expandInfluence('expandInfluence', 'Расширение влияния'),
+  containRival('containRival', 'Сдерживание соперника');
+
+  const AiGoal(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static AiGoal? fromCode(String? code) {
+    for (final goal in values) {
+      if (goal.code == code) return goal;
+    }
+    return null;
+  }
+}
+
+/// Национальный план ИИ на несколько месяцев.
+///
+/// Это не приказ на каждый день, а рамка: цель, цель-страна, приоритеты,
+/// горизонт и шаг. Действия ИИ должны ссылаться на план, иначе мир снова
+/// превращается в набор случайных реакций.
+class AiPlan {
+  const AiPlan({
+    required this.goal,
+    this.targetId = '',
+    this.aggression = 0.3,
+    this.diplomacy = 0.5,
+    this.military = 0.5,
+    required this.reason,
+    this.createdDay = 0,
+    this.reviewDay = 0,
+    this.step = '',
+    this.progress = 0,
+  });
+
+  final AiGoal goal;
+  final String targetId;
+  final double aggression;
+  final double diplomacy;
+  final double military;
+  final String reason;
+  final int createdDay;
+  final int reviewDay;
+
+  /// Текущий шаг плана: buildup, diplomacy, sanctions, war, recovery.
+  final String step;
+
+  /// Прогресс плана 0–100.
+  final int progress;
+
+  AiPlan copyWith({
+    AiGoal? goal,
+    String? targetId,
+    double? aggression,
+    double? diplomacy,
+    double? military,
+    String? reason,
+    int? createdDay,
+    int? reviewDay,
+    String? step,
+    int? progress,
+  }) {
+    return AiPlan(
+      goal: goal ?? this.goal,
+      targetId: targetId ?? this.targetId,
+      aggression: aggression ?? this.aggression,
+      diplomacy: diplomacy ?? this.diplomacy,
+      military: military ?? this.military,
+      reason: reason ?? this.reason,
+      createdDay: createdDay ?? this.createdDay,
+      reviewDay: reviewDay ?? this.reviewDay,
+      step: step ?? this.step,
+      progress: progress ?? this.progress,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'goal': goal.code,
+    'targetId': targetId,
+    'aggression': aggression,
+    'diplomacy': diplomacy,
+    'military': military,
+    'reason': reason,
+    'createdDay': createdDay,
+    'reviewDay': reviewDay,
+    'step': step,
+    'progress': progress,
+  };
+
+  factory AiPlan.fromJson(Map<String, dynamic> json) {
+    return AiPlan(
+      goal: AiGoal.fromCode(json['goal']?.toString()) ?? AiGoal.survive,
+      targetId: json['targetId']?.toString() ?? '',
+      aggression: _asDouble(json['aggression'], 0.3).clamp(0.0, 1.0),
+      diplomacy: _asDouble(json['diplomacy'], 0.5).clamp(0.0, 1.0),
+      military: _asDouble(json['military'], 0.5).clamp(0.0, 1.0),
+      reason: json['reason']?.toString() ?? '',
+      createdDay: _asInt(json['createdDay']),
+      reviewDay: _asInt(json['reviewDay']),
+      step: json['step']?.toString() ?? '',
+      progress: _asInt(json['progress']).clamp(0, 100),
+    );
+  }
+}
+
 double _asDouble(dynamic value, [double fallback = 0]) {
   if (value is num) return value.toDouble();
   return fallback;
@@ -339,6 +452,17 @@ Map<String, double> _readFactions(dynamic value) {
     final item = entry.value;
     if (item is num) {
       result[entry.key.toString()] = item.toDouble().clamp(0.0, 100.0);
+    }
+  }
+  return result;
+}
+
+List<AiDecisionRecord> _readDecisions(dynamic value) {
+  if (value is! List) return const [];
+  final result = <AiDecisionRecord>[];
+  for (final item in value) {
+    if (item is Map<String, dynamic>) {
+      result.add(AiDecisionRecord.fromJson(item));
     }
   }
   return result;
@@ -630,6 +754,10 @@ class CountryState {
     this.civilWar = false,
     this.civilWarDay = -1,
     this.armyComposition = const {},
+    this.aiPlan,
+    this.lastInvestmentDay = -1,
+    this.warPreparationDay = -1,
+    this.recentDecisions = const [],
   });
 
   final String id;
@@ -763,6 +891,18 @@ class CountryState {
   /// Состав армии: infantry, armor, artillery, air, navy (доли).
   final Map<String, double> armyComposition;
 
+  /// Национальный план ИИ; у страны игрока обычно null.
+  final AiPlan? aiPlan;
+
+  /// День последней инвестиции ИИ в регион; −1 — инвестиций не было.
+  final int lastInvestmentDay;
+
+  /// День начала подготовки к войне; −1 — подготовки нет.
+  final int warPreparationDay;
+
+  /// Последние решения ИИ по этой стране (для карточки и таймлайна).
+  final List<AiDecisionRecord> recentDecisions;
+
   /// Дневной лимит перемещения войск, тыс.
   double get armyMovementCapacity {
     final value = army * 0.15;
@@ -834,6 +974,10 @@ class CountryState {
     bool? civilWar,
     int? civilWarDay,
     Map<String, double>? armyComposition,
+    AiPlan? aiPlan,
+    int? lastInvestmentDay,
+    int? warPreparationDay,
+    List<AiDecisionRecord>? recentDecisions,
   }) {
     return CountryState(
       id: id,
@@ -886,6 +1030,10 @@ class CountryState {
       civilWar: civilWar ?? this.civilWar,
       civilWarDay: civilWarDay ?? this.civilWarDay,
       armyComposition: armyComposition ?? this.armyComposition,
+      aiPlan: aiPlan ?? this.aiPlan,
+      lastInvestmentDay: lastInvestmentDay ?? this.lastInvestmentDay,
+      warPreparationDay: warPreparationDay ?? this.warPreparationDay,
+      recentDecisions: recentDecisions ?? this.recentDecisions,
     );
   }
 
@@ -940,6 +1088,12 @@ class CountryState {
     'civilWar': civilWar,
     'civilWarDay': civilWarDay,
     'armyComposition': armyComposition,
+    'aiPlan': aiPlan?.toJson(),
+    'lastInvestmentDay': lastInvestmentDay,
+    'warPreparationDay': warPreparationDay,
+    'recentDecisions': [
+      for (final decision in recentDecisions) decision.toJson(),
+    ],
   };
 
   factory CountryState.fromJson(Map<String, dynamic> json) {
@@ -1010,6 +1164,12 @@ class CountryState {
       civilWar: json['civilWar'] == true,
       civilWarDay: _asInt(json['civilWarDay'], -1),
       armyComposition: _readFactions(json['armyComposition']),
+      aiPlan: json['aiPlan'] is Map<String, dynamic>
+          ? AiPlan.fromJson(json['aiPlan'] as Map<String, dynamic>)
+          : null,
+      lastInvestmentDay: _asInt(json['lastInvestmentDay'], -1),
+      warPreparationDay: _asInt(json['warPreparationDay'], -1),
+      recentDecisions: _readDecisions(json['recentDecisions']),
     );
   }
 }
@@ -3576,7 +3736,7 @@ class WorldState {
       intelEffects: intelEffects,
       wars: wars,
       alliances: alliances,
-      aiDecisions: aiDecisions.take(120).toList(growable: false),
+      aiDecisions: aiDecisions.take(1200).toList(growable: false),
       newspaperReadDay: _asInt(json['newspaperReadDay'], -1),
       aiDifficulty:
           AiDifficulty.fromCode(json['aiDifficulty']?.toString()) ??

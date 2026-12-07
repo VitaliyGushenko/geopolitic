@@ -150,7 +150,7 @@ class _RankingRow extends StatelessWidget {
     final country = state.countries[entry.countryId];
     if (country == null) return const SizedBox.shrink();
     final rankColor = switch (entry.rank) {
-      1 => const Color(0xFFFFD166),
+      1 => const Color(0xFFB26A00),
       2 => const Color(0xFFC9D7E8),
       3 => const Color(0xFFD6A77A),
       _ => AppColors.text.withValues(alpha: 0.55),

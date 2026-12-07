@@ -81,7 +81,7 @@ class _EventDialog extends StatelessWidget {
                 'Цепочка: ${chain!.title}'
                 '${stageIndex == null ? '' : ' · этап ${stageIndex! + 1}'}',
                 style: const TextStyle(
-                  color: Color(0xFFFFD166),
+                  color: Color(0xFFB26A00),
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -163,7 +163,7 @@ class _ChoiceCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 effects,
-                style: const TextStyle(color: Color(0xFFFFD166), fontSize: 11),
+                style: const TextStyle(color: Color(0xFFB26A00), fontSize: 11),
               ),
             ],
           ],

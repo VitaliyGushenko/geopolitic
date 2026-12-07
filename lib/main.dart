@@ -70,7 +70,7 @@ class GeopoliticaApp extends StatelessWidget {
           return MediaQuery(
             data: media.copyWith(
               textScaler: TextScaler.linear(
-                systemScale * AppSettings.instance.textScale,
+                (systemScale * AppSettings.instance.textScale).clamp(1.0, 2.0),
               ),
             ),
             child: child!,

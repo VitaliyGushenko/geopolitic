@@ -125,7 +125,7 @@ class _SupplyHeader extends StatelessWidget {
     final color = security >= 0.8
         ? const Color(0xFF1E8E5A)
         : security >= 0.55
-        ? const Color(0xFFFFD166)
+        ? const Color(0xFFB26A00)
         : const Color(0xFFC0392B);
     return Container(
       padding: const EdgeInsets.all(12),
@@ -182,7 +182,7 @@ class _ResourceCard extends StatelessWidget {
     final color = supply >= 0.8
         ? const Color(0xFF1E8E5A)
         : supply >= 0.55
-        ? const Color(0xFFFFD166)
+        ? const Color(0xFFB26A00)
         : const Color(0xFFC0392B);
 
     return Container(
@@ -296,7 +296,7 @@ class _EmbargoRow extends StatelessWidget {
           Icon(
             Icons.block,
             size: 16,
-            color: danger ? const Color(0xFFC0392B) : const Color(0xFFFFD166),
+            color: danger ? const Color(0xFFC0392B) : const Color(0xFFB26A00),
           ),
           const SizedBox(width: 8),
           Expanded(

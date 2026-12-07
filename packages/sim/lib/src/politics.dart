@@ -632,6 +632,7 @@ WorldState advanceInternalPolitics(WorldState state) {
   Map<String, RegionState>? regions;
   var news = state.news;
   var crises = <PoliticalCrisis>[...state.crises];
+  var decisions = state.aiDecisions;
   var changed = false;
   final electionRoundup = <String>[];
   final separatismByCountry = <String, double>{};
@@ -775,8 +776,8 @@ WorldState advanceInternalPolitics(WorldState state) {
             state.day - current.lastCrisisDay >=
                 politicalCrisisCooldownDays)) {
       final pressure = politicalCrisisPressure(state, current);
-      if (pressure >= 35) {
-        final chance = ((pressure - 25) / 650).clamp(0.0, 0.10);
+      if (pressure >= 30) {
+        final chance = ((pressure - 22) / 500).clamp(0.0, 0.12);
         if (random01(
               state.seed,
               state.day,
@@ -794,6 +795,7 @@ WorldState advanceInternalPolitics(WorldState state) {
           current = started.countries[current.id]!;
           crises = [...started.crises];
           news = started.news;
+          decisions = started.aiDecisions;
           crisisIndex = crises.indexWhere(
             (item) => item.countryId == current.id,
           );
@@ -935,7 +937,20 @@ WorldState advanceInternalPolitics(WorldState state) {
           action,
         );
         if (outcome.ok) {
-          current = outcome.state.countries[current.id]!;
+          final logged = recordAiDecision(
+            outcome.state,
+            countryId: current.id,
+            action: 'politics',
+            summary: '${current.name}: ${action.label.toLowerCase()}.',
+            factors: [
+              AiDecisionFactor('Стабильность', current.stability.round()),
+              AiDecisionFactor('Коррупция', current.corruption.round()),
+              if (crisis != null)
+                AiDecisionFactor('Кризис', crisis.severity.round()),
+            ],
+          );
+          current = logged.countries[current.id]!;
+          decisions = logged.aiDecisions;
           changed = true;
         }
       }
@@ -982,6 +997,7 @@ WorldState advanceInternalPolitics(WorldState state) {
           regions: regions,
           news: news,
           crises: crises,
+          aiDecisions: decisions,
         )
       : state;
 }

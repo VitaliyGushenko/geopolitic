@@ -109,7 +109,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                   label: 'Санкции',
                   value: '${state.sanctions.length}',
                   icon: Icons.gavel,
-                  color: const Color(0xFFFFD166),
+                  color: const Color(0xFFB26A00),
                 ),
                 _StatCard(
                   label: 'Эмбарго',
@@ -248,7 +248,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                   ),
                   ChartSeries(
                     label: 'Санкции',
-                    color: const Color(0xFFFFD166),
+                    color: const Color(0xFFB26A00),
                     values: [
                       for (final point in history) point.sanctions.toDouble(),
                     ],
@@ -270,7 +270,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                 series: [
                   ChartSeries(
                     label: 'Доля',
-                    color: const Color(0xFFFFD166),
+                    color: const Color(0xFFB26A00),
                     values: [
                       for (final point in history) point.playerShare * 100,
                     ],

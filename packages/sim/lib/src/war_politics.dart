@@ -292,7 +292,11 @@ WorldState _condemnAttacker(
     candidates.add(country);
   }
   if (candidates.isEmpty) return state;
-  candidates.sort((a, b) => b.gdp.compareTo(a.gdp));
+  candidates.sort((a, b) {
+    final byGdp = b.gdp.compareTo(a.gdp);
+    if (byGdp != 0) return byGdp;
+    return a.id.compareTo(b.id);
+  });
   final chosen = candidates.take(maxCount).toList(growable: false);
 
   var next = state;
@@ -320,7 +324,7 @@ WorldState _condemnAttacker(
         AiDecisionFactor('Профиль', country.aiProfile.index),
       ],
     );
-    final strongEnough = country.gdp >= attacker.gdp * 1.5;
+    final strongEnough = country.gdp >= attacker.gdp * 0.9;
     final roll = random01(
       state.seed,
       state.day,
@@ -342,7 +346,7 @@ WorldState _condemnAttacker(
             senderId: country.id,
             targetId: war.attackerId,
             startDay: next.day,
-            expiresDay: next.day + 180,
+            expiresDay: next.day + 365,
             severity: severity,
           ),
         ],
@@ -374,7 +378,7 @@ WorldState _condemnAttacker(
                 senderId: memberId,
                 targetId: war.attackerId,
                 startDay: next.day,
-                expiresDay: next.day + 180,
+                expiresDay: next.day + 365,
                 severity: 1,
               ),
             ],

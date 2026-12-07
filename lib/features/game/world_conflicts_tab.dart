@@ -161,7 +161,7 @@ class _ConflictCard extends StatelessWidget {
                 '${playerInvolved ? ' · вы участвуете' : ''}',
                 style: TextStyle(
                   color: playerInvolved
-                      ? const Color(0xFFFFD166)
+                      ? const Color(0xFFB26A00)
                       : AppColors.text.withValues(alpha: 0.45),
                   fontSize: 11,
                 ),
@@ -402,7 +402,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
             Text(
               'Причина войны: ${war.casusBelliText}',
               style: const TextStyle(
-                color: Color(0xFFFFD166),
+                color: Color(0xFFB26A00),
                 fontSize: 11,
                 height: 1.35,
               ),
@@ -425,7 +425,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
             Text(
               'Защитник полностью оккупирован с '
               '${_formatDate(_dateForDay(war.fullOccupationSince!))}.',
-              style: const TextStyle(color: Color(0xFFFFD166), fontSize: 11),
+              style: const TextStyle(color: Color(0xFFB26A00), fontSize: 11),
             ),
           ],
           const SizedBox(height: 16),

@@ -179,7 +179,7 @@ class _InboxTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, icon) = switch (item.priority) {
       InboxPriority.critical => (const Color(0xFFC0392B), Icons.priority_high),
-      InboxPriority.high => (const Color(0xFFFFD166), Icons.error_outline),
+      InboxPriority.high => (const Color(0xFFB26A00), Icons.error_outline),
       InboxPriority.normal => (const Color(0xFF3D5AFE), Icons.info_outline),
       InboxPriority.low => (
         AppColors.text.withValues(alpha: 0.54),

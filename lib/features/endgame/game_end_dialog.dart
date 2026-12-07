@@ -52,7 +52,7 @@ class _GameEndDialog extends StatelessWidget {
     return AlertDialog(
       title: Row(
         children: [
-          const Icon(Icons.emoji_events_outlined, color: Color(0xFFFFD166)),
+          const Icon(Icons.emoji_events_outlined, color: Color(0xFFB26A00)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -259,7 +259,7 @@ class _BreakdownRow extends StatelessWidget {
     final color = value >= 66
         ? const Color(0xFF1E8E5A)
         : value >= 33
-        ? const Color(0xFFFFD166)
+        ? const Color(0xFFB26A00)
         : const Color(0xFFC0392B);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),

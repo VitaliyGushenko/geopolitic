@@ -249,6 +249,11 @@ class GameController extends ChangeNotifier {
   }
 
   List<sim.AiDecisionRecord> aiDecisionsFor(String countryId, {int limit = 4}) {
+    final country = _state.countries[countryId];
+    final local = country?.recentDecisions ?? const <sim.AiDecisionRecord>[];
+    if (local.isNotEmpty) {
+      return local.take(limit).toList(growable: false);
+    }
     return _state.aiDecisions
         .where((decision) => decision.countryId == countryId)
         .take(limit)

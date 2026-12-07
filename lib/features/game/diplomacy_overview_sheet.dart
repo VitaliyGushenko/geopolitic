@@ -110,7 +110,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                             'Против ${state.countries[sanction.targetId]?.name ?? sanction.targetId}',
                         subtitle:
                             '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
-                        color: const Color(0xFFFFD166),
+                        color: const Color(0xFFB26A00),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -147,7 +147,7 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                         subtitle:
                             '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
                             '${_expiry(embargo.expiresDay)}',
-                        color: const Color(0xFFFFD166),
+                        color: const Color(0xFFB26A00),
                       ),
                       const SizedBox(height: 8),
                     ],

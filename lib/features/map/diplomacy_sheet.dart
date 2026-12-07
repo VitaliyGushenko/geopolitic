@@ -84,7 +84,9 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               final revealed = game.isIntelRevealed(countryId);
               final crisis = game.politicalCrisisOf(country.id);
               final chain = game.eventChainOf(country.id);
-              final plan = sim.nationalPlanFor(game.state, country.id);
+              final plan =
+                  country.aiPlan ??
+                  sim.nationalPlanFor(game.state, country.id);
               final topGrudge = country.memory.grudges.isEmpty
                   ? null
                   : country.memory.grudges.entries.reduce(
@@ -139,7 +141,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                 'Зависимость: '
                                 '${game.state.countries[country.parentId]?.name ?? country.parentId}',
                                 style: const TextStyle(
-                                  color: Color(0xFFFFD166),
+                                  color: Color(0xFFB26A00),
                                   fontSize: 11,
                                 ),
                               ),
@@ -293,6 +295,31 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       height: 1.35,
                     ),
                   ),
+                  if (plan.step.isNotEmpty || plan.progress > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Шаг: ${plan.step.isEmpty ? 'в работе' : plan.step}'
+                        ' · прогресс ${plan.progress}%',
+                        style: TextStyle(
+                          color: AppColors.text.withValues(alpha: 0.55),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  if (country.warPreparationDay >= 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Подготовка к войне: '
+                        '${game.state.day - country.warPreparationDay} дн.',
+                        style: TextStyle(
+                          color: AppColors.warning,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   if (!revealed) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -1102,7 +1129,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   'Причина войны: ${cause.type.label.toLowerCase()}. '
                   '${cause.text}',
                   style: const TextStyle(
-                    color: Color(0xFFFFD166),
+                    color: Color(0xFFB26A00),
                     fontSize: 12,
                     height: 1.35,
                   ),

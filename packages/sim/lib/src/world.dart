@@ -46,7 +46,7 @@ WorldTickResult advanceDay(WorldState state) {
           region.gdp * 0.30 / 365;
       occupationUpkeepByCountry[region.occupierId] =
           (occupationUpkeepByCountry[region.occupierId] ?? 0) +
-          region.gdp * 0.015 / 365;
+          region.gdp * 0.025 / 365;
     }
     unrestSumByCountry[region.ownerId] =
         (unrestSumByCountry[region.ownerId] ?? 0) + region.unrest;

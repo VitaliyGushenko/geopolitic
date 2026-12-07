@@ -20,7 +20,22 @@ WorldState recordAiDecision(
     summary: summary,
     factors: factors,
   );
+  final country = state.countries[countryId];
+  final countries = country == null
+      ? state.countries
+      : {
+          ...state.countries,
+          countryId: country.copyWith(
+            recentDecisions: [
+              record,
+              ...country.recentDecisions,
+            ].take(10).toList(growable: false),
+          ),
+        };
   return state.copyWith(
-    aiDecisions: [record, ...state.aiDecisions].take(300).toList(growable: false),
+    countries: countries,
+    aiDecisions: [record, ...state.aiDecisions].take(1200).toList(
+      growable: false,
+    ),
   );
 }

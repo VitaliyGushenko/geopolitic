@@ -293,7 +293,7 @@ class _WarSheetState extends State<WarSheet> {
               'Цель: ${war.goal!.text} · '
               'прогресс ${controller.warGoalProgress(war.id)}%',
               style: const TextStyle(
-                color: Color(0xFFFFD166),
+                color: Color(0xFFB26A00),
                 fontSize: 11,
                 height: 1.3,
               ),
@@ -305,7 +305,7 @@ class _WarSheetState extends State<WarSheet> {
                 value: (controller.warGoalProgress(war.id) / 100).clamp(0, 1),
                 minHeight: 5,
                 backgroundColor: AppColors.text.withValues(alpha: 0.08),
-                color: const Color(0xFFFFD166),
+                color: const Color(0xFFB26A00),
               ),
             ),
           ],

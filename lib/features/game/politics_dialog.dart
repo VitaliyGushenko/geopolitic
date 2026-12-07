@@ -74,7 +74,7 @@ class _PoliticsDialog extends StatelessWidget {
                         value: country.eliteSupport.toStringAsFixed(0),
                         color: country.eliteSupport < 25
                             ? const Color(0xFFC0392B)
-                            : const Color(0xFFFFD166),
+                            : const Color(0xFFB26A00),
                       ),
                       _Metric(
                         label: 'Коррупция',
@@ -99,7 +99,7 @@ class _PoliticsDialog extends StatelessWidget {
                         label: 'Выборы',
                         value: election == null ? 'нет' : 'через $election дн.',
                         color: election != null && election <= 30
-                            ? const Color(0xFFFFD166)
+                            ? const Color(0xFFB26A00)
                             : AppColors.text.withValues(alpha: 0.7),
                       ),
                       _Metric(
@@ -128,7 +128,7 @@ class _PoliticsDialog extends StatelessWidget {
                         value: sim
                             .factionSupport(country, 'regions')
                             .toStringAsFixed(0),
-                        color: const Color(0xFFFFD166),
+                        color: const Color(0xFFB26A00),
                       ),
                     ],
                   ),

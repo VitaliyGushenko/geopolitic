@@ -100,7 +100,7 @@ class _HistoryDialogState extends State<_HistoryDialog> {
                 title: 'Армия',
                 value: (point) => point.army,
                 suffix: ' тыс.',
-                color: const Color(0xFFFFD166),
+                color: const Color(0xFFB26A00),
                 points: shown,
               ),
               const SizedBox(height: 10),

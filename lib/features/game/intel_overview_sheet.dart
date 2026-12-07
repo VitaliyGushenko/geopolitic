@@ -159,7 +159,7 @@ class IntelOverviewSheet extends StatelessWidget {
                         title:
                             '${state.countries[effect.targetId]?.name ?? effect.targetId} · ${effect.type.label}',
                         subtitle: _expiry(effect.expiresDay),
-                        color: const Color(0xFFFFD166),
+                        color: const Color(0xFFB26A00),
                       ),
                       const SizedBox(height: 8),
                     ],

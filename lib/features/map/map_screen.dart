@@ -80,6 +80,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Size _viewport = Size.zero;
   bool _overlayBusy = false;
   bool _overlayScheduled = false;
+  bool _allowPop = false;
   bool _tutorialPending = false;
   bool _childScreenOpen = false;
   bool _pendingGameRefresh = false;
@@ -555,6 +556,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _quickSave() async {
+    final game = _game;
+    if (game == null) return;
+    await _saves.autosave(game.state);
+    game.markSaved();
+    if (mounted) _showSnack('Сохранено');
   }
 
   void _toggleWarMode() {
@@ -1261,7 +1270,36 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final data = _data;
     final game = _game;
 
-    return Scaffold(
+    return PopScope(
+      canPop: _allowPop || game == null || !game.hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        final leave = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Выйти без сохранения?'),
+            content: const Text('В партии есть несохранённые изменения.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Остаться'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Сохранить и выйти'),
+              ),
+            ],
+          ),
+        );
+        if (leave == true) {
+          await _quickSave();
+          if (!mounted) return;
+          setState(() => _allowPop = true);
+          navigator.pop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -1319,6 +1357,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ],
           );
         },
+      ),
       ),
     );
   }
@@ -2028,7 +2067,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       : Icons.local_fire_department_outlined,
                   color: _focusIsAlliance
                       ? (_conflictSideColors.values.isEmpty
-                            ? const Color(0xFFFFD166)
+                            ? const Color(0xFFB26A00)
                             : _conflictSideColors.values.first)
                       : const Color(0xFFFF6B6B),
                   size: 20,
@@ -2063,7 +2102,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                           children: [
                             _LegendDot(
                               color: _conflictSideColors.values.isEmpty
-                                  ? const Color(0xFFFFD166)
+                                  ? const Color(0xFFB26A00)
                                   : _conflictSideColors.values.first,
                               text: 'участники',
                             ),
@@ -2848,6 +2887,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 icon: const Icon(Icons.center_focus_strong),
                 tooltip: 'Весь мир',
               ),
+              IconButton(
+                onPressed: _game == null ? null : _quickSave,
+                icon: const Icon(Icons.save_outlined),
+                tooltip: 'Сохранить',
+              ),
             ],
           ),
         ),
@@ -2888,7 +2932,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   color: const Color(0x33FFD166),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.place, color: Color(0xFFFFD166)),
+                child: const Icon(Icons.place, color: Color(0xFFB26A00)),
               ),
               const SizedBox(width: 12),
               Expanded(

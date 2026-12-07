@@ -230,8 +230,23 @@ DiplomaticDecision treatyDecisionBetween(
       factors: const [DecisionFactor('Страна не найдена', -100)],
     );
   }
+  if (state.wars.any(
+    (war) => war.involves(proposerId) && war.involves(other),
+  )) {
+    return DiplomaticDecision(
+      accepted: false,
+      score: -100,
+      threshold: threshold,
+      factors: const [DecisionFactor('Идёт война', -100)],
+    );
+  }
 
-  final relation = relationBetween(state, proposerId, other);
+  final relation = relationWithMemory(
+    state,
+    proposerId,
+    other,
+    relationBetween(state, proposerId, other),
+  );
   final ratio = proposer.gdp / math.max(target.gdp, 0.1);
   final obligations = state.treaties
       .where(
@@ -391,6 +406,11 @@ DiplomacyOutcome proposeTreaty(
 ) {
   final error = _targetError(state, other);
   if (error != null) return _failure(state, error);
+  if (state.wars.any(
+    (war) => war.involves(state.playerCountryId) && war.involves(other),
+  )) {
+    return _failure(state, 'Нельзя заключить договор во время войны');
+  }
   if (type == TreatyType.militaryAlliance || type == TreatyType.economicUnion) {
     return _failure(
       state,
@@ -601,6 +621,11 @@ DiplomacyOutcome proposeTreatyBetween(
       !state.countries.containsKey(targetId)) {
     return _failure(state, 'Страна не найдена');
   }
+  if (state.wars.any(
+    (war) => war.involves(proposerId) && war.involves(targetId),
+  )) {
+    return _failure(state, 'Нельзя заключить договор во время войны');
+  }
   if (type == TreatyType.militaryAlliance || type == TreatyType.economicUnion) {
     return _failure(state, 'Союзы создаются через мировые союзы');
   }
@@ -717,6 +742,16 @@ DiplomacyOutcome acceptTreatyOffer(WorldState state) {
     return _failure(
       state.copyWith(clearPendingNote: true),
       'Неизвестный тип договора',
+    );
+  }
+  if (state.wars.any(
+    (war) =>
+        war.involves(note.fromCountryId) &&
+        war.involves(state.playerCountryId),
+  )) {
+    return _failure(
+      state.copyWith(clearPendingNote: true),
+      'Нельзя заключить договор во время войны',
     );
   }
   if (hasTreaty(state, note.fromCountryId, state.playerCountryId, type)) {
@@ -1064,6 +1099,12 @@ double diplomacyGrowthBonus(WorldState state, String countryId) {
   var bonus = 0.0;
   for (final treaty in state.treaties) {
     if (!treaty.isActiveOn(state.day) || !treaty.involves(countryId)) continue;
+    final other = treaty.other(countryId);
+    if (state.wars.any(
+      (war) => war.involves(countryId) && war.involves(other),
+    )) {
+      continue;
+    }
     switch (treaty.type) {
       case TreatyType.tradeAgreement:
         bonus += 0.005;

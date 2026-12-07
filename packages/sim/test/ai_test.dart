@@ -188,6 +188,36 @@ void main() {
     expect(state.wars.any((war) => war.attackerId == 'BBB'), isTrue);
   });
 
+  test('план ИИ хранится в стране и переживает сохранение', () {
+    final state = refreshAiPlan(aiWorld(day: 40), 'BBB');
+    final plan = state.countries['BBB']!.aiPlan;
+    expect(plan, isNotNull);
+    expect(plan!.reviewDay, greaterThan(state.day));
+
+    final restored = WorldState.fromJson(state.toJson());
+    final restoredPlan = restored.countries['BBB']!.aiPlan;
+    expect(restoredPlan, isNotNull);
+    expect(restoredPlan!.goal, plan.goal);
+    expect(restoredPlan.targetId, plan.targetId);
+    expect(restoredPlan.reviewDay, plan.reviewDay);
+  });
+
+  test('журнал решений хранится по стране и не теряется', () {
+    var state = aiWorld(day: 1);
+    for (var index = 0; index < 12; index += 1) {
+      state = recordAiDecision(
+        state,
+        countryId: 'BBB',
+        action: 'test',
+        summary: 'решение $index',
+      );
+    }
+
+    expect(state.countries['BBB']!.recentDecisions, hasLength(10));
+    expect(state.aiDecisions, hasLength(12));
+    expect(state.countries['BBB']!.recentDecisions.first.summary, 'решение 11');
+  });
+
   test('пакт о ненападении блокирует войну ИИ', () {
     var state = aiWorld(
       day: 10,
