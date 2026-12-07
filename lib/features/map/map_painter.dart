@@ -84,7 +84,6 @@ class WorldMapPainter extends CustomPainter {
     this.playerCountryId,
     this.selectedRegionIds = const {},
     this.playerRegionIds = const {},
-    this.occupations = const {},
     this.owners = const {},
     this.ownerBorderPaths = const {},
     this.attackableRegionIds = const {},
@@ -116,9 +115,6 @@ class WorldMapPainter extends CustomPainter {
 
   /// Регионы, которые сейчас контролирует игрок.
   final Set<String> playerRegionIds;
-
-  /// regionId -> страна-оккупант.
-  final Map<String, String> occupations;
 
   /// regionId -> фактический владелец (для аннексий).
   final Map<String, String> owners;
@@ -197,7 +193,6 @@ class WorldMapPainter extends CustomPainter {
     if (lowZoom) {
       _paintCountries(canvas, visible);
       _paintChangedOwners(canvas, visible);
-      _paintOccupations(canvas, visible, pixelsPerUnit);
       _paintCountryBorders(canvas, visible, borderWidth);
       _paintOwnerBorders(canvas, visible, borderWidth);
     } else {
@@ -643,31 +638,6 @@ class WorldMapPainter extends CustomPainter {
     }
   }
 
-  void _paintOccupations(
-    ui.Canvas canvas,
-    ui.Rect visible,
-    double pixelsPerUnit,
-  ) {
-    if (occupations.isEmpty) return;
-    for (final region in data.regions) {
-      if (!region.bounds.overlaps(visible)) continue;
-      final occupier = occupations[region.id];
-      if (occupier == null) continue;
-      final bounds = region.bounds;
-
-      canvas.save();
-      canvas.clipPath(region.path);
-      _fill.color = _countryColor(occupier);
-      canvas.drawRect(bounds, _fill);
-
-      _highlight
-        ..color = _countryColor(occupier)
-        ..strokeWidth = (1.8 / pixelsPerUnit).clamp(0.00001, 0.03);
-      canvas.drawPath(region.path, _highlight);
-      canvas.restore();
-    }
-  }
-
   void _paintRebels(
     ui.Canvas canvas,
     ui.Rect visible,
@@ -700,7 +670,6 @@ class WorldMapPainter extends CustomPainter {
       canvas.drawPath(region.path, _fill);
     }
 
-    _paintOccupations(canvas, visible, pixelsPerUnit);
     _paintRebels(canvas, visible, pixelsPerUnit);
 
     _border
@@ -749,5 +718,59 @@ class WorldMapPainter extends CustomPainter {
   bool shouldRepaint(covariant WorldMapPainter oldDelegate) {
     if (oldDelegate.cameraScale != cameraScale) return true;
     return oldDelegate.revision != revision;
+  }
+}
+
+/// Отдельный слой оккупаций.
+///
+/// Он не перерисовывает базовую карту, когда кто-то занял регион: база
+/// остаётся в своём кэше, а меняется только этот слой. Заодно нет
+/// дорогого clipPath на каждый оккупированный регион.
+class OccupationPainter extends CustomPainter {
+  const OccupationPainter({
+    required this.data,
+    required this.colors,
+    required this.occupations,
+    required this.cameraScale,
+    this.revision = 0,
+  });
+
+  final WorldMapData data;
+  final MapColors colors;
+  final Map<String, String> occupations;
+  final double cameraScale;
+  final int revision;
+
+  @override
+  void paint(ui.Canvas canvas, ui.Size size) {
+    if (occupations.isEmpty) return;
+    final clip = canvas.getLocalClipBounds();
+    final visible = (clip.isEmpty || !clip.isFinite)
+        ? ui.Rect.fromLTWH(0, 0, size.width, size.height)
+        : clip;
+
+    final fill = ui.Paint()..style = ui.PaintingStyle.fill;
+    final border = ui.Paint()..style = ui.PaintingStyle.stroke;
+    for (final region in data.regions) {
+      if (!region.bounds.overlaps(visible)) continue;
+      final occupier = occupations[region.id];
+      if (occupier == null) continue;
+      final color = colors.forCountry(occupier);
+      fill.color = color.withValues(alpha: 0.55);
+      canvas.drawPath(region.path, fill);
+
+      border
+        ..color = color.withValues(alpha: 0.9)
+        ..strokeWidth = (1.8 / cameraScale).clamp(0.00001, 0.03);
+      canvas.drawPath(region.path, border);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant OccupationPainter oldDelegate) {
+    return oldDelegate.cameraScale != cameraScale ||
+        oldDelegate.revision != revision ||
+        oldDelegate.occupations != occupations ||
+        oldDelegate.colors != colors;
   }
 }

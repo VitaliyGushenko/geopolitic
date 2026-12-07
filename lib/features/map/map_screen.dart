@@ -87,7 +87,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _pendingGameRefresh = false;
   bool _hintShowing = false;
   sim.WorldState? _territoryState;
-  int _territorySignature = 0;
+  int _ownershipSignature = 0;
+  int _occupationSignature = 0;
   Map<String, String> _occupationsCache = const {};
   Map<String, String> _ownersCache = const {};
   Map<String, Set<String>> _controlledCache = const {};
@@ -1067,19 +1068,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
     if (identical(_territoryState, game.state)) return;
-    // Быстрая подпись территории: смена гарнизона, бюджета или новостей
-    // не должна пересобирать объединённые контуры стран. Path.combine —
-    // самая дорогая операция экрана карты.
-    var signature = 17;
+    // Две независимые подписи: владение (аннексии) и оккупация (контроль).
+    // Оккупация не должна пересобирать базовую карту и Path.combine.
+    var ownership = 17;
+    var occupation = 17;
     for (final region in game.state.regions.values) {
-      signature = signature * 31 +
-          Object.hash(region.ownerId, region.controllerId, region.occupierId);
+      ownership = ownership * 31 + region.ownerId.hashCode;
+      occupation = occupation * 31 + region.occupierId.hashCode;
     }
-    if (signature == _territorySignature) {
+    final ownershipChanged = ownership != _ownershipSignature;
+    final occupationChanged = occupation != _occupationSignature;
+    if (!ownershipChanged && !occupationChanged) {
       _territoryState = game.state;
       return;
     }
-    _territorySignature = signature;
+    _ownershipSignature = ownership;
+    _occupationSignature = occupation;
     _territoryState = game.state;
     final occupations = <String, String>{};
     final owners = <String, String>{};
@@ -1095,9 +1099,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       regionsByOwner
           .putIfAbsent(region.ownerId, () => <sim.RegionState>[])
           .add(region);
-      // Пересобираем контуры только при аннексии. Оккупация не меняет
-      // владельца и не требует дорогого Path.combine.
-      if (region.ownerId != region.countryId) {
+      // Пересобираем контуры только при реальной смене владельца.
+      // Оккупация не меняет ownerId и не требует дорогого Path.combine.
+      final previousOwner = _ownersCache[region.id];
+      if (previousOwner != null && previousOwner != region.ownerId) {
+        changed
+          ..add(region.ownerId)
+          ..add(previousOwner);
+      } else if (previousOwner == null && region.ownerId != region.countryId) {
         changed
           ..add(region.ownerId)
           ..add(region.countryId);
@@ -1115,15 +1124,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               ? ui.Path.from(mapRegion.path)
               : ui.Path.combine(ui.PathOperation.union, merged, mapRegion.path);
         }
-        if (merged != null) borderPaths[ownerId] = merged;
+        if (merged != null) {
+          borderPaths[ownerId] = merged;
+        }
       }
     }
 
     _occupationsCache = occupations;
     _ownersCache = owners;
     _controlledCache = controlled;
-    _changedTerritoryCache = changed;
-    _ownerBorderCache = borderPaths;
+    if (changed.isNotEmpty) {
+      // Сохраняем старые контуры для остальных стран и обновляем только
+      // тех, у кого реально изменились владения.
+      _ownerBorderCache = {..._ownerBorderCache, ...borderPaths};
+      _changedTerritoryCache = changed;
+    }
   }
 
   Map<String, String> _occupations() {
@@ -1439,7 +1454,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _refreshTerritoryCache();
     _rebelRegionIds();
     final revision = Object.hashAll([
-      _territorySignature,
+      _ownershipSignature,
       _mapLayer,
       _selectedCountry,
       _selectedRegion?.index,
@@ -1455,6 +1470,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       AppColors.isDark,
       AppSettings.instance.colorblind,
       _mapLayer == MapLayer.political ? 0 : _game?.state.day,
+    ]);
+    final occupationRevision = Object.hashAll([
+      _occupationSignature,
+      AppColors.isDark,
+      AppSettings.instance.colorblind,
     ]);
     final troopLabels = _troopLabels();
     final attackableIds = _attackableRegionIds();
@@ -1507,7 +1527,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               playerCountryId: _game?.state.playerCountryId,
                               selectedRegionIds: selectedRegionIds,
                               playerRegionIds: playerRegionIds,
-                              occupations: _occupations(),
                               owners: _owners(),
                               ownerBorderPaths: _ownerBorderCache,
                               attackableRegionIds: attackableIds,
@@ -1523,6 +1542,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               drawWarArrows: false,
                             ),
                           ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: OccupationPainter(
+                          data: data,
+                          colors: _colors!,
+                          occupations: _occupations(),
+                          cameraScale: _cameraScale,
+                          revision: occupationRevision,
                         ),
                       ),
                     ),
