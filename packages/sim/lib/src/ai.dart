@@ -2121,6 +2121,7 @@ _WarCandidate? _aiWarCandidate(
   final plan =
       country.aiPlan ?? nationalPlanFor(state, countryId, picture: picture);
   if (!_isWarPlan(plan.goal)) return null;
+  if (institutionForbidsOffensiveWar(state, countryId)) return null;
   // Война требует подготовки: страна должна показать намерение и сосредоточить
   // силы. Без этого война выглядит как случайный бросок.
   final requiredPreparation =
@@ -2461,6 +2462,7 @@ WorldState _resolveAiBattle(
       (0.70 + warSupplyFor(state, war, defender.id) / 100 * 0.30) *
       (0.75 + warMoraleFor(state, war, defender.id) / 100 * 0.25) *
       supplyLineFactor(state, defender.id, attack.target) *
+      (1 + institutionDefenseBonus(state, defender.id)) *
       1.1 *
       armyCompositionBonus(defender, attack: false) *
       allyBonus;

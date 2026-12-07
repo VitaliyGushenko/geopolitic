@@ -1,7 +1,66 @@
 import 'models.dart';
 import 'alliances.dart';
+import 'ai_log.dart';
 import 'diplomacy.dart';
+import 'rng.dart';
 import 'war.dart';
+
+/// Страны ИИ вступают в наступательные войны союзников, если отношения
+/// достаточно близкие, а сама страна не истощена. Это делает военные союзы
+/// не только оборонительными.
+WorldState maybeAiOffensiveAllianceJoins(WorldState state) {
+  if (state.wars.isEmpty) return state;
+  var next = state;
+  for (final war in state.wars) {
+    if (war.involves(state.playerCountryId)) continue;
+    if (war.attackerAllies.length >= 5) continue;
+    final alliance = militaryAllianceOf(next, war.attackerId);
+    if (alliance == null) continue;
+    for (final memberId in alliance.members) {
+      if (war.involves(memberId) || memberId == state.playerCountryId) {
+        continue;
+      }
+      final member = next.countries[memberId];
+      if (member == null || member.collapsed || !member.sovereign) continue;
+      if (member.army < 30 || member.stability < 40) continue;
+      final relation = relationBetween(next, memberId, war.attackerId);
+      if (relation < 45) continue;
+      final chance = (0.01 + relation / 5000).clamp(0.01, 0.03);
+      if (random01(
+            next.seed,
+            next.day,
+            'ai-join|${war.id}|$memberId',
+          ) >=
+          chance) {
+        continue;
+      }
+      final updatedWar = war.copyWith(
+        attackerAllies: [...war.attackerAllies, memberId],
+      );
+      next = next.copyWith(
+        wars: [
+          for (final item in next.wars)
+            item.id == war.id ? updatedWar : item,
+        ],
+      );
+      next = recordAiDecision(
+        next,
+        countryId: memberId,
+        action: 'war_join',
+        targetId: war.attackerId,
+        summary:
+            '${next.countries[memberId]?.name ?? memberId} вступила в войну '
+            'на стороне ${next.countries[war.attackerId]?.name ?? war.attackerId}.',
+        factors: [
+          const AiDecisionFactor('Союз', 1),
+          AiDecisionFactor('Отношения', relation ~/ 5),
+        ],
+      );
+      break;
+    }
+  }
+  return next;
+}
 
 class WarJoinOutcome {
   const WarJoinOutcome({

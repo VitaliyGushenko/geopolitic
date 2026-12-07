@@ -437,6 +437,28 @@ DiplomacyOutcome proposeTreaty(
   }
 
   if (hasSanctionsBy(state, state.playerCountryId, other)) {
+    final relation = _relation(state, other);
+    if (relation >= type.relationThreshold - 10 && state.pendingNote == null) {
+      final next = state.copyWith(
+        pendingNote: PendingNote(
+          id: 'lift|$other|${state.day}',
+          kind: NoteKind.treatyOffer,
+          fromCountryId: other,
+          day: state.day,
+          treatyCode: type.code,
+          liftSanctions: true,
+          text:
+              'Снимите санкции, и мы подпишем '
+              '${type.label.toLowerCase()}. Это первый шаг к нормализации.',
+        ),
+      );
+      return _success(
+        next,
+        '${_countryName(next, other)} готова подписать '
+        '${type.label.toLowerCase()} после снятия санкций.',
+        accepted: false,
+      );
+    }
     return _failure(state, 'Сначала отмените санкции против этой страны');
   }
   if (hasSanctionsBy(state, other, state.playerCountryId)) {
@@ -494,9 +516,11 @@ DiplomacyOutcome proposeTreaty(
             fromCountryId: other,
             day: next.day,
             treatyCode: counterType.code,
+            aidShare: 0.0015,
             text:
                 'Мы не готовы к ${type.label.toLowerCase()}, но предлагаем '
-                '${counterType.label.toLowerCase()} как первый шаг.',
+                '${counterType.label.toLowerCase()} как первый шаг. '
+                'Дополнительная помощь 0,15 % ВВП укрепит договорённость.',
           ),
           news: [
             NewsItem(
@@ -521,6 +545,31 @@ DiplomacyOutcome proposeTreaty(
           decision: decision,
         );
       }
+    }
+    // Если страна почти согласна, она предлагает не отказ, а условие:
+    // небольшую помощь. Это второй раунд переговоров, а не кнопка «нет».
+    if (next.pendingNote == null && decision.score >= decision.threshold - 12) {
+      final aidShare = 0.002;
+      next = next.copyWith(
+        pendingNote: PendingNote(
+          id: 'aid|$other|${next.day}',
+          kind: NoteKind.treatyOffer,
+          fromCountryId: other,
+          day: next.day,
+          treatyCode: type.code,
+          aidShare: aidShare,
+          text:
+              'Мы готовы подписать ${type.label.toLowerCase()}, если вы '
+              'направите помощь 0,2 % ВВП. Это снизит риск для нашей стороны.',
+        ),
+      );
+      return _success(
+        next,
+        '${_countryName(next, other)} готова подписать '
+        '${type.label.toLowerCase()} при небольшой помощи.',
+        accepted: false,
+        decision: decision,
+      );
     }
     next = _withNews(
       next,
@@ -762,6 +811,36 @@ DiplomacyOutcome acceptTreatyOffer(WorldState state) {
   }
 
   var next = state.copyWith(clearPendingNote: true);
+  final aid = state.player.gdp * note.aidShare;
+  if (aid > 0 && state.player.treasury < aid) {
+    return _failure(
+      state.copyWith(clearPendingNote: true),
+      'В казне недостаточно средств для условия сделки',
+    );
+  }
+  if (aid > 0) {
+    final other = next.countries[note.fromCountryId];
+    if (other != null) {
+      next = next.copyWith(
+        countries: {
+          ...next.countries,
+          state.playerCountryId: next.player.copyWith(
+            treasury: next.player.treasury - aid,
+          ),
+          note.fromCountryId: other.copyWith(
+            treasury: other.treasury + aid,
+          ),
+        },
+      );
+    }
+  }
+  if (note.liftSanctions) {
+    next = liftSanctionsBetween(
+      next,
+      state.playerCountryId,
+      note.fromCountryId,
+    );
+  }
   next = next.copyWith(
     treaties: [
       ...next.treaties,

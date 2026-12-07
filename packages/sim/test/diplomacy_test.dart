@@ -336,6 +336,57 @@ void main() {
     });
   });
 
+  group('встречные условия', () {
+    test('помощь из встречного предложения применяется при согласии', () {
+      final state = withRelation(world(), 60).copyWith(
+        pendingNote: const PendingNote(
+          id: 'aid|BBB|0',
+          kind: NoteKind.treatyOffer,
+          fromCountryId: 'BBB',
+          day: 0,
+          treatyCode: 'trade',
+          aidShare: 0.01,
+          text: 'Помощь как условие сделки',
+        ),
+      );
+      final before = state.player.treasury;
+      final result = acceptTreatyOffer(state);
+
+      expect(result.ok, isTrue);
+      expect(result.state.player.treasury, lessThan(before));
+      expect(result.state.treaties, isNotEmpty);
+      expect(result.state.pendingNote, isNull);
+    });
+
+    test('снятие санкций входит в встречное условие', () {
+      final state = withRelation(world(), 60).copyWith(
+        pendingNote: const PendingNote(
+          id: 'lift|BBB|0',
+          kind: NoteKind.treatyOffer,
+          fromCountryId: 'BBB',
+          day: 0,
+          treatyCode: 'trade',
+          liftSanctions: true,
+          text: 'Снимите санкции',
+        ),
+        sanctions: [
+          const Sanction(
+            senderId: 'AAA',
+            targetId: 'BBB',
+            startDay: 0,
+            expiresDay: 10,
+            severity: 1,
+          ),
+        ],
+      );
+      final result = acceptTreatyOffer(state);
+
+      expect(result.ok, isTrue);
+      expect(result.state.sanctions, isEmpty);
+      expect(result.state.treaties, isNotEmpty);
+    });
+  });
+
   group('сохранения', () {
     test('договоры и санкции переживают сохранение и загрузку', () {
       final state = world().copyWith(

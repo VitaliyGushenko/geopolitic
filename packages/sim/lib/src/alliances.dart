@@ -1390,6 +1390,20 @@ String institutionRules(String code) {
   };
 }
 
+/// Активный эффект института в текущей модели.
+String institutionEffectLabel(String code) {
+  return switch (code) {
+    'nato' => 'Эффект: +3 % к обороне участников, совместное вступление в войну.',
+    'eu' => 'Эффект: +0,25 % к росту, координация санкций.',
+    'csto' => 'Эффект: +3 % к обороне участников.',
+    'gcc' => 'Эффект: +0,15 % к росту, +2 % к обороне.',
+    'asean' => 'Эффект: +0,10 % к росту, страна не начинает войны первой.',
+    'mercosur' => 'Эффект: +0,25 % к росту.',
+    'au' => 'Эффект: +3 % к обороне участников.',
+    _ => '',
+  };
+}
+
 double allianceGrowthBonus(WorldState state, String countryId) {
   // Торговый блок не должен быть бесплатным ускорителем: бонус небольшой
   // и отключается войной или санкциями против страны.
@@ -1400,14 +1414,69 @@ double allianceGrowthBonus(WorldState state, String countryId) {
   )) {
     return 0;
   }
-  var bonus = 0.0;
+  var bonus = institutionGrowthBonus(state, countryId);
   for (final alliance in state.alliances) {
     if (!alliance.involves(countryId) || alliance.type != AllianceType.trade) {
       continue;
     }
     bonus += (alliance.members.length - 1) * 0.002;
   }
-  return bonus.clamp(0.0, 0.01);
+  return bonus.clamp(0.0, 0.014);
+}
+
+/// Вклад конкретных институтов в экономику: общий рынок ЕС и МЕРКОСУР,
+/// энергетическая координация GCC, консультации АСЕАН.
+double institutionGrowthBonus(WorldState state, String countryId) {
+  if (state.wars.any((war) => war.involves(countryId))) return 0;
+  if (state.sanctions.any(
+    (sanction) =>
+        sanction.targetId == countryId && sanction.isActiveOn(state.day),
+  )) {
+    return 0;
+  }
+  var bonus = 0.0;
+  for (final alliance in state.alliances) {
+    if (!alliance.involves(countryId)) continue;
+    switch (alliance.institution) {
+      case 'eu':
+      case 'mercosur':
+        bonus += 0.0025;
+      case 'gcc':
+        bonus += 0.0015;
+      case 'asean':
+        bonus += 0.0010;
+    }
+  }
+  return bonus.clamp(0.0, 0.006);
+}
+
+/// Институты коллективной обороны дают небольшую прибавку к обороне.
+double institutionDefenseBonus(WorldState state, String countryId) {
+  var bonus = 0.0;
+  for (final alliance in state.alliances) {
+    if (!alliance.involves(countryId) ||
+        alliance.type != AllianceType.military) {
+      continue;
+    }
+    switch (alliance.institution) {
+      case 'nato':
+      case 'csto':
+      case 'au':
+        bonus += 0.03;
+      case 'gcc':
+        bonus += 0.02;
+    }
+  }
+  return bonus.clamp(0.0, 0.06);
+}
+
+/// АСЕАН придерживается нейтралитета: его члены не начинают новые войны
+/// без прямой угрозы.
+bool institutionForbidsOffensiveWar(WorldState state, String countryId) {
+  return state.alliances.any(
+    (alliance) =>
+        alliance.institution == 'asean' && alliance.involves(countryId),
+  );
 }
 
 double allianceTechBonus(WorldState state, String countryId) {

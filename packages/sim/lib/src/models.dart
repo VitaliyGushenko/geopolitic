@@ -2986,6 +2986,8 @@ class PendingNote {
     this.warId = '',
     this.text = '',
     this.treatyCode = '',
+    this.aidShare = 0,
+    this.liftSanctions = false,
   });
 
   final String id;
@@ -3009,6 +3011,12 @@ class PendingNote {
   /// Тип договора для входящего предложения.
   final String treatyCode;
 
+  /// Доля ВВП игрока, которую ИИ просит как условие сделки.
+  final double aidShare;
+
+  /// ИИ просит снять санкции как условие сделки.
+  final bool liftSanctions;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'kind': kind.code,
@@ -3020,6 +3028,8 @@ class PendingNote {
     'warId': warId,
     'text': text,
     'treatyCode': treatyCode,
+    'aidShare': aidShare,
+    'liftSanctions': liftSanctions,
   };
 
   factory PendingNote.fromJson(Map<String, dynamic> json) {
@@ -3040,6 +3050,8 @@ class PendingNote {
       warId: json['warId']?.toString() ?? '',
       text: json['text']?.toString() ?? '',
       treatyCode: json['treatyCode']?.toString() ?? '',
+      aidShare: _asDouble(json['aidShare']).clamp(0.0, 0.05),
+      liftSanctions: json['liftSanctions'] == true,
     );
   }
 }

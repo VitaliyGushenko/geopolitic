@@ -178,6 +178,7 @@ WorldTickResult advanceDay(WorldState state) {
     },
   );
   next = advanceAllianceWarJoins(next);
+  next = maybeAiOffensiveAllianceJoins(next);
   next = advanceAi(next);
   next = advanceInternalPolitics(next);
   next = maybeTriggerEvent(next);

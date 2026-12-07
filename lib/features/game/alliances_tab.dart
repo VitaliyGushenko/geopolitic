@@ -559,7 +559,22 @@ class _AllianceDetailsDialog extends StatelessWidget {
                         sim.institutionRules(alliance.institution),
                         style: TextStyle(
                           color: AppColors.text.withValues(alpha: 0.6),
-                          fontSize: 11,
+                          fontSize: 12,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  if (sim
+                      .institutionEffectLabel(alliance.institution)
+                      .isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        sim.institutionEffectLabel(alliance.institution),
+                        style: const TextStyle(
+                          color: Color(0xFFB26A00),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                           height: 1.35,
                         ),
                       ),

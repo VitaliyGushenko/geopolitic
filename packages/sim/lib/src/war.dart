@@ -1418,6 +1418,7 @@ BattleEstimate battleEstimate(
       (0.70 + defenseSupply / 100 * 0.30) *
       (0.75 + defenseMorale / 100 * 0.25) *
       supplyLineFactor(state, defender.id, region) *
+      (1 + institutionDefenseBonus(state, defender.id)) *
       1.1 *
       armyCompositionBonus(defender, attack: false) *
       allyBonus;
