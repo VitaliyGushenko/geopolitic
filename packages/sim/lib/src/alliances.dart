@@ -1404,6 +1404,89 @@ String institutionEffectLabel(String code) {
   };
 }
 
+/// Голосование института по коллективным санкциям.
+///
+/// Члены союза голосуют по своим отношениям с целью. Если большинство
+/// поддерживает, санкции вводят все проголосовавшие «за».
+WorldState runInstitutionSanctionVote(
+  WorldState state,
+  String allianceId,
+  String targetId,
+) {
+  final alliance = allianceById(state, allianceId);
+  if (alliance == null || alliance.institution.isEmpty) return state;
+  final target = state.countries[targetId];
+  if (target == null || target.collapsed) return state;
+
+  final voters = <String>[];
+  var eligible = 0;
+  for (final memberId in alliance.members) {
+    if (memberId == targetId) continue;
+    final member = state.countries[memberId];
+    if (member == null || member.collapsed || !member.sovereign) continue;
+    if (memberId == state.playerCountryId) continue;
+    eligible += 1;
+    final relation = relationBetween(state, memberId, targetId);
+    if (relation <= -15) voters.add(memberId);
+  }
+  if (eligible == 0 || voters.length * 2 < eligible) return state;
+
+  var next = state;
+  var added = 0;
+  for (final memberId in voters) {
+    final already = next.sanctions.any(
+      (sanction) =>
+          sanction.senderId == memberId &&
+          sanction.targetId == targetId &&
+          sanction.isActiveOn(next.day),
+    );
+    if (already) continue;
+    next = next.copyWith(
+      sanctions: [
+        ...next.sanctions,
+        Sanction(
+          senderId: memberId,
+          targetId: targetId,
+          startDay: next.day,
+          expiresDay: next.day + 365,
+          severity: 1,
+        ),
+      ],
+    );
+    added += 1;
+  }
+  if (added == 0) return state;
+  final label = institutionLabel(alliance.institution);
+  next = recordAiDecision(
+    next,
+    countryId: alliance.founderId,
+    action: 'institution',
+    targetId: targetId,
+    summary:
+        '$label проголосовал за санкции против '
+        '${next.countries[targetId]?.name ?? targetId}.',
+    factors: [
+      AiDecisionFactor('Голосов за', voters.length),
+      AiDecisionFactor('Участников', eligible),
+    ],
+  );
+  return next.copyWith(
+    news: [
+      NewsItem(
+        day: next.day,
+        title: 'Санкции института',
+        body:
+            '$label: ${voters.length} из $eligible участников '
+            'проголосовали за санкции против '
+            '${next.countries[targetId]?.name ?? targetId}.',
+        type: 'diplomacy',
+        importance: NewsImportance.major,
+      ),
+      ...next.news,
+    ].take(80).toList(growable: false),
+  );
+}
+
 double allianceGrowthBonus(WorldState state, String countryId) {
   // Торговый блок не должен быть бесплатным ускорителем: бонус небольшой
   // и отключается войной или санкциями против страны.

@@ -150,6 +150,8 @@ class _NoteDialog extends StatelessWidget {
                               '${treatyType?.label ?? 'договор'}\n'
                               'Отношения: '
                               '${sim.relationBetween(state, state.playerCountryId, note.fromCountryId)}'
+                              '${note.aidShare > 0 ? '\nУсловие: помощь ${(note.aidShare * 100).toStringAsFixed(2)} % ВВП' : ''}'
+                              '${note.liftSanctions ? '\nУсловие: снять санкции' : ''}'
                         : 'Ваши войска у границы: '
                               '${note.troopsAtBorder.toStringAsFixed(1)} тыс. · '
                               'их силы: ${note.opposingTroops.toStringAsFixed(1)} тыс. · '
@@ -230,6 +232,13 @@ class _NoteDialog extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    if (isTreaty && note.aidShare > 0)
+                      TextButton(
+                        onPressed: () => _counter(context),
+                        style: TextButton.styleFrom(foregroundColor: ink),
+                        child: const Text('Торговаться'),
+                      ),
+                    if (isTreaty && note.aidShare > 0) const SizedBox(width: 8),
                     FilledButton(
                       onPressed: isAlliance
                           ? () => _answerAlliance(context, accept: true)
@@ -270,6 +279,11 @@ class _NoteDialog extends StatelessWidget {
     final outcome = accept
         ? controller.acceptAllianceOffer()
         : controller.declineAllianceOffer();
+    Navigator.of(context).pop(outcome.message);
+  }
+
+  void _counter(BuildContext context) {
+    final outcome = controller.counterTreatyOffer();
     Navigator.of(context).pop(outcome.message);
   }
 }

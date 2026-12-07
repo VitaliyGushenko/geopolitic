@@ -780,6 +780,77 @@ DiplomacyOutcome renewTreatyBetween(
   );
 }
 
+/// Торг по встречному условию: игрок предлагает меньшую помощь.
+///
+/// Это второй раунд переговоров: ИИ может согласиться на снижение, если
+/// отношения достаточно хорошие, или настоять на исходной сумме.
+DiplomacyOutcome counterTreatyOffer(WorldState state, {double factor = 0.6}) {
+  final note = state.pendingNote;
+  if (note == null || note.kind != NoteKind.treatyOffer) {
+    return _failure(state, 'Нет предложения договора');
+  }
+  if (note.aidShare <= 0) {
+    return _failure(state, 'В этом предложении нечего торговать');
+  }
+  final relation = relationBetween(
+    state,
+    state.playerCountryId,
+    note.fromCountryId,
+  );
+  final accepted =
+      random01(
+        state.seed,
+        state.day,
+        'counter-treaty|${note.fromCountryId}|${note.treatyCode}',
+      ) <
+      (0.45 + relation / 200).clamp(0.05, 0.95);
+  if (!accepted) {
+    var next = state.copyWith(
+      relations: {
+        ...state.relations,
+        relationKey(state.playerCountryId, note.fromCountryId): (relation - 1)
+            .clamp(-100, 100)
+            .toInt(),
+      },
+    );
+    next = _withNews(
+      next,
+      title: 'Торг отклонён',
+      body:
+          '${_countryName(next, note.fromCountryId)} настаивает на исходных '
+          'условиях сделки.',
+    );
+    return _success(
+      next,
+      '${_countryName(next, note.fromCountryId)} не снизила условия.',
+      accepted: false,
+    );
+  }
+  final newAid = (note.aidShare * factor).clamp(0.0005, 0.05);
+  final updated = PendingNote(
+    id: note.id,
+    kind: note.kind,
+    fromCountryId: note.fromCountryId,
+    day: note.day,
+    troopsAtBorder: note.troopsAtBorder,
+    opposingTroops: note.opposingTroops,
+    level: note.level,
+    warId: note.warId,
+    text:
+        'Мы готовы подписать '
+        '${TreatyType.fromCode(note.treatyCode)?.label.toLowerCase() ?? 'договор'}, '
+        'если помощь составит ${(newAid * 100).toStringAsFixed(2)} % ВВП.',
+    treatyCode: note.treatyCode,
+    aidShare: newAid,
+    liftSanctions: note.liftSanctions,
+  );
+  final next = state.copyWith(pendingNote: updated);
+  return _success(
+    next,
+    '${_countryName(next, note.fromCountryId)} согласилась на меньшую помощь.',
+  );
+}
+
 /// Принять входящее предложение договора от ИИ.
 DiplomacyOutcome acceptTreatyOffer(WorldState state) {
   final note = state.pendingNote;

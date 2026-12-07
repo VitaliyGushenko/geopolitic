@@ -203,6 +203,13 @@ WorldState reactToNewWar(WorldState state, String warId) {
     next = deployArmyToWarFronts(next, id, emergency: true);
   }
   next = _condemnAttacker(next, war, maxCount: 5);
+  // Институты голосуют по коллективным санкциям против агрессора.
+  for (final alliance in next.alliances) {
+    if (alliance.type != AllianceType.military) continue;
+    if (alliance.institution.isEmpty) continue;
+    if (alliance.involves(war.attackerId)) continue;
+    next = runInstitutionSanctionVote(next, alliance.id, war.attackerId);
+  }
   return next;
 }
 

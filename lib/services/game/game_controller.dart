@@ -749,6 +749,9 @@ class GameController extends ChangeNotifier {
   sim.DiplomacyOutcome acceptTreatyOffer() =>
       _applyDiplomacy(sim.acceptTreatyOffer(_state));
 
+  sim.DiplomacyOutcome counterTreatyOffer() =>
+      _applyDiplomacy(sim.counterTreatyOffer(_state));
+
   sim.DiplomacyOutcome declineTreatyOffer() =>
       _applyDiplomacy(sim.declineTreatyOffer(_state));
 
