@@ -453,7 +453,7 @@ void main() {
   });
 
   test('армия не растёт автоматически выше мирного лимита', () {
-    final country = _country('AAA', gdp: 1000, population: 1000, army: 2999);
+    final country = _country('AAA', gdp: 1000, population: 1000, army: 2190);
     final result = applyCountryDay(country, EconomyConfig.defaults, day: 1);
 
     expect(

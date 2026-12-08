@@ -92,7 +92,8 @@ class _NoteDialog extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${note.kind.label} · ${_formatDate(state.date)}',
+                            '${note.kind.label} · ${_formatDate(state.date)}'
+                            '${controller.queuedNotes > 0 ? ' · ещё ${controller.queuedNotes} в очереди' : ''}',
                             style: const TextStyle(
                               color: muted,
                               fontFamily: 'serif',

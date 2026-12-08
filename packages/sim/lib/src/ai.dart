@@ -11,12 +11,15 @@ import 'intel.dart';
 import 'memory.dart';
 import 'mobilization.dart';
 import 'models.dart';
+import 'negotiation.dart';
+import 'notes.dart';
 import 'politics.dart';
 import 'pows.dart';
 import 'resources.dart';
 import 'rng.dart';
 import 'tension.dart';
 import 'war.dart';
+import 'war_council.dart';
 import 'war_politics.dart';
 
 AiProfile aiProfileFor(int seed, String countryId) {
@@ -808,6 +811,7 @@ WorldState advanceAi(WorldState state) {
   // Делаем это после объявления новых войн, чтобы переброска на старый
   // фронт не обнулила корпус, на котором строился расчёт новой войны.
   next = _deployWarArmies(next);
+  next = _aiRetreats(next);
 
   next = _aiBattles(next);
   next = _aiPeace(next);
@@ -815,6 +819,7 @@ WorldState advanceAi(WorldState state) {
   next = maybeAiPowExchange(next);
   next = maybeAiPeaceOffer(next);
   next = maybeAiMediation(next);
+  next = maybeAiUltimatum(next);
   next = advanceWarPolitics(next);
   next = advanceTension(next);
   next = _maybeAiEvent(next);
@@ -1368,10 +1373,12 @@ WorldState _aiDiplomacy(
   if (country.aiProfile == AiProfile.isolationist) return state;
   final interests = nationalInterestsFor(state, countryId, picture: picture);
   final TreatyType treatyType =
-      interests[NationalInterest.prosperity] >=
-          interests[NationalInterest.security]
-      ? TreatyType.tradeAgreement
-      : TreatyType.nonAggressionPact;
+      country.aiProfile == AiProfile.aggressor ||
+          country.militaryShare >= 0.03 ||
+          interests[NationalInterest.security] >
+              interests[NationalInterest.prosperity]
+      ? TreatyType.nonAggressionPact
+      : TreatyType.tradeAgreement;
 
   // Сосредоточение войск у границы портит отношения с источником угрозы.
   final threats = threatsTo(state, countryId, picture: picture);
@@ -1672,7 +1679,6 @@ WorldState _aiDiplomacy(
 
   // Предложение игроку приходит официальным письмом и требует ответа.
   if (target == state.playerCountryId &&
-      next.pendingNote == null &&
       next.pendingPeace == null &&
       next.pendingEvent == null) {
     if (relationBetween(next, countryId, target) >=
@@ -1696,7 +1702,7 @@ WorldState _aiDiplomacy(
             'Мы предлагаем заключить ${treatyType.label.toLowerCase()}. '
             'Это укрепит наши отношения и снизит риск конфликта.',
       );
-      next = next.copyWith(pendingNote: note);
+      next = enqueueNote(next, note);
       next = _withNews(
         next,
         title: 'Предложение договора',
@@ -1727,8 +1733,7 @@ WorldState _aiDiplomacy(
     }
 
     // ИИ может предложить игроку новый военный союз.
-    if (next.pendingNote == null &&
-        !isInMilitaryAlliance(next, countryId) &&
+    if (!isInMilitaryAlliance(next, countryId) &&
         !isInMilitaryAlliance(next, target) &&
         relationBetween(next, countryId, target) >= 60 &&
         random01(next.seed, next.day, 'ai-alliance-offer|$countryId') < 0.06) {
@@ -1742,7 +1747,7 @@ WorldState _aiDiplomacy(
             'Мы предлагаем заключить военный союз. '
             'Это укрепит нашу безопасность и даст взаимные гарантии.',
       );
-      next = next.copyWith(pendingNote: note);
+      next = enqueueNote(next, note);
       next = _withNews(
         next,
         title: 'Предложение союза',
@@ -2345,9 +2350,195 @@ _WarCandidate? _aiWarCandidate(
 /// «застоявшейся», поэтому поздние конфликты больше не голодают.
 const int maxAiBattlesPerDay = 8;
 
-/// Сколько боёв одна война может провести за день. Фронт — это не одна
-/// точка: несколько корпусов могут атаковать разные участки.
-const int maxBattlesPerWarPerDay = 3;
+/// Сколько боёв одна война может провести за день.
+///
+/// Это не «один фронт на всю страну»: несколько направлений могут действовать
+/// одновременно, но одна и та же группировка не должна телепортироваться
+/// через всю страну тремя боями подряд.
+const int maxBattlesPerWarPerDay = 1;
+
+WorldState _aiRetreats(WorldState state) {
+  var next = state;
+  for (final war in state.wars) {
+    if (war.attackerId == state.playerCountryId ||
+        war.defenderId == state.playerCountryId) {
+      // Игрок сам решает, когда отступать.
+      continue;
+    }
+    for (final countryId in {...war.attackerSide, ...war.defenderSide}) {
+      if (countryId == state.playerCountryId) continue;
+      if (frontIsRetreating(next, countryId, war.id)) continue;
+      final country = next.countries[countryId];
+      if (country == null || country.collapsed || !country.sovereign) continue;
+      final fronts = frontsOf(
+        next,
+        countryId,
+      ).where((front) => front.warId == war.id).toList(growable: false);
+      if (fronts.isEmpty) continue;
+      final enemyId = war.opponentLeaderOf(countryId);
+      final enemy = next.countries[enemyId];
+      if (enemy == null) continue;
+      final score = warScoreFor(next, war, countryId);
+      final exhaustion = warExhaustion(next, war, countryId);
+      final estimatedEnemy = aiArmyEstimate(
+        next,
+        countryId,
+        enemyId,
+        enemy.army,
+      );
+      final losing =
+          score <= -30 ||
+          (score <= -15 && country.army < estimatedEnemy * 0.8) ||
+          exhaustion >= 0.70;
+      if (!losing) continue;
+      final front = fronts.first;
+      final outcome = retreatFront(
+        next,
+        front.id,
+        share: score <= -45 || exhaustion >= 0.85 ? 0.82 : 0.62,
+      );
+      if (!outcome.ok) continue;
+      next = recordAiDecision(
+        outcome.state,
+        countryId: countryId,
+        action: 'retreat',
+        targetId: enemyId,
+        summary:
+            '${country.name} отвела фронт перед ${enemy.name}: '
+            '${outcome.message}',
+        factors: [
+          AiDecisionFactor('Военный счёт', score ~/ 10),
+          AiDecisionFactor('Истощение', (exhaustion * 10).round()),
+          AiDecisionFactor(
+            'Перевес врага',
+            (estimatedEnemy / math.max(1.0, country.army)).round(),
+          ),
+        ],
+        importance: DecisionImportance.strategic,
+      );
+      if (war.involves(state.playerCountryId)) {
+        next = _withNews(
+          next,
+          title: 'Противник отходит',
+          body:
+              '${country.name} отводит войска с фронта, сохраняя армию '
+              'для обороны.',
+          importance: NewsImportance.major,
+        );
+      }
+    }
+  }
+  return next;
+}
+
+WorldState maybeAiUltimatum(WorldState state) {
+  if (state.day < 60 || state.gameEnd != null) return state;
+  final playerId = state.playerCountryId;
+  final player = state.countries[playerId];
+  if (player == null) return state;
+  final candidates =
+      state.countries.values
+          .where(
+            (country) =>
+                country.id != playerId &&
+                country.sovereign &&
+                !country.collapsed &&
+                !state.wars.any((war) => war.involves(country.id)) &&
+                country.aiProfile != AiProfile.isolationist &&
+                country.aiProfile != AiProfile.defender,
+          )
+          .toList(growable: false)
+        ..sort((a, b) => b.gdp.compareTo(a.gdp));
+  for (final country in candidates.take(12)) {
+    final relation = relationWithMemory(
+      state,
+      country.id,
+      playerId,
+      relationBetween(state, country.id, playerId),
+    );
+    if (relation > -25) continue;
+    if (sameMilitaryAlliance(state, country.id, playerId)) continue;
+    final estimatedPlayer = aiArmyEstimate(
+      state,
+      country.id,
+      playerId,
+      player.army,
+    );
+    if (country.army < estimatedPlayer * 1.2) continue;
+    final plan =
+        country.aiPlan ??
+        nationalPlanFor(state, country.id, picture: borderPicture(state));
+    if (!_isWarPlan(plan.goal) && country.aiProfile != AiProfile.aggressor) {
+      continue;
+    }
+    final cooldown = state.warningDays['ultimatum|${country.id}|$playerId'];
+    if (cooldown != null && state.day - cooldown < 180) continue;
+    if (state.negotiations.any(
+      (session) =>
+          session.isOpen &&
+          (session.initiatorId == country.id ||
+              session.responderId == country.id),
+    )) {
+      continue;
+    }
+    if (random01(state.seed, state.day, 'ai-ultimatum|${country.id}') >= 0.02) {
+      continue;
+    }
+    final deal = Deal(
+      id: 'ai-ultimatum|${country.id}|$playerId|${state.day}',
+      context: NegotiationContext.ultimatum,
+      createdDay: state.day,
+      items: [
+        DealItem(
+          type: DealItemType.cash,
+          fromId: playerId,
+          toId: country.id,
+          amount: (player.gdp * 0.02).clamp(1, 100),
+        ),
+        DealItem(
+          type: DealItemType.demilitarization,
+          fromId: country.id,
+          toId: playerId,
+        ),
+      ],
+    );
+    var next = openUltimatumBetween(
+      state,
+      country.id,
+      playerId,
+      deal,
+      days: 14,
+    );
+    next = recordAiDecision(
+      next,
+      countryId: country.id,
+      action: 'ultimatum',
+      targetId: playerId,
+      summary:
+          '${country.name} выдвинула ультиматум: репарации и '
+          'демилитаризация в обмен на мир.',
+      factors: [
+        AiDecisionFactor('Отношения', relation ~/ 10),
+        AiDecisionFactor(
+          'Перевес армий',
+          (country.army / estimatedPlayer).round(),
+        ),
+        AiDecisionFactor('План', plan.goal.index),
+      ],
+      importance: DecisionImportance.strategic,
+    );
+    next = _withNews(
+      next,
+      title: 'Ультиматум',
+      body:
+          '${country.name} требует репарации и демилитаризации. '
+          'Срок — 14 дней.',
+      importance: NewsImportance.major,
+    );
+    return next;
+  }
+  return state;
+}
 
 WorldState _aiBattles(WorldState state) {
   if (state.wars.isEmpty) return state;
@@ -2385,7 +2576,34 @@ WorldState _aiBattles(WorldState state) {
       }
       if (aiLeader.isEmpty) break;
 
-      var attack = _bestAiAttack(next, current, aiLeader);
+      final allWarFronts = frontsOf(
+        next,
+        aiLeader,
+      ).where((front) => front.warId == current.id).toList(growable: false);
+      final fronts = allWarFronts
+          .where(
+            (front) =>
+                front.lastOperationDay != state.day &&
+                (front.stance == FrontStance.attack ||
+                    front.stance == FrontStance.defend),
+          )
+          .toList(growable: false);
+      if (allWarFronts.isNotEmpty && fronts.isEmpty) break;
+      _AiAttack? attack;
+      Front? usedFront;
+      if (fronts.isNotEmpty) {
+        for (final front in fronts) {
+          attack = _bestAiAttack(next, current, aiLeader, front: front);
+          if (attack != null) {
+            usedFront = front;
+            break;
+          }
+        }
+      } else {
+        // Фронт ещё не сформирован (например, тестовый мир без deploy):
+        // действуем по старой логике, но без доступа к чужим регионам.
+        attack = _bestAiAttack(next, current, aiLeader);
+      }
       if (attack == null && !current.involves(state.playerCountryId)) {
         final otherLeader = aiLeader == current.attackerId
             ? current.defenderId
@@ -2394,19 +2612,29 @@ WorldState _aiBattles(WorldState state) {
         if (otherAttack != null) {
           aiLeader = otherLeader;
           attack = otherAttack;
+          usedFront = null;
         }
       }
       if (attack == null) break;
       next = _resolveAiBattle(next, current, aiLeader, attack);
+      if (usedFront != null) {
+        next = _markFrontOperation(next, usedFront.id, state.day);
+      }
       battles += 1;
     }
   }
   return next;
 }
 
-_AiAttack? _bestAiAttack(WorldState state, War war, String aiLeader) {
+_AiAttack? _bestAiAttack(
+  WorldState state,
+  War war,
+  String aiLeader, {
+  Front? front,
+}) {
   final friendly = war.sideOf(aiLeader).toSet();
   final enemy = war.sideOf(war.opponentLeaderOf(aiLeader)).toSet();
+  final frontRegions = front?.regionIds.toSet();
   _AiAttack? best;
   var bestScore = -1e9;
 
@@ -2414,6 +2642,10 @@ _AiAttack? _bestAiAttack(WorldState state, War war, String aiLeader) {
     if (!friendly.contains(source.controllerId) || source.troops <= 0) {
       continue;
     }
+    if (frontRegions != null && !frontRegions.contains(source.id)) continue;
+    // Свежезахваченный регион — не база для нового броска, пока контроль
+    // не восстановлен. Иначе один корпус «съедает» всю страну за месяц.
+    if (source.isOccupied && !source.isConsolidated) continue;
     for (final neighborId in source.neighbors) {
       final target = state.regions[neighborId];
       if (target == null || !enemy.contains(target.controllerId)) continue;
@@ -2454,6 +2686,11 @@ _AiAttack? _bestAiAttack(WorldState state, War war, String aiLeader) {
   }
   for (final source in state.regions.values) {
     if (!friendly.contains(source.controllerId) || source.troops <= 0) {
+      continue;
+    }
+    if (frontRegions != null &&
+        !frontRegions.contains(source.id) &&
+        !source.isPort) {
       continue;
     }
     if (!regionAllowsNavalLanding(source)) continue;
@@ -2499,6 +2736,18 @@ _AiAttack? _bestAiAttack(WorldState state, War war, String aiLeader) {
     }
   }
   return best != null && bestScore > 0 ? best : null;
+}
+
+WorldState _markFrontOperation(WorldState state, String frontId, int day) {
+  return state.copyWith(
+    fronts: [
+      for (final front in state.fronts)
+        if (front.id == frontId)
+          front.copyWith(lastOperationDay: day)
+        else
+          front,
+    ],
+  );
 }
 
 WorldState _resolveAiBattle(
@@ -2685,6 +2934,7 @@ WorldState _resolveAiBattle(
         occupierId: attacker.id,
         troops: attackerSurvivors,
         unrest: math.min(100.0, current.unrest + 10),
+        control: 35,
       ),
     );
   } else {
@@ -2724,28 +2974,50 @@ WorldState _aiPeace(WorldState state) {
         current.fullOccupationSince != null &&
         state.day - current.fullOccupationSince! >= 30;
     // Даже убедительная победа не подписывается в первый же день: армии
-    // нужно время закрепиться, а новость — время стать историей.
-    if (days < 30 && !fullyOccupied) continue;
+    // нужно время закрепиться, а новости — стать историей. Но жёсткого
+    // 30-дневного таймера больше нет: мир возможен и раньше, если фронт
+    // уже решил исход.
+    if (days < 10 && !fullyOccupied) continue;
 
     // Война без боёв — это не война, а ошибка планирования. Закрываем её
     // белым миром, чтобы она не висела в списке годами и не выглядела
-    // «мёртвым конфликтом» на карте.
-    final noBattleStalemate = current.battles.isEmpty && days >= 30;
+    // «мёртвым конфликтом» на карте. Но если одна из сторон уже стоит на
+    // чужой земле и закрепляется, это не тупик, а пауза перед миром.
+    final attackerSide = current.attackerSide.toSet();
+    final defenderSide = current.defenderSide.toSet();
+    final attackerHoldsGround = state.regions.values.any(
+      (region) =>
+          defenderSide.contains(region.ownerId) &&
+          attackerSide.contains(region.controllerId),
+    );
+    final defenderHoldsGround = state.regions.values.any(
+      (region) =>
+          attackerSide.contains(region.ownerId) &&
+          defenderSide.contains(region.controllerId),
+    );
+    final noBattleStalemate =
+        current.battles.isEmpty &&
+        days >= 30 &&
+        !attackerHoldsGround &&
+        !defenderHoldsGround;
     final staleBattleStalemate =
         current.lastBattleDay >= 0 &&
         state.day - current.lastBattleDay >= 21 &&
-        days >= 30;
+        days >= 30 &&
+        !attackerHoldsGround &&
+        !defenderHoldsGround;
     final exhaustedStalemate =
         days >= 120 && attackerExhaustion >= 0.5 && defenderExhaustion >= 0.5;
     final hardStalemate = days >= 365;
     final noProgressStalemate =
         days >= 90 && attackerScore.abs() < 10 && defenderScore.abs() < 10;
 
+    final goalProgress = warGoalProgress(next, current, current.attackerId);
     final attackerWins =
-        attackerScore >= 30 ||
         fullyOccupied ||
-        warGoalProgress(next, current, current.attackerId) >= 100;
-    final defenderWins = defenderScore >= 30;
+        goalProgress >= 100 ||
+        (attackerScore >= 45 && goalProgress >= 50);
+    final defenderWins = defenderScore >= 45;
     if (!attackerWins &&
         !defenderWins &&
         !noBattleStalemate &&
@@ -2805,8 +3077,53 @@ WorldState _whitePeaceAi(
   int score = 0,
   int days = 0,
 }) {
-  var next = _clearCrossOccupations(state, war);
-  next = _removeWar(next, war);
+  final deal = Deal(
+    id: 'ai-white-peace|${war.id}|${state.day}',
+    context: NegotiationContext.peace,
+    warId: war.id,
+    items: [
+      DealItem(
+        type: DealItemType.whitePeace,
+        fromId: war.defenderId,
+        toId: war.attackerId,
+      ),
+    ],
+    createdDay: state.day,
+  );
+  final applied = applyDealBetween(
+    state,
+    initiatorId: war.attackerId,
+    responderId: war.defenderId,
+    deal: deal,
+    context: NegotiationContext.peace,
+    warId: war.id,
+  );
+  if (!applied.ok) {
+    var next = _clearCrossOccupations(state, war);
+    next = _removeWar(next, war);
+    return next;
+  }
+  final session = NegotiationSession(
+    id: 'ai-peace|${war.id}|${state.day}',
+    context: NegotiationContext.peace,
+    initiatorId: war.attackerId,
+    responderId: war.defenderId,
+    deal: deal,
+    createdDay: state.day,
+    deadlineDay: state.day,
+    warId: war.id,
+    round: 1,
+    maxRounds: 1,
+    status: NegotiationStatus.accepted,
+    history: [deal],
+    seed: state.seed ^ state.day,
+  );
+  var next = applied.state.copyWith(
+    negotiations: [
+      session,
+      ...applied.state.negotiations,
+    ].take(50).toList(growable: false),
+  );
   next = recordAiDecision(
     next,
     countryId: war.attackerId,
@@ -2844,7 +3161,13 @@ WorldState _applyAiPeaceTerms(
   final loserSide = war.sideOf(loserId).toSet();
   final goal = war.goal;
   final goalType = goalOverride ?? goal?.type ?? WarGoalType.territory;
-  var next = state;
+  final items = <DealItem>[
+    DealItem(
+      type: DealItemType.whitePeace,
+      fromId: loserId,
+      toId: winnerId,
+    ),
+  ];
   var terms = '';
 
   switch (goalType) {
@@ -2866,12 +3189,20 @@ WorldState _applyAiPeaceTerms(
       for (final region in targets) {
         if (!loserSide.contains(region.ownerId)) continue;
         if (!winnerSide.contains(region.controllerId)) continue;
-        next = _transferRegion(next, region, region.controllerId);
+        if (!region.isConsolidated) continue;
+        items.add(
+          DealItem(
+            type: DealItemType.regionTransfer,
+            fromId: region.ownerId,
+            toId: region.controllerId,
+            regionId: region.id,
+          ),
+        );
         transferred += 1;
       }
       if (transferred == 0) {
         return _whitePeaceAi(
-          next,
+          state,
           war,
           reason: 'Цель войны не была достигнута.',
           score: score,
@@ -2881,96 +3212,109 @@ WorldState _applyAiPeaceTerms(
       terms =
           'Победитель закрепил за собой и союзниками '
           '$transferred регион(ов).';
-      break;
     case WarGoalType.reparations:
-      final loser = next.countries[loserId];
-      final winner = next.countries[winnerId];
-      if (loser != null && winner != null) {
-        final amount = loser.gdp * 0.03;
-        final paid = math.min(amount, loser.treasury);
-        final debt = amount - paid;
-        next = _updateCountry(
-          next,
-          loserId,
-          (country) => country.copyWith(
-            treasury: math.max(0, country.treasury - paid),
-            debt: country.debt + debt,
-            stability: (country.stability - 3).clamp(0.0, 100.0),
-          ),
-        );
-        next = _updateCountry(
-          next,
-          winnerId,
-          (country) => country.copyWith(
-            treasury: country.treasury + paid,
-            stability: (country.stability + 2).clamp(0.0, 100.0),
-          ),
-        );
-        terms =
-            '${_countryName(next, loserId)} выплатила '
-            '${amount.toStringAsFixed(1)} млрд репараций.';
-      }
-      break;
-    case WarGoalType.demilitarization:
-      final loser = next.countries[loserId];
+      final loser = state.countries[loserId];
       if (loser != null) {
-        next = _updateCountry(
-          next,
-          loserId,
-          (country) => country.copyWith(
-            militaryShare: (country.militaryShare * 0.5).clamp(0.01, 0.10),
-            army: math.max(0, country.army * 0.7),
-            stability: (country.stability - 5).clamp(0.0, 100.0),
-          ),
-        );
-        next = normalizeArmyDeployment(next, loserId);
-        terms =
-            '${_countryName(next, loserId)} согласилась на демилитаризацию.';
-      }
-      break;
-    case WarGoalType.regimeChange:
-      final loser = next.countries[loserId];
-      if (loser != null) {
-        next = _updateCountry(
-          next,
-          loserId,
-          (country) => country.copyWith(
-            government: GovernmentType.hybrid,
-            lastElectionDay: 0,
-            leader: leaderFor(
-              loserId,
-              GovernmentType.hybrid,
-              day: state.day,
-              salt: state.day + 1,
-              previous: country.leader,
+        final total = loser.gdp * 0.03;
+        final shares = warContributionShares(state, war);
+        for (final member in winnerSide) {
+          final amount = total * (shares[member] ?? 0);
+          if (amount <= 0.001) continue;
+          items.add(
+            DealItem(
+              type: DealItemType.reparations,
+              fromId: loserId,
+              toId: member,
+              amount: amount,
             ),
-            stability: (country.stability - 15).clamp(0.0, 100.0),
-            legitimacy: (country.legitimacy - 20).clamp(0.0, 100.0),
-            eliteSupport: (country.eliteSupport - 20).clamp(0.0, 100.0),
-            corruption: (country.corruption + 10).clamp(0.0, 100.0),
-          ),
-        );
-        terms = 'В ${_countryName(next, loserId)} сменился политический режим.';
+          );
+        }
+        terms =
+            '${_countryName(state, loserId)} выплатила '
+            '${total.toStringAsFixed(1)} млрд репараций.';
       }
-      break;
+    case WarGoalType.demilitarization:
+      items.add(
+        DealItem(
+          type: DealItemType.demilitarization,
+          fromId: winnerId,
+          toId: loserId,
+        ),
+      );
+      terms =
+          '${_countryName(state, loserId)} согласилась на демилитаризацию.';
+    case WarGoalType.regimeChange:
+      items.add(
+        DealItem(
+          type: DealItemType.regimeChange,
+          fromId: winnerId,
+          toId: loserId,
+        ),
+      );
+      terms = 'В ${_countryName(state, loserId)} сменился политический режим.';
   }
 
+  final deal = Deal(
+    id: 'ai-peace|${war.id}|${state.day}',
+    context: NegotiationContext.peace,
+    warId: war.id,
+    items: items,
+    createdDay: state.day,
+  );
+  final applied = applyDealBetween(
+    state,
+    initiatorId: winnerId,
+    responderId: loserId,
+    deal: deal,
+    context: NegotiationContext.peace,
+    warId: war.id,
+  );
+  if (!applied.ok) {
+    return _whitePeaceAi(
+      state,
+      war,
+      reason: applied.message,
+      score: score,
+      days: days,
+    );
+  }
+  final session = NegotiationSession(
+    id: 'ai-peace|${war.id}|${state.day}',
+    context: NegotiationContext.peace,
+    initiatorId: winnerId,
+    responderId: loserId,
+    deal: deal,
+    createdDay: state.day,
+    deadlineDay: state.day,
+    warId: war.id,
+    round: 1,
+    maxRounds: 1,
+    status: NegotiationStatus.accepted,
+    history: [deal],
+    seed: state.seed ^ state.day,
+  );
+  var next = applied.state.copyWith(
+    negotiations: [
+      session,
+      ...applied.state.negotiations,
+    ].take(50).toList(growable: false),
+  );
   next = rememberWarEnd(next, winnerId, loserId);
-  next = _clearCrossOccupations(next, war);
-  next = _removeWar(next, war);
   next = recordAiDecision(
     next,
     countryId: winnerId,
     action: 'peace',
     targetId: loserId,
     summary:
-        '${_countryName(next, winnerId)} завершила войну с '
-        '${_countryName(next, loserId)} на своих условиях.',
+        '${_countryName(next, winnerId)} заключила мир с '
+        '${_countryName(next, loserId)} по переговорному протоколу.',
     factors: [
       AiDecisionFactor('Военный счёт', score ~/ 10),
       AiDecisionFactor('Длительность войны, дней', days ~/ 30),
-      AiDecisionFactor(goal?.text ?? 'Территориальные требования', 0),
+      AiDecisionFactor('Предметов в сделке', items.length),
+      if (terms.isNotEmpty) AiDecisionFactor(terms, 0),
     ],
+    importance: DecisionImportance.strategic,
   );
   return _withNews(
     next,
@@ -2994,46 +3338,8 @@ WorldState _clearCrossOccupations(WorldState state, War war) {
         (defenderSide.contains(region.ownerId) &&
             attackerSide.contains(region.controllerId));
     regions[entry.key] = cross
-        ? region.copyWith(occupierId: '', troops: 0)
+        ? region.copyWith(occupierId: '', troops: 0, control: 100)
         : region;
   }
   return state.copyWith(regions: regions);
-}
-
-WorldState _transferRegion(
-  WorldState state,
-  RegionState region,
-  String newOwnerId,
-) {
-  final oldOwner = state.countries[region.ownerId];
-  final newOwner = state.countries[newOwnerId];
-  if (newOwner == null) return state;
-
-  final countries = {...state.countries};
-  if (oldOwner != null) {
-    countries[oldOwner.id] = oldOwner.copyWith(
-      gdp: math.max(0.1, oldOwner.gdp - region.gdp),
-      population: math.max(0.01, oldOwner.population - region.population),
-      manpower: math.max(0.0, oldOwner.manpower - region.population * 0.005),
-      revanchism: (oldOwner.revanchism + 8).clamp(0.0, 100.0),
-    );
-  }
-  countries[newOwnerId] = newOwner.copyWith(
-    gdp: newOwner.gdp + region.gdp,
-    population: newOwner.population + region.population,
-    manpower: newOwner.manpower + region.population * 0.005,
-  );
-
-  return state.copyWith(
-    countries: countries,
-    regions: {
-      ...state.regions,
-      region.id: region.copyWith(
-        ownerId: newOwnerId,
-        occupierId: '',
-        troops: region.controllerId == newOwnerId ? region.troops : 0,
-        unrest: math.min(100.0, region.unrest + 10),
-      ),
-    },
-  );
 }

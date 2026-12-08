@@ -146,7 +146,7 @@ void main() {
   testWidgets('карточка страны скрывает данные и запускает разведку', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 1600));
+    await tester.binding.setSurfaceSize(const Size(1000, 2000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final game = GameController(world());
@@ -177,6 +177,10 @@ void main() {
     expect(find.byKey(const ValueKey('intel-sabotage')), findsOneWidget);
     expect(find.byKey(const ValueKey('intel-destabilize')), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('intel-recon')),
+      300,
+    );
     await tester.tap(find.byKey(const ValueKey('intel-recon')));
     await tester.pumpAndSettle();
 

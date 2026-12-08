@@ -1,0 +1,113 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geopolitica/features/diplomacy/negotiation_sheet.dart';
+import 'package:geopolitica/services/game/game_controller.dart';
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+sim.CountryState country(String id, {double gdp = 1000}) => sim.CountryState(
+  id: id,
+  name: id,
+  population: 50,
+  gdp: gdp,
+  taxRate: 0.28,
+  militaryShare: 0.02,
+  socialShare: 0.12,
+  intelShare: 0.005,
+  infraShare: 0.03,
+  debt: gdp * 0.4,
+  treasury: gdp * 0.2,
+  stability: 60,
+  infrastructure: 50,
+  tech: 5,
+  manpower: 0.5,
+  army: 100,
+);
+
+sim.RegionState region(
+  String id, {
+  required String owner,
+  bool capital = false,
+  String occupier = '',
+  List<String> neighbors = const [],
+}) => sim.RegionState(
+  id: id,
+  name: id,
+  countryId: owner,
+  ownerId: owner,
+  occupierId: occupier,
+  neighbors: neighbors,
+  troops: 10,
+  population: 10,
+  gdp: 100,
+  unrest: 0,
+  fortification: 0,
+  control: 100,
+  isCapital: capital,
+);
+
+void main() {
+  testWidgets('экран переговоров показывает условия и реакцию', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final war = sim.War.start(
+      attackerId: 'AAA',
+      defenderId: 'BBB',
+      startDay: 0,
+    );
+    final base = sim.WorldState(
+      seed: 42,
+      day: 3,
+      playerCountryId: 'AAA',
+      countries: {
+        'AAA': country('AAA', gdp: 5000),
+        'BBB': country('BBB', gdp: 500),
+      },
+      regions: {
+        'AAA-1': region('AAA-1', owner: 'AAA', capital: true),
+        'BBB-1': region(
+          'BBB-1',
+          owner: 'BBB',
+          occupier: 'AAA',
+          neighbors: ['AAA-1'],
+        ),
+        'BBB-2': region('BBB-2', owner: 'BBB', capital: true),
+      },
+      news: const [],
+      config: sim.EconomyConfig.defaults,
+      influence: 10,
+      wars: [war],
+    );
+    final state = sim.openPeaceNegotiation(base, war.id);
+    final session = state.negotiations.single;
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: NegotiationSheet(controller: controller, sessionId: session.id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Переговоры: BBB'), findsOneWidget);
+    expect(find.text('НАШИ УСЛОВИЯ'), findsOneWidget);
+    expect(find.text('РЕАКЦИЯ'), findsOneWidget);
+    expect(find.text('Отправить'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Отправить'), 300);
+    await tester.tap(find.text('Отправить'));
+    await tester.pumpAndSettle();
+
+    expect(controller.state.wars, isEmpty);
+  });
+}

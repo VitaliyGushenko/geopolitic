@@ -7,9 +7,11 @@ import 'diplomacy.dart';
 import 'economy.dart';
 import 'endgame.dart';
 import 'events.dart';
+import 'initiative.dart';
 import 'intel.dart';
 import 'memory.dart';
 import 'models.dart';
+import 'negotiation.dart';
 import 'newspaper.dart';
 import 'politics.dart';
 import 'pows.dart';
@@ -17,6 +19,7 @@ import 'projection.dart';
 import 'resources.dart';
 import 'tension.dart';
 import 'war.dart';
+import 'war_council.dart';
 import 'war_join.dart';
 
 class WorldTickResult {
@@ -189,8 +192,14 @@ WorldTickResult advanceDay(WorldState state) {
   next = advanceAllianceWarJoins(next);
   next = maybeAiOffensiveAllianceJoins(next);
   next = advanceAi(next);
+  next = advanceWarCouncils(next);
+  next = maybeCoalitionWar(next);
   next = advanceCivilWar(next);
   next = advanceInternalPolitics(next);
+  next = expireNegotiations(next);
+  if (next.day % 2 == 0) {
+    next = advancePostures(next);
+  }
   next = maybeTriggerEvent(next);
   next = maybeStartEventChain(next);
   next = advanceEventChains(next);

@@ -230,6 +230,14 @@ class _RegionInspectorSheet extends StatelessWidget {
                         value: controllerCountry?.name ?? region.controllerId,
                         danger: !isPlayer && region.isOccupied,
                       ),
+                      if (region.isOccupied)
+                        _Metric(
+                          label: 'Закрепление',
+                          value:
+                              '${region.control.toStringAsFixed(0)}%'
+                              '${region.isConsolidated ? '' : ' · не закреплён'}',
+                          danger: !region.isConsolidated,
+                        ),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -275,7 +283,8 @@ class _RegionInspectorSheet extends StatelessWidget {
                           FilledButton.tonalIcon(
                             onPressed: () {
                               controller.reconstructRegion(region.id);
-                              final updated = controller.state.regions[region.id];
+                              final updated =
+                                  controller.state.regions[region.id];
                               _showMessage(
                                 context,
                                 updated == null
@@ -285,7 +294,10 @@ class _RegionInspectorSheet extends StatelessWidget {
                                           'беженцы ${formatNumber(updated.refugees, digits: 2)} млн',
                               );
                             },
-                            icon: const Icon(Icons.construction_outlined, size: 18),
+                            icon: const Icon(
+                              Icons.construction_outlined,
+                              size: 18,
+                            ),
                             label: const Text('Восстановить'),
                           ),
                         if (onOpenEconomy != null)

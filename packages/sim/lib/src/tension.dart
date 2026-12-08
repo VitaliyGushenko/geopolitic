@@ -6,6 +6,7 @@ import 'decisions.dart';
 import 'diplomacy.dart';
 import 'mobilization.dart';
 import 'models.dart';
+import 'notes.dart';
 import 'rng.dart';
 import 'war.dart';
 
@@ -38,7 +39,8 @@ const double tensionMinConcentration = 1.5;
 const int troopWarningCooldownDays = 14;
 
 /// Сколько дней между новостями о напряжённости между странами ИИ.
-const int aiTensionNewsCooldownDays = 30;
+/// Сводка не должна превращаться в ежедневную ленту тревог.
+const int aiTensionNewsCooldownDays = 180;
 
 /// Какая доля войск уходит с границы при отводе.
 const double withdrawShare = 0.7;
@@ -453,9 +455,7 @@ WorldState maybeWarnPlayer(
   String countryId,
   BorderTension tension,
 ) {
-  if (state.pendingNote != null ||
-      state.pendingPeace != null ||
-      state.pendingEvent != null) {
+  if (state.pendingPeace != null || state.pendingEvent != null) {
     return state;
   }
   if (state.day < 3) return state;
@@ -495,9 +495,9 @@ WorldState maybeWarnPlayer(
     level: tension.level,
     text: text,
   );
-  final next = state.copyWith(
-    pendingNote: note,
-    warningDays: {...state.warningDays, key: state.day},
+  final next = enqueueNote(
+    state.copyWith(warningDays: {...state.warningDays, key: state.day}),
+    note,
   );
   return _withNews(
     next,
@@ -527,6 +527,7 @@ WorldState _noteAiTension(
         '${_countryName(state, tension.fromId)} стягивает войска к границе '
         '${_countryName(state, countryId)}: ${_troops(tension.troops)} '
         'против ${_troops(tension.opposing)}.',
+    importance: NewsImportance.minor,
   );
 }
 

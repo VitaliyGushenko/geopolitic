@@ -182,4 +182,59 @@ void main() {
     expect(controller.state.player.army, closeTo(armyBefore, 0.001));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('штаб войны показывает фронт и меняет приказ', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final base = warState();
+    final state = base.copyWith(
+      regions: {
+        ...base.regions,
+        'BBB-1': base.regions['BBB-1']!.copyWith(occupierId: ''),
+      },
+      fronts: [
+        sim.Front(
+          id: 'front-test',
+          countryId: 'AAA',
+          warId: base.wars.first.id,
+          name: 'Тестовый фронт',
+          regionIds: const ['AAA-1'],
+          createdDay: 0,
+        ),
+      ],
+    );
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(body: WarSheet(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Фронты · 1'), findsOneWidget);
+    expect(find.text('Тестовый фронт'), findsOneWidget);
+
+    await tester.tap(find.text('Обороняться'));
+    await tester.pumpAndSettle();
+    expect(controller.state.fronts.first.stance, sim.FrontStance.defend);
+
+    await tester.tap(find.textContaining('Атаковать'));
+    await tester.pumpAndSettle();
+    expect(find.text('Атака с фронта'), findsOneWidget);
+    expect(find.textContaining('В атаку'), findsOneWidget);
+
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -6,6 +6,7 @@ import '../../services/settings/feedback_service.dart';
 import '../common/format.dart';
 import '../common/country_flag.dart';
 import '../diplomacy/official_letter_dialog.dart';
+import '../diplomacy/negotiation_sheet.dart';
 import '../map/map_focus.dart';
 import '../war/region_exchange_dialog.dart';
 import '../war/pow_exchange_dialog.dart';
@@ -16,6 +17,7 @@ import 'world_conflicts_tab.dart';
 import 'world_dashboard_tab.dart';
 import 'world_diplomacy_tab.dart';
 import 'world_ranking_tab.dart';
+import 'war_room_sheet.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
 
@@ -158,6 +160,7 @@ class _WarSheetState extends State<WarSheet> {
 
   Widget _buildMyWarsList() {
     final wars = controller.activeWars;
+    final fronts = controller.playerFronts;
     final movements = controller.movementsOf(controller.state.playerCountryId)
       ..sort((a, b) => a.remainingDays.compareTo(b.remainingDays));
     return ListView(
@@ -171,6 +174,18 @@ class _WarSheetState extends State<WarSheet> {
             onClose: () => setState(() => _message = null),
           ),
           const SizedBox(height: 12),
+        ],
+        if (wars.isNotEmpty) ...[
+          FilledButton.icon(
+            onPressed: () => _openWarRoom(wars.first),
+            icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
+            label: const Text('Открыть штаб войны'),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (fronts.isNotEmpty) ...[
+          _buildFrontsSection(fronts),
+          const SizedBox(height: 14),
         ],
         if (movements.isNotEmpty) ...[
           _buildMovementSection(movements),
@@ -188,6 +203,242 @@ class _WarSheetState extends State<WarSheet> {
           ],
       ],
     );
+  }
+
+  Widget _buildFrontsSection(List<sim.Front> fronts) {
+    return _WarSection(
+      storageKey: 'fronts',
+      title: 'Фронты · ${fronts.length}',
+      icon: Icons.flag_outlined,
+      initiallyExpanded: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final front in fronts) ...[
+            _buildFrontCard(front),
+            if (front != fronts.last) const Divider(height: 16),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFrontCard(sim.Front front) {
+    final state = controller.state;
+    final war = controller.warById(front.warId);
+    final enemyId = war?.opponentLeaderOf(front.countryId) ?? '';
+    final enemyName = state.countries[enemyId]?.name ?? enemyId;
+    final troops = controller.frontTroops(front);
+    final targets = controller.frontAttackTargets(front);
+    final regions = front.regionIds
+        .map((id) => state.regions[id]?.name ?? id)
+        .take(3)
+        .join(', ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                front.name,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Text(
+              front.stance.label,
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.55),
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${front.regionIds.length} рег. · ${_num(troops, 1)} тыс. · '
+          '${enemyName.isEmpty ? 'без войны' : 'против $enemyName'}',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.55),
+            fontSize: 11,
+          ),
+        ),
+        if (regions.isNotEmpty)
+          Text(
+            regions,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.4),
+              fontSize: 10,
+            ),
+          ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final stance in sim.FrontStance.values)
+              ChoiceChip(
+                label: Text(stance.label, style: const TextStyle(fontSize: 11)),
+                selected: front.stance == stance,
+                onSelected: (_) {
+                  if (stance == sim.FrontStance.withdraw) {
+                    final outcome = controller.retreatFront(front.id);
+                    _showMessage(outcome.message, outcome.ok);
+                  } else {
+                    controller.setFrontStance(front.id, stance);
+                  }
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () {
+                final outcome = controller.reinforceFront(front);
+                _showMessage(outcome.message, outcome.ok);
+              },
+              icon: const Icon(Icons.add_circle_outline, size: 16),
+              label: const Text('Усилить'),
+            ),
+            FilledButton.icon(
+              onPressed: targets.isEmpty
+                  ? null
+                  : () => _openFrontAttack(front, targets),
+              icon: const Icon(Icons.gps_fixed, size: 16),
+              label: Text(
+                targets.isEmpty ? 'Нет целей' : 'Атаковать · ${targets.length}',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openFrontAttack(
+    sim.Front front,
+    List<sim.RegionState> targets,
+  ) async {
+    var targetId = targets.first.id;
+    var source = sim.frontSourceForTarget(controller.state, front, targetId);
+    var maxTroops = source?.troops ?? 0;
+    var troops = maxTroops;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setLocalState) {
+          final estimate = controller.frontBattleEstimate(
+            front,
+            targetId,
+            troops,
+          );
+          return AlertDialog(
+            title: const Text('Атака с фронта'),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: targetId,
+                    decoration: const InputDecoration(
+                      labelText: 'Цель',
+                      isDense: true,
+                    ),
+                    items: [
+                      for (final target in targets)
+                        DropdownMenuItem(
+                          value: target.id,
+                          child: Text(
+                            '${target.name} · ${_num(target.troops, 1)} тыс.',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setLocalState(() {
+                        targetId = value;
+                        source = sim.frontSourceForTarget(
+                          controller.state,
+                          front,
+                          targetId,
+                        );
+                        maxTroops = source?.troops ?? 0;
+                        troops = maxTroops;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'В атаку: ${_num(troops, 1)} из ${_num(maxTroops, 1)} тыс.',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  Slider(
+                    value: troops.clamp(0.0, maxTroops <= 0 ? 0.1 : maxTroops),
+                    min: 0,
+                    max: maxTroops <= 0 ? 0.1 : maxTroops,
+                    onChanged: maxTroops <= 0
+                        ? null
+                        : (value) => setLocalState(() => troops = value),
+                  ),
+                  if (estimate != null) ...[
+                    Text(
+                      'Шанс: ${estimate.winChance}% · потери '
+                      '~${_num(estimate.attackerLossEstimate, 1)} / '
+                      '~${_num(estimate.defenderLossEstimate, 1)} тыс.',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    if (estimate.reason != null)
+                      Text(
+                        estimate.reason!,
+                        style: const TextStyle(
+                          color: Color(0xFFC0392B),
+                          fontSize: 11,
+                        ),
+                      ),
+                  ] else
+                    const Text(
+                      'У цели нет закреплённых войск фронта.',
+                      style: TextStyle(color: Color(0xFFC0392B), fontSize: 11),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: estimate == null || !estimate.canAttack
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Атаковать'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (result != true || !mounted) return;
+    final outcome = controller.attackFromFront(
+      front.id,
+      targetId,
+      troops: troops,
+    );
+    _showMessage(outcome.message, outcome.ok && outcome.accepted);
   }
 
   Widget _buildMovementSection(List<sim.ArmyMovement> movements) {
@@ -304,6 +555,40 @@ class _WarSheetState extends State<WarSheet> {
     Navigator.of(context).pop(MapFocusRequest.war(war));
   }
 
+  Future<void> _openWarRoom(sim.War war) async {
+    final focus = await showModalBottomSheet<MapFocusRequest>(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => WarRoomSheet(
+        controller: controller,
+        mapEnabled: widget.mapEnabled,
+        initialWarId: war.id,
+      ),
+    );
+    if (focus != null && mounted) {
+      Navigator.of(context).pop(focus);
+    }
+  }
+
+  Future<void> _openNegotiation(sim.War war) async {
+    controller.openPeaceNegotiation(war.id);
+    sim.NegotiationSession? session;
+    for (final item in controller.negotiations) {
+      if (item.isOpen && item.warId == war.id) {
+        session = item;
+        break;
+      }
+    }
+    if (session == null || !mounted) return;
+    await showNegotiationSheet(
+      context,
+      controller: controller,
+      sessionId: session.id,
+    );
+  }
+
   void _showAllianceOnMap(sim.Alliance alliance) {
     if (!mounted) return;
     Navigator.of(context).pop(MapFocusRequest.alliance(alliance));
@@ -388,6 +673,15 @@ class _WarSheetState extends State<WarSheet> {
               _ScoreChip(score: score),
               if (widget.mapEnabled) ...[
                 const SizedBox(width: 4),
+                IconButton(
+                  onPressed: () => _openWarRoom(war),
+                  icon: const Icon(
+                    Icons.dashboard_customize_outlined,
+                    size: 18,
+                  ),
+                  tooltip: 'Штаб войны',
+                  visualDensity: VisualDensity.compact,
+                ),
                 IconButton(
                   onPressed: () => showArmyCompositionDialog(
                     context,
@@ -600,6 +894,7 @@ class _WarSheetState extends State<WarSheet> {
             icon: Icons.handshake_outlined,
             actionKey: const Key('peace-actions'),
             actions: [
+              _WarAction('Мирная конференция', () => _openNegotiation(war)),
               _WarAction(
                 'Белый мир',
                 () => _runPeace(
@@ -1187,6 +1482,7 @@ class _WarSection extends StatelessWidget {
     required this.child,
     this.actions = const [],
     this.actionKey,
+    this.initiallyExpanded = false,
   });
 
   final String storageKey;
@@ -1195,6 +1491,7 @@ class _WarSection extends StatelessWidget {
   final Widget child;
   final List<_WarAction> actions;
   final Key? actionKey;
+  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -1212,6 +1509,7 @@ class _WarSection extends StatelessWidget {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             key: PageStorageKey<String>(storageKey),
+            initiallyExpanded: initiallyExpanded,
             tilePadding: const EdgeInsets.symmetric(horizontal: 12),
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             leading: Icon(icon, size: 18, color: const Color(0xFF3D5AFE)),

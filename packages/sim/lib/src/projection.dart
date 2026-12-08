@@ -627,6 +627,7 @@ WorldState _resolveLanding(WorldState state, War war, ArmyMovement movement) {
             occupierId: attacker.id,
             troops: attackerSurvivors,
             unrest: math.min(100.0, region.unrest + 12),
+            control: 35,
           )
         : region.copyWith(troops: defenderSurvivors),
   );

@@ -1258,6 +1258,7 @@ class RegionState {
     this.separatism = 0,
     this.rebelControl = false,
     this.rebelStrength = 0,
+    this.control = 100,
   });
 
   final String id;
@@ -1327,6 +1328,16 @@ class RegionState {
   /// Сила повстанцев в регионе: 0–100.
   final double rebelStrength;
 
+  /// Насколько прочно контролирующая сторона удерживает регион: 0–100.
+  ///
+  /// Свежезахваченный регион начинается с низкого контроля. Пока контроль
+  /// ниже 60, регион не считается закреплённым: он хуже снабжается, даёт
+  /// меньше военного счёта и не может служить надёжной базой для наступления.
+  final double control;
+
+  /// Регион закреплён за контролирующей стороной.
+  bool get isConsolidated => control >= 60;
+
   /// Лояльность региону власти: обратная величина сепаратизма.
   double get loyalty => (100 - separatism).clamp(0.0, 100.0);
 
@@ -1359,6 +1370,7 @@ class RegionState {
     double? separatism,
     bool? rebelControl,
     double? rebelStrength,
+    double? control,
   }) {
     return RegionState(
       id: id,
@@ -1387,6 +1399,7 @@ class RegionState {
       separatism: separatism ?? this.separatism,
       rebelControl: rebelControl ?? this.rebelControl,
       rebelStrength: rebelStrength ?? this.rebelStrength,
+      control: control ?? this.control,
     );
   }
 
@@ -1417,6 +1430,7 @@ class RegionState {
     'separatism': separatism,
     'rebelControl': rebelControl,
     'rebelStrength': rebelStrength,
+    'control': control,
   };
 
   factory RegionState.fromJson(Map<String, dynamic> json) {
@@ -1452,6 +1466,9 @@ class RegionState {
       separatism: _asDouble(json['separatism']).clamp(0.0, 100.0),
       rebelControl: json['rebelControl'] == true,
       rebelStrength: _asDouble(json['rebelStrength']).clamp(0.0, 100.0),
+      control: json['control'] is num
+          ? _asDouble(json['control']).clamp(0.0, 100.0)
+          : 100,
     );
   }
 }
@@ -2644,6 +2661,810 @@ class WarGoal {
   }
 }
 
+/// Приказ фронта. Игрок и ИИ используют одни и те же приказы.
+enum FrontStance {
+  attack('attack', 'Наступать'),
+  defend('defend', 'Обороняться'),
+  hold('hold', 'Держать'),
+  withdraw('withdraw', 'Отойти');
+
+  const FrontStance(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static FrontStance fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return FrontStance.attack;
+  }
+}
+
+/// Постоянный фронт: группа регионов с приказом и целью.
+class Front {
+  const Front({
+    required this.id,
+    required this.countryId,
+    required this.name,
+    required this.regionIds,
+    this.warId = '',
+    this.objectiveRegionId = '',
+    this.stance = FrontStance.attack,
+    required this.createdDay,
+    this.lastOperationDay = -1,
+  });
+
+  final String id;
+  final String countryId;
+
+  /// Война, к которой относится фронт; пусто — фронт на случай угрозы.
+  final String warId;
+  final String name;
+  final List<String> regionIds;
+  final String objectiveRegionId;
+  final FrontStance stance;
+  final int createdDay;
+  final int lastOperationDay;
+
+  bool get isActive => regionIds.isNotEmpty;
+
+  Front copyWith({
+    String? name,
+    List<String>? regionIds,
+    String? warId,
+    String? objectiveRegionId,
+    FrontStance? stance,
+    int? lastOperationDay,
+  }) {
+    return Front(
+      id: id,
+      countryId: countryId,
+      name: name ?? this.name,
+      regionIds: regionIds ?? this.regionIds,
+      warId: warId ?? this.warId,
+      objectiveRegionId: objectiveRegionId ?? this.objectiveRegionId,
+      stance: stance ?? this.stance,
+      createdDay: createdDay,
+      lastOperationDay: lastOperationDay ?? this.lastOperationDay,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'countryId': countryId,
+    'warId': warId,
+    'name': name,
+    'regionIds': regionIds,
+    'objectiveRegionId': objectiveRegionId,
+    'stance': stance.code,
+    'createdDay': createdDay,
+    'lastOperationDay': lastOperationDay,
+  };
+
+  factory Front.fromJson(Map<String, dynamic> json) {
+    final id = json['id']?.toString() ?? '';
+    final countryId = json['countryId']?.toString() ?? '';
+    if (id.isEmpty || countryId.isEmpty) {
+      throw const FormatException('Фронт без идентификатора или страны');
+    }
+    final rawRegions = json['regionIds'];
+    return Front(
+      id: id,
+      countryId: countryId,
+      warId: json['warId']?.toString() ?? '',
+      name: json['name']?.toString() ?? 'Фронт',
+      regionIds: rawRegions is List
+          ? rawRegions.map((value) => value.toString()).toList(growable: false)
+          : const [],
+      objectiveRegionId: json['objectiveRegionId']?.toString() ?? '',
+      stance: FrontStance.fromCode(json['stance']?.toString()),
+      createdDay: _asInt(json['createdDay']),
+      lastOperationDay: _asInt(json['lastOperationDay'], -1),
+    );
+  }
+}
+
+/// Что можно обменять в сделке.
+enum DealItemType {
+  regionTransfer('region', 'Передача региона'),
+  cash('cash', 'Деньги'),
+  reparations('reparations', 'Репарации'),
+  demilitarization('demilitarization', 'Демилитаризация'),
+  regimeChange('regime', 'Смена режима'),
+  prisonerExchange('pow_exchange', 'Обмен пленными'),
+  prisonerRelease('pow_release', 'Освобождение пленных'),
+  sanctionLift('sanction_lift', 'Снятие санкций'),
+  sanctionImpose('sanction_impose', 'Введение санкций'),
+  treaty('treaty', 'Договор'),
+  ceasefire('ceasefire', 'Прекращение огня'),
+  whitePeace('white_peace', 'Белый мир'),
+  recognition('recognition', 'Признание');
+
+  const DealItemType(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static DealItemType fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return DealItemType.cash;
+  }
+}
+
+class DealItem {
+  const DealItem({
+    required this.type,
+    required this.fromId,
+    required this.toId,
+    this.regionId = '',
+    this.amount = 0,
+    this.treatyCode = '',
+    this.count = 0,
+    this.durationDays = 0,
+  });
+
+  final DealItemType type;
+  final String fromId;
+  final String toId;
+  final String regionId;
+  final double amount;
+  final String treatyCode;
+
+  /// Пленные или иной счётный ресурс, тыс.
+  final double count;
+  final int durationDays;
+
+  Map<String, dynamic> toJson() => {
+    'type': type.code,
+    'fromId': fromId,
+    'toId': toId,
+    'regionId': regionId,
+    'amount': amount,
+    'treatyCode': treatyCode,
+    'count': count,
+    'durationDays': durationDays,
+  };
+
+  factory DealItem.fromJson(Map<String, dynamic> json) => DealItem(
+    type: DealItemType.fromCode(json['type']?.toString()),
+    fromId: json['fromId']?.toString() ?? '',
+    toId: json['toId']?.toString() ?? '',
+    regionId: json['regionId']?.toString() ?? '',
+    amount: _asDouble(json['amount']),
+    treatyCode: json['treatyCode']?.toString() ?? '',
+    count: _asDouble(json['count']),
+    durationDays: _asInt(json['durationDays']),
+  );
+}
+
+class Deal {
+  const Deal({
+    required this.id,
+    required this.context,
+    required this.items,
+    required this.createdDay,
+    this.warId = '',
+  });
+
+  final String id;
+  final NegotiationContext context;
+  final List<DealItem> items;
+  final int createdDay;
+  final String warId;
+
+  Deal copyWith({List<DealItem>? items, int? createdDay}) => Deal(
+    id: id,
+    context: context,
+    items: items ?? this.items,
+    createdDay: createdDay ?? this.createdDay,
+    warId: warId,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'context': context.code,
+    'items': [for (final item in items) item.toJson()],
+    'createdDay': createdDay,
+    'warId': warId,
+  };
+
+  factory Deal.fromJson(Map<String, dynamic> json) {
+    final raw = json['items'];
+    return Deal(
+      id: json['id']?.toString() ?? 'deal',
+      context: NegotiationContext.fromCode(json['context']?.toString()),
+      items: raw is List
+          ? [
+              for (final item in raw)
+                if (item is Map<String, dynamic>) DealItem.fromJson(item),
+            ]
+          : const [],
+      createdDay: _asInt(json['createdDay']),
+      warId: json['warId']?.toString() ?? '',
+    );
+  }
+}
+
+enum NegotiationContext {
+  peace('peace', 'Мир'),
+  treaty('treaty', 'Договор'),
+  alliance('alliance', 'Союз'),
+  ultimatum('ultimatum', 'Ультиматум'),
+  pow('pow', 'Пленные'),
+  sanctions('sanctions', 'Санкции');
+
+  const NegotiationContext(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static NegotiationContext fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return NegotiationContext.peace;
+  }
+}
+
+enum NegotiationStatus {
+  open('open'),
+  accepted('accepted'),
+  rejected('rejected'),
+  expired('expired'),
+  withdrawn('withdrawn');
+
+  const NegotiationStatus(this.code);
+
+  final String code;
+
+  static NegotiationStatus fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return NegotiationStatus.open;
+  }
+}
+
+class NegotiationSession {
+  const NegotiationSession({
+    required this.id,
+    required this.context,
+    required this.initiatorId,
+    required this.responderId,
+    required this.deal,
+    required this.createdDay,
+    required this.deadlineDay,
+    this.warId = '',
+    this.round = 1,
+    this.maxRounds = 4,
+    this.leverage = 1,
+    this.style = 'balanced',
+    this.redLines = const [],
+    this.history = const [],
+    this.status = NegotiationStatus.open,
+    this.seed = 0,
+  });
+
+  final String id;
+  final NegotiationContext context;
+  final String initiatorId;
+  final String responderId;
+  final Deal deal;
+  final int createdDay;
+  final int deadlineDay;
+  final String warId;
+  final int round;
+  final int maxRounds;
+  final double leverage;
+  final String style;
+  final List<String> redLines;
+  final List<Deal> history;
+  final NegotiationStatus status;
+  final int seed;
+
+  bool get isOpen => status == NegotiationStatus.open;
+
+  NegotiationSession copyWith({
+    Deal? deal,
+    int? round,
+    int? deadlineDay,
+    double? leverage,
+    String? style,
+    List<String>? redLines,
+    List<Deal>? history,
+    NegotiationStatus? status,
+  }) {
+    return NegotiationSession(
+      id: id,
+      context: context,
+      initiatorId: initiatorId,
+      responderId: responderId,
+      deal: deal ?? this.deal,
+      createdDay: createdDay,
+      deadlineDay: deadlineDay ?? this.deadlineDay,
+      warId: warId,
+      round: round ?? this.round,
+      maxRounds: maxRounds,
+      leverage: leverage ?? this.leverage,
+      style: style ?? this.style,
+      redLines: redLines ?? this.redLines,
+      history: history ?? this.history,
+      status: status ?? this.status,
+      seed: seed,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'context': context.code,
+    'initiatorId': initiatorId,
+    'responderId': responderId,
+    'deal': deal.toJson(),
+    'createdDay': createdDay,
+    'deadlineDay': deadlineDay,
+    'warId': warId,
+    'round': round,
+    'maxRounds': maxRounds,
+    'leverage': leverage,
+    'style': style,
+    'redLines': redLines,
+    'history': [for (final item in history) item.toJson()],
+    'status': status.code,
+    'seed': seed,
+  };
+
+  factory NegotiationSession.fromJson(Map<String, dynamic> json) {
+    final rawDeal = json['deal'];
+    final rawHistory = json['history'];
+    return NegotiationSession(
+      id: json['id']?.toString() ?? 'session',
+      context: NegotiationContext.fromCode(json['context']?.toString()),
+      initiatorId: json['initiatorId']?.toString() ?? '',
+      responderId: json['responderId']?.toString() ?? '',
+      deal: rawDeal is Map<String, dynamic>
+          ? Deal.fromJson(rawDeal)
+          : Deal(
+              id: 'empty',
+              context: NegotiationContext.peace,
+              items: const [],
+              createdDay: _asInt(json['createdDay']),
+            ),
+      createdDay: _asInt(json['createdDay']),
+      deadlineDay: _asInt(json['deadlineDay']),
+      warId: json['warId']?.toString() ?? '',
+      round: _asInt(json['round'], 1).clamp(1, 20),
+      maxRounds: _asInt(json['maxRounds'], 4).clamp(1, 20),
+      leverage: _asDouble(json['leverage']).clamp(0.2, 3.0),
+      style: json['style']?.toString() ?? 'balanced',
+      redLines: (json['redLines'] is List)
+          ? (json['redLines'] as List)
+                .map((item) => item.toString())
+                .toList(growable: false)
+          : const [],
+      history: rawHistory is List
+          ? [
+              for (final item in rawHistory)
+                if (item is Map<String, dynamic>) Deal.fromJson(item),
+            ]
+          : const [],
+      status: NegotiationStatus.fromCode(json['status']?.toString()),
+      seed: _asInt(json['seed']),
+    );
+  }
+}
+
+/// Стадия внешнеполитического давления.
+enum ForeignPostureStage {
+  watch('watch', 'Наблюдение'),
+  demand('demand', 'Требование'),
+  ultimatum('ultimatum', 'Ультиматум'),
+  sanctions('sanctions', 'Санкции'),
+  pressure('pressure', 'Военное давление'),
+  war('war', 'Война');
+
+  const ForeignPostureStage(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static ForeignPostureStage fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return ForeignPostureStage.watch;
+  }
+}
+
+/// Публичный курс страны по отношению к другой стране.
+class ForeignPolicyPosture {
+  const ForeignPolicyPosture({
+    required this.id,
+    required this.countryId,
+    required this.targetId,
+    required this.stage,
+    required this.goal,
+    required this.createdDay,
+    this.evidence = const [],
+    this.confidence = 50,
+    this.nextReviewDay = 0,
+    this.lastActionDay = -1,
+  });
+
+  final String id;
+  final String countryId;
+  final String targetId;
+  final ForeignPostureStage stage;
+  final String goal;
+  final List<String> evidence;
+  final int confidence;
+  final int createdDay;
+  final int nextReviewDay;
+  final int lastActionDay;
+
+  ForeignPolicyPosture copyWith({
+    ForeignPostureStage? stage,
+    String? goal,
+    List<String>? evidence,
+    int? confidence,
+    int? nextReviewDay,
+    int? lastActionDay,
+  }) {
+    return ForeignPolicyPosture(
+      id: id,
+      countryId: countryId,
+      targetId: targetId,
+      stage: stage ?? this.stage,
+      goal: goal ?? this.goal,
+      evidence: evidence ?? this.evidence,
+      confidence: confidence ?? this.confidence,
+      createdDay: createdDay,
+      nextReviewDay: nextReviewDay ?? this.nextReviewDay,
+      lastActionDay: lastActionDay ?? this.lastActionDay,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'countryId': countryId,
+    'targetId': targetId,
+    'stage': stage.code,
+    'goal': goal,
+    'evidence': evidence,
+    'confidence': confidence,
+    'createdDay': createdDay,
+    'nextReviewDay': nextReviewDay,
+    'lastActionDay': lastActionDay,
+  };
+
+  factory ForeignPolicyPosture.fromJson(Map<String, dynamic> json) {
+    final id = json['id']?.toString() ?? '';
+    final countryId = json['countryId']?.toString() ?? '';
+    final targetId = json['targetId']?.toString() ?? '';
+    if (id.isEmpty || countryId.isEmpty || targetId.isEmpty) {
+      throw const FormatException('Некорректный внешнеполитический курс');
+    }
+    return ForeignPolicyPosture(
+      id: id,
+      countryId: countryId,
+      targetId: targetId,
+      stage: ForeignPostureStage.fromCode(json['stage']?.toString()),
+      goal: json['goal']?.toString() ?? '',
+      evidence: (json['evidence'] is List)
+          ? (json['evidence'] as List)
+                .map((item) => item.toString())
+                .toList(growable: false)
+          : const [],
+      confidence: _asInt(json['confidence']).clamp(0, 100),
+      createdDay: _asInt(json['createdDay']),
+      nextReviewDay: _asInt(json['nextReviewDay']),
+      lastActionDay: _asInt(json['lastActionDay'], -1),
+    );
+  }
+}
+
+enum InitiativeKind {
+  demand('demand', 'Требование'),
+  offer('offer', 'Предложение'),
+  warning('warning', 'Предупреждение'),
+  request('request', 'Просьба');
+
+  const InitiativeKind(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static InitiativeKind fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return InitiativeKind.demand;
+  }
+}
+
+enum InitiativeStatus {
+  open('open'),
+  accepted('accepted'),
+  refused('refused'),
+  expired('expired'),
+  countered('countered');
+
+  const InitiativeStatus(this.code);
+
+  final String code;
+
+  static InitiativeStatus fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return InitiativeStatus.open;
+  }
+}
+
+/// Инициатива ИИ игроку: требование, предложение, предупреждение или просьба.
+class AiInitiative {
+  const AiInitiative({
+    required this.id,
+    required this.fromId,
+    required this.toId,
+    required this.kind,
+    required this.title,
+    required this.body,
+    required this.createdDay,
+    required this.deadlineDay,
+    this.deal,
+    this.postureId = '',
+    this.status = InitiativeStatus.open,
+  });
+
+  final String id;
+  final String fromId;
+  final String toId;
+  final InitiativeKind kind;
+  final String title;
+  final String body;
+  final int createdDay;
+  final int deadlineDay;
+  final Deal? deal;
+  final String postureId;
+  final InitiativeStatus status;
+
+  bool get isOpen => status == InitiativeStatus.open;
+
+  AiInitiative copyWith({InitiativeStatus? status}) => AiInitiative(
+    id: id,
+    fromId: fromId,
+    toId: toId,
+    kind: kind,
+    title: title,
+    body: body,
+    createdDay: createdDay,
+    deadlineDay: deadlineDay,
+    deal: deal,
+    postureId: postureId,
+    status: status ?? this.status,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'fromId': fromId,
+    'toId': toId,
+    'kind': kind.code,
+    'title': title,
+    'body': body,
+    'createdDay': createdDay,
+    'deadlineDay': deadlineDay,
+    'deal': deal?.toJson(),
+    'postureId': postureId,
+    'status': status.code,
+  };
+
+  factory AiInitiative.fromJson(Map<String, dynamic> json) {
+    final id = json['id']?.toString() ?? '';
+    final fromId = json['fromId']?.toString() ?? '';
+    final toId = json['toId']?.toString() ?? '';
+    if (id.isEmpty || fromId.isEmpty || toId.isEmpty) {
+      throw const FormatException('Некорректная инициатива ИИ');
+    }
+    final rawDeal = json['deal'];
+    return AiInitiative(
+      id: id,
+      fromId: fromId,
+      toId: toId,
+      kind: InitiativeKind.fromCode(json['kind']?.toString()),
+      title: json['title']?.toString() ?? '',
+      body: json['body']?.toString() ?? '',
+      createdDay: _asInt(json['createdDay']),
+      deadlineDay: _asInt(json['deadlineDay']),
+      deal: rawDeal is Map<String, dynamic> ? Deal.fromJson(rawDeal) : null,
+      postureId: json['postureId']?.toString() ?? '',
+      status: InitiativeStatus.fromCode(json['status']?.toString()),
+    );
+  }
+}
+
+/// Временная коалиция против слишком сильной страны.
+class Coalition {
+  const Coalition({
+    required this.id,
+    required this.name,
+    required this.leaderId,
+    required this.members,
+    required this.targetId,
+    required this.createdDay,
+    this.goal = 'contain',
+    this.active = true,
+  });
+
+  final String id;
+  final String name;
+  final String leaderId;
+  final List<String> members;
+  final String targetId;
+  final int createdDay;
+  final String goal;
+  final bool active;
+
+  Coalition copyWith({List<String>? members, bool? active}) => Coalition(
+    id: id,
+    name: name,
+    leaderId: leaderId,
+    members: members ?? this.members,
+    targetId: targetId,
+    createdDay: createdDay,
+    goal: goal,
+    active: active ?? this.active,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'leaderId': leaderId,
+    'members': members,
+    'targetId': targetId,
+    'createdDay': createdDay,
+    'goal': goal,
+    'active': active,
+  };
+
+  factory Coalition.fromJson(Map<String, dynamic> json) {
+    final id = json['id']?.toString() ?? '';
+    final targetId = json['targetId']?.toString() ?? '';
+    if (id.isEmpty || targetId.isEmpty) {
+      throw const FormatException('Некорректная коалиция');
+    }
+    return Coalition(
+      id: id,
+      name: json['name']?.toString() ?? 'Коалиция',
+      leaderId: json['leaderId']?.toString() ?? '',
+      members: (json['members'] is List)
+          ? (json['members'] as List)
+                .map((item) => item.toString())
+                .toList(growable: false)
+          : const [],
+      targetId: targetId,
+      createdDay: _asInt(json['createdDay']),
+      goal: json['goal']?.toString() ?? 'contain',
+      active: json['active'] != false,
+    );
+  }
+}
+
+/// Военный совет союзников: совместная цель и согласование мира.
+class WarCouncil {
+  const WarCouncil({
+    required this.id,
+    required this.warId,
+    required this.leaderId,
+    required this.members,
+    required this.createdDay,
+    this.goalType = WarGoalType.territory,
+    this.goalRegionId = '',
+    this.goalText = '',
+    this.goalVotes = const {},
+    this.peaceVotes = const {},
+    this.goalApproved = false,
+    this.lastVoteDay = -1,
+  });
+
+  final String id;
+  final String warId;
+  final String leaderId;
+  final List<String> members;
+  final int createdDay;
+  final WarGoalType goalType;
+  final String goalRegionId;
+  final String goalText;
+  final Map<String, bool> goalVotes;
+  final Map<String, bool> peaceVotes;
+  final bool goalApproved;
+  final int lastVoteDay;
+
+  WarCouncil copyWith({
+    WarGoalType? goalType,
+    String? goalRegionId,
+    String? goalText,
+    Map<String, bool>? goalVotes,
+    Map<String, bool>? peaceVotes,
+    bool? goalApproved,
+    int? lastVoteDay,
+    List<String>? members,
+  }) {
+    return WarCouncil(
+      id: id,
+      warId: warId,
+      leaderId: leaderId,
+      members: members ?? this.members,
+      createdDay: createdDay,
+      goalType: goalType ?? this.goalType,
+      goalRegionId: goalRegionId ?? this.goalRegionId,
+      goalText: goalText ?? this.goalText,
+      goalVotes: goalVotes ?? this.goalVotes,
+      peaceVotes: peaceVotes ?? this.peaceVotes,
+      goalApproved: goalApproved ?? this.goalApproved,
+      lastVoteDay: lastVoteDay ?? this.lastVoteDay,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'warId': warId,
+    'leaderId': leaderId,
+    'members': members,
+    'createdDay': createdDay,
+    'goalType': goalType.name,
+    'goalRegionId': goalRegionId,
+    'goalText': goalText,
+    'goalVotes': goalVotes,
+    'peaceVotes': peaceVotes,
+    'goalApproved': goalApproved,
+    'lastVoteDay': lastVoteDay,
+  };
+
+  factory WarCouncil.fromJson(Map<String, dynamic> json) {
+    final id = json['id']?.toString() ?? '';
+    final warId = json['warId']?.toString() ?? '';
+    if (id.isEmpty || warId.isEmpty) {
+      throw const FormatException('Некорректный военный совет');
+    }
+    Map<String, bool> readVotes(dynamic value) {
+      final result = <String, bool>{};
+      if (value is Map) {
+        for (final entry in value.entries) {
+          if (entry.value is bool) {
+            result[entry.key.toString()] = entry.value as bool;
+          }
+        }
+      }
+      return result;
+    }
+
+    return WarCouncil(
+      id: id,
+      warId: warId,
+      leaderId: json['leaderId']?.toString() ?? '',
+      members: (json['members'] is List)
+          ? (json['members'] as List)
+                .map((item) => item.toString())
+                .toList(growable: false)
+          : const [],
+      createdDay: _asInt(json['createdDay']),
+      goalType: WarGoalType.values.firstWhere(
+        (value) => value.name == json['goalType']?.toString(),
+        orElse: () => WarGoalType.territory,
+      ),
+      goalRegionId: json['goalRegionId']?.toString() ?? '',
+      goalText: json['goalText']?.toString() ?? '',
+      goalVotes: readVotes(json['goalVotes']),
+      peaceVotes: readVotes(json['peaceVotes']),
+      goalApproved: json['goalApproved'] == true,
+      lastVoteDay: _asInt(json['lastVoteDay'], -1),
+    );
+  }
+}
+
 class War {
   const War({
     required this.id,
@@ -3309,6 +4130,29 @@ class PendingNote {
   }
 }
 
+/// Важность записи журнала решений.
+///
+/// Стратегические записи (война, мир, союз, санкции, ультиматум) не должны
+/// вытесняться бытовыми — укреплениями, помощью и событиями. Именно по ним
+/// игрок понимает курс страны.
+enum DecisionImportance {
+  routine('routine', 0),
+  normal('normal', 1),
+  strategic('strategic', 2);
+
+  const DecisionImportance(this.code, this.weight);
+
+  final String code;
+  final int weight;
+
+  static DecisionImportance fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return DecisionImportance.normal;
+  }
+}
+
 /// Один фактор, которым ИИ объясняет своё решение.
 class AiDecisionFactor {
   const AiDecisionFactor(this.label, this.weight);
@@ -3339,6 +4183,7 @@ class AiDecisionRecord {
     required this.summary,
     this.targetId = '',
     this.factors = const [],
+    this.importance = DecisionImportance.normal,
   });
 
   final int day;
@@ -3350,6 +4195,11 @@ class AiDecisionRecord {
   final String summary;
   final List<AiDecisionFactor> factors;
 
+  /// Насколько запись важна для понимания курса страны.
+  final DecisionImportance importance;
+
+  bool get isStrategic => importance == DecisionImportance.strategic;
+
   Map<String, dynamic> toJson() => {
     'day': day,
     'countryId': countryId,
@@ -3357,6 +4207,7 @@ class AiDecisionRecord {
     'targetId': targetId,
     'summary': summary,
     'factors': [for (final factor in factors) factor.toJson()],
+    'importance': importance.code,
   };
 
   factory AiDecisionRecord.fromJson(Map<String, dynamic> json) {
@@ -3376,6 +4227,7 @@ class AiDecisionRecord {
       targetId: json['targetId']?.toString() ?? '',
       summary: json['summary']?.toString() ?? '',
       factors: factors,
+      importance: DecisionImportance.fromCode(json['importance']?.toString()),
     );
   }
 }
@@ -3620,6 +4472,12 @@ class WorldState {
     this.intelEffects = const [],
     this.wars = const [],
     this.alliances = const [],
+    this.fronts = const [],
+    this.negotiations = const [],
+    this.postures = const [],
+    this.initiatives = const [],
+    this.coalitions = const [],
+    this.warCouncils = const [],
     this.movements = const [],
     this.pows = const [],
     this.powReturns = const [],
@@ -3629,6 +4487,7 @@ class WorldState {
     this.pendingEvent,
     this.pendingPeace,
     this.pendingNote,
+    this.noteQueue = const [],
     this.warningDays = const {},
     this.recentEvents = const [],
     this.tutorialDone = true,
@@ -3697,6 +4556,24 @@ class WorldState {
   /// Торговые и военные союзы мира.
   final List<Alliance> alliances;
 
+  /// Постоянные фронты игрока и стран ИИ.
+  final List<Front> fronts;
+
+  /// Активные и недавние переговорные сессии.
+  final List<NegotiationSession> negotiations;
+
+  /// Публичные курсы стран по отношению друг к другу.
+  final List<ForeignPolicyPosture> postures;
+
+  /// Инициативы ИИ игроку.
+  final List<AiInitiative> initiatives;
+
+  /// Временные коалиции против гегемона.
+  final List<Coalition> coalitions;
+
+  /// Военные советы союзников.
+  final List<WarCouncil> warCouncils;
+
   /// Колонны войск в пути: игрока и всех стран ИИ.
   final List<ArmyMovement> movements;
 
@@ -3723,6 +4600,10 @@ class WorldState {
 
   /// Официальное письмо от ИИ, ожидающее ответа игрока.
   final PendingNote? pendingNote;
+
+  /// Письма, которые ждут своей очереди. Одно активное письмо больше не
+  /// блокирует остальные: следующее поднимается после ответа на текущее.
+  final List<PendingNote> noteQueue;
 
   /// Дни последних предупреждений о войсках: ключ `AAA|BBB` → день.
   final Map<String, int> warningDays;
@@ -3784,6 +4665,12 @@ class WorldState {
     List<IntelEffect>? intelEffects,
     List<War>? wars,
     List<Alliance>? alliances,
+    List<Front>? fronts,
+    List<NegotiationSession>? negotiations,
+    List<ForeignPolicyPosture>? postures,
+    List<AiInitiative>? initiatives,
+    List<Coalition>? coalitions,
+    List<WarCouncil>? warCouncils,
     List<ArmyMovement>? movements,
     List<PowCohort>? pows,
     List<PowReturn>? powReturns,
@@ -3796,6 +4683,7 @@ class WorldState {
     bool clearPendingPeace = false,
     PendingNote? pendingNote,
     bool clearPendingNote = false,
+    List<PendingNote>? noteQueue,
     Map<String, int>? warningDays,
     List<String>? recentEvents,
     bool? tutorialDone,
@@ -3807,6 +4695,14 @@ class WorldState {
     bool? gameEndAcknowledged,
     int? schemaVersion,
   }) {
+    final queue = noteQueue ?? this.noteQueue;
+    final promoted = clearPendingNote && queue.isNotEmpty;
+    final currentNote = clearPendingNote
+        ? (promoted ? queue.first : null)
+        : (pendingNote ?? this.pendingNote);
+    final nextQueue = clearPendingNote
+        ? (promoted ? queue.sublist(1) : const <PendingNote>[])
+        : queue;
     return WorldState(
       seed: seed ?? this.seed,
       day: day ?? this.day,
@@ -3830,6 +4726,12 @@ class WorldState {
       intelEffects: intelEffects ?? this.intelEffects,
       wars: wars ?? this.wars,
       alliances: alliances ?? this.alliances,
+      fronts: fronts ?? this.fronts,
+      negotiations: negotiations ?? this.negotiations,
+      postures: postures ?? this.postures,
+      initiatives: initiatives ?? this.initiatives,
+      coalitions: coalitions ?? this.coalitions,
+      warCouncils: warCouncils ?? this.warCouncils,
       movements: movements ?? this.movements,
       pows: pows ?? this.pows,
       powReturns: powReturns ?? this.powReturns,
@@ -3842,7 +4744,8 @@ class WorldState {
       pendingPeace: clearPendingPeace
           ? null
           : pendingPeace ?? this.pendingPeace,
-      pendingNote: clearPendingNote ? null : pendingNote ?? this.pendingNote,
+      pendingNote: currentNote,
+      noteQueue: nextQueue,
       warningDays: warningDays ?? this.warningDays,
       recentEvents: recentEvents ?? this.recentEvents,
       tutorialDone: tutorialDone ?? this.tutorialDone,
@@ -3883,6 +4786,12 @@ class WorldState {
     'intelEffects': [for (final effect in intelEffects) effect.toJson()],
     'wars': [for (final war in wars) war.toJson()],
     'alliances': [for (final alliance in alliances) alliance.toJson()],
+    'fronts': [for (final front in fronts) front.toJson()],
+    'negotiations': [for (final session in negotiations) session.toJson()],
+    'postures': [for (final posture in postures) posture.toJson()],
+    'initiatives': [for (final initiative in initiatives) initiative.toJson()],
+    'coalitions': [for (final coalition in coalitions) coalition.toJson()],
+    'warCouncils': [for (final council in warCouncils) council.toJson()],
     'movements': [for (final movement in movements) movement.toJson()],
     'pows': [for (final pow in pows) pow.toJson()],
     'powReturns': [for (final item in powReturns) item.toJson()],
@@ -3892,6 +4801,7 @@ class WorldState {
     'pendingEvent': pendingEvent?.toJson(),
     'pendingPeace': pendingPeace?.toJson(),
     'pendingNote': pendingNote?.toJson(),
+    'noteQueue': [for (final note in noteQueue) note.toJson()],
     'warningDays': warningDays,
     'recentEvents': recentEvents,
     'tutorialDone': tutorialDone,
@@ -4129,6 +5039,90 @@ class WorldState {
       }
     }
 
+    final fronts = <Front>[];
+    final rawFronts = json['fronts'];
+    if (rawFronts is List) {
+      for (final item in rawFronts) {
+        if (item is Map<String, dynamic>) {
+          try {
+            fronts.add(Front.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённый фронт.
+          }
+        }
+      }
+    }
+
+    final negotiations = <NegotiationSession>[];
+    final rawNegotiations = json['negotiations'];
+    if (rawNegotiations is List) {
+      for (final item in rawNegotiations) {
+        if (item is Map<String, dynamic>) {
+          try {
+            negotiations.add(NegotiationSession.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую переговорную сессию.
+          }
+        }
+      }
+    }
+
+    final postures = <ForeignPolicyPosture>[];
+    final rawPostures = json['postures'];
+    if (rawPostures is List) {
+      for (final item in rawPostures) {
+        if (item is Map<String, dynamic>) {
+          try {
+            postures.add(ForeignPolicyPosture.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённый курс.
+          }
+        }
+      }
+    }
+
+    final initiatives = <AiInitiative>[];
+    final rawInitiatives = json['initiatives'];
+    if (rawInitiatives is List) {
+      for (final item in rawInitiatives) {
+        if (item is Map<String, dynamic>) {
+          try {
+            initiatives.add(AiInitiative.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую инициативу.
+          }
+        }
+      }
+    }
+
+    final coalitions = <Coalition>[];
+    final rawCoalitions = json['coalitions'];
+    if (rawCoalitions is List) {
+      for (final item in rawCoalitions) {
+        if (item is Map<String, dynamic>) {
+          try {
+            coalitions.add(Coalition.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённую коалицию.
+          }
+        }
+      }
+    }
+
+    final warCouncils = <WarCouncil>[];
+    final rawWarCouncils = json['warCouncils'];
+    if (rawWarCouncils is List) {
+      for (final item in rawWarCouncils) {
+        if (item is Map<String, dynamic>) {
+          try {
+            warCouncils.add(WarCouncil.fromJson(item));
+          } on FormatException {
+            // Пропускаем повреждённый военный совет.
+          }
+        }
+      }
+    }
+
     final movements = <ArmyMovement>[];
     final rawMovements = json['movements'];
     if (rawMovements is List) {
@@ -4214,6 +5208,18 @@ class WorldState {
         // Пропускаем повреждённое письмо.
       }
     }
+    final noteQueue = <PendingNote>[];
+    final rawQueue = json['noteQueue'];
+    if (rawQueue is List) {
+      for (final item in rawQueue) {
+        if (item is! Map<String, dynamic>) continue;
+        try {
+          noteQueue.add(PendingNote.fromJson(item));
+        } on FormatException {
+          // Пропускаем повреждённое письмо в очереди.
+        }
+      }
+    }
 
     final warningDays = <String, int>{};
     final rawWarnings = json['warningDays'];
@@ -4280,10 +5286,16 @@ class WorldState {
       intelEffects: intelEffects,
       wars: wars,
       alliances: alliances,
+      fronts: fronts.take(200).toList(growable: false),
+      negotiations: negotiations.take(50).toList(growable: false),
+      postures: postures.take(50).toList(growable: false),
+      initiatives: initiatives.take(50).toList(growable: false),
+      coalitions: coalitions.take(20).toList(growable: false),
+      warCouncils: warCouncils.take(50).toList(growable: false),
       movements: movements.take(200).toList(growable: false),
       pows: pows.take(200).toList(growable: false),
       powReturns: powReturns.take(200).toList(growable: false),
-      aiDecisions: aiDecisions.take(1200).toList(growable: false),
+      aiDecisions: aiDecisions.take(2000).toList(growable: false),
       newspaperReadDay: _asInt(json['newspaperReadDay'], -1),
       aiDifficulty:
           AiDifficulty.fromCode(json['aiDifficulty']?.toString()) ??
@@ -4291,6 +5303,7 @@ class WorldState {
       pendingEvent: pendingEvent,
       pendingPeace: pendingPeace,
       pendingNote: pendingNote,
+      noteQueue: noteQueue,
       warningDays: warningDays,
       recentEvents: recentEvents,
       tutorialDone: json['tutorialDone'] != false,

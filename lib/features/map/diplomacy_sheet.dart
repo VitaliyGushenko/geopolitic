@@ -7,6 +7,7 @@ import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../diplomacy/official_letter_dialog.dart';
 import '../diplomacy/negotiation_dialog.dart';
+import '../diplomacy/negotiation_sheet.dart';
 import 'intel_section.dart';
 import 'map_data.dart';
 
@@ -337,6 +338,20 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       ),
                     ),
                   ],
+                  if (game.postureFrom(countryId) != null) ...[
+                    const SizedBox(height: 18),
+                    _SectionTitle('Намерения'),
+                    const SizedBox(height: 8),
+                    _buildPostureCard(game.postureFrom(countryId)!),
+                  ],
+                  if (game.coalitionAgainst(countryId) != null) ...[
+                    const SizedBox(height: 18),
+                    _SectionTitle('Коалиция против'),
+                    const SizedBox(height: 8),
+                    _buildCoalitionCard(
+                      game.coalitionAgainst(countryId)!,
+                    ),
+                  ],
                   if (game.aiDecisionsFor(countryId).isNotEmpty) ...[
                     const SizedBox(height: 18),
                     _SectionTitle('Последние решения'),
@@ -428,6 +443,45 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         ),
                         label: const Text('Осудить −15 · 1'),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Делегация: ${_money(game.improveRelationsCost)} · '
+                    'помощь: ${_money(game.aidCost)} · 1 влияние.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.5),
+                      fontSize: 10,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _SectionTitle('Переговоры'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (game.warWith(countryId) != null)
+                        FilledButton.icon(
+                          onPressed: () => _openPeaceConference(context),
+                          icon: const Icon(Icons.handshake_outlined, size: 18),
+                          label: const Text('Мирная конференция'),
+                        ),
+                      if (game.warWith(countryId) == null)
+                        OutlinedButton.icon(
+                          onPressed: () => _openUltimatum(context),
+                          icon: const Icon(Icons.gavel_outlined, size: 18),
+                          label: const Text('Ультиматум'),
+                        ),
+                      if (game.warWith(countryId) == null)
+                        OutlinedButton.icon(
+                          onPressed: () => _openTreatySession(context),
+                          icon: const Icon(
+                            Icons.description_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Сделка по договору'),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 18),
@@ -525,6 +579,78 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     );
     if (outcome == null || !context.mounted) return;
     await _run(context, outcome);
+  }
+
+  Widget _buildPostureCard(sim.ForeignPolicyPosture posture) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.text.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${posture.stage.label} · ${posture.goal}',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Уверенность: ${posture.confidence}%',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.55),
+              fontSize: 11,
+            ),
+          ),
+          if (posture.evidence.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            for (final evidence in posture.evidence)
+              Text(
+                '• $evidence',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.6),
+                  fontSize: 11,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCoalitionCard(sim.Coalition coalition) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.text.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${coalition.name} · ${coalition.members.length} участников',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            coalition.members
+                .take(6)
+                .map((id) => game.state.countries[id]?.name ?? id)
+                .join(', '),
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.55),
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildWantsCard() {
@@ -1067,6 +1193,73 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     );
   }
 
+  Future<void> _openPeaceConference(BuildContext context) async {
+    final war = game.warWith(countryId);
+    if (war == null) return;
+    game.openPeaceNegotiation(war.id);
+    sim.NegotiationSession? session;
+    for (final item in game.negotiations) {
+      if (item.isOpen && item.warId == war.id) {
+        session = item;
+        break;
+      }
+    }
+    if (session == null || !mounted) return;
+    await showNegotiationSheet(
+      context,
+      controller: game,
+      sessionId: session.id,
+    );
+  }
+
+  Future<void> _openTreatySession(BuildContext context) async {
+    var session = game.openNegotiationWith(countryId);
+    if (session == null) {
+      game.openTreatyNegotiation(countryId, sim.TreatyType.tradeAgreement);
+      for (final item in game.negotiations) {
+        if (item.isOpen &&
+            item.context == sim.NegotiationContext.treaty &&
+            item.responderId == countryId) {
+          session = item;
+          break;
+        }
+      }
+    }
+    if (session == null || !mounted) return;
+    await showNegotiationSheet(
+      context,
+      controller: game,
+      sessionId: session.id,
+    );
+  }
+
+  Future<void> _openUltimatum(BuildContext context) async {
+    var session = game.openNegotiationWith(countryId);
+    if (session == null) {
+      final deal = sim.Deal(
+        id: 'ultimatum|$countryId|${game.state.day}',
+        context: sim.NegotiationContext.ultimatum,
+        items: const [],
+        createdDay: game.state.day,
+      );
+      game.openUltimatum(countryId, deal);
+      for (final item in game.negotiations) {
+        if (item.isOpen &&
+            item.context == sim.NegotiationContext.ultimatum &&
+            item.responderId == countryId) {
+          session = item;
+          break;
+        }
+      }
+    }
+    if (session == null || !mounted) return;
+    await showNegotiationSheet(
+      context,
+      controller: game,
+      sessionId: session.id,
+    );
+  }
+
   Future<void> _confirmWar(BuildContext context) async {
     final name = game.state.countries[countryId]?.name ?? countryId;
     final playerId = game.state.playerCountryId;
@@ -1090,6 +1283,19 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
         : 'Противник значительно сильнее.';
 
     final cause = game.casusBelliFor(countryId);
+    final preview = game.warDeclarationPreview(countryId);
+    final frontRatio = preview.enemyFront > 0
+        ? preview.ownFront / preview.enemyFront
+        : null;
+    final frontAssessment = frontRatio == null
+        ? null
+        : frontRatio >= 1.5
+        ? 'На фронте у вас заметный перевес.'
+        : frontRatio >= 1.15
+        ? 'На фронте у вас небольшой перевес.'
+        : frontRatio >= 0.9
+        ? 'На фронте примерное равенство.'
+        : 'На фронте противник сильнее вас.';
     final defenderRegions =
         game.state.regions.values
             .where((region) => region.ownerId == countryId)
@@ -1109,7 +1315,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Ваша армия: ${_num(yourArmy, 0)} тыс.'),
+                Text('Вся армия: ${_num(yourArmy, 0)} тыс.'),
                 const SizedBox(height: 4),
                 Text(
                   known
@@ -1118,8 +1324,63 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
+                  'На общей границе: ${_num(preview.ownFront, 1)} тыс. '
+                  'против ${_num(preview.enemyFront, 1)} тыс.',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (frontAssessment != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    frontAssessment,
+                    style: TextStyle(
+                      color: preview.frontAdvantage
+                          ? const Color(0xFF1E8E5A)
+                          : const Color(0xFFC0392B),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+                if (preview.frontWarning != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    preview.frontWarning!,
+                    style: const TextStyle(
+                      color: Color(0xFFC0392B),
+                      fontSize: 12,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                Text(
                   'Военные союзники: у вас $yourAllies, у противника $enemyAllies',
                 ),
+                if (preview.enemyAllyNames.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'За противника могут вступить: '
+                    '${preview.enemyAllyNames.take(4).join(', ')}'
+                    '${preview.enemyAllyNames.length > 4 ? ' и другие' : ''}.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.6),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+                if (preview.expectedCondemnations > 0) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Ожидаемая реакция: ~${preview.expectedCondemnations} '
+                    'стран осудят'
+                    '${preview.expectedSanctions > 0 ? ', ~${preview.expectedSanctions} могут ввести санкции' : ''}.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.6),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Text(
                   assessment,

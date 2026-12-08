@@ -189,7 +189,9 @@ Future<void> _counterPeace(
   final options = <sim.PeaceOffer>[
     sim.PeaceOffer.whitePeace,
     if (score > 0) sim.PeaceOffer.reparations,
-    if (playerIsAttacker && score >= 50 && pending.cededRegionIds.isNotEmpty)
+    if (playerIsAttacker &&
+        score >= 50 &&
+        controller.annexableRegions(pending.warId).isNotEmpty)
       sim.PeaceOffer.annexOccupied,
     if (score > 0 &&
         (controller.exchangeableRegions(pending.warId).isNotEmpty ||

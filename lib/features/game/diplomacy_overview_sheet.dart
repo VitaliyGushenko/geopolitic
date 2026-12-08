@@ -8,9 +8,14 @@ import 'package:geopolitica/features/common/app_colors.dart';
 
 /// Сводка действующих договоров и санкций игрока.
 class DiplomacyOverviewSheet extends StatelessWidget {
-  const DiplomacyOverviewSheet({super.key, required this.controller});
+  const DiplomacyOverviewSheet({
+    super.key,
+    required this.controller,
+    this.onCountryTap,
+  });
 
   final GameController controller;
+  final ValueChanged<String>? onCountryTap;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +98,9 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                             '${state.countries[treaty.other(playerId)]?.name ?? treaty.other(playerId)} · '
                             '${_expiry(treaty.expiresDay)}',
                         color: const Color(0xFF1E8E5A),
+                        onTap: onCountryTap == null
+                            ? null
+                            : () => onCountryTap!(treaty.other(playerId)),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -111,6 +119,9 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                         subtitle:
                             '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
                         color: const Color(0xFFB26A00),
+                        onTap: onCountryTap == null
+                            ? null
+                            : () => onCountryTap!(sanction.targetId),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -129,6 +140,9 @@ class DiplomacyOverviewSheet extends StatelessWidget {
                         subtitle:
                             '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
                         color: const Color(0xFFC0392B),
+                        onTap: onCountryTap == null
+                            ? null
+                            : () => onCountryTap!(sanction.senderId),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -268,6 +282,7 @@ class _DiplomacyRow extends StatelessWidget {
     required this.subtitle,
     required this.color,
     this.flagCountryId,
+    this.onTap,
   });
 
   final IconData icon;
@@ -275,10 +290,11 @@ class _DiplomacyRow extends StatelessWidget {
   final String subtitle;
   final Color color;
   final String? flagCountryId;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final content = Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.text.withValues(alpha: 0.04),
@@ -320,8 +336,20 @@ class _DiplomacyRow extends StatelessWidget {
               ],
             ),
           ),
+          if (onTap != null)
+            Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: AppColors.text.withValues(alpha: 0.35),
+            ),
         ],
       ),
+    );
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: content,
     );
   }
 }

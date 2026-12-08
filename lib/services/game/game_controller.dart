@@ -289,6 +289,16 @@ class GameController extends ChangeNotifier {
 
   sim.PendingNote? get pendingNote => _state.pendingNote;
 
+  /// Сколько ещё писем ждёт ответа после текущего.
+  int get queuedNotes => _state.noteQueue.length;
+
+  /// Стоимость гуманитарной помощи и дипломатической делегации.
+  double get aidCost => _state.player.gdp * 0.001;
+
+  double get improveRelationsCost => _state.player.gdp * 0.0002;
+
+  int get warJoinInfluenceCost => 1;
+
   sim.NoteOutcome respondToNote({required bool withdraw}) {
     final outcome = sim.respondToNote(_state, withdraw: withdraw);
     _state = outcome.state;
@@ -553,6 +563,57 @@ class GameController extends ChangeNotifier {
           title: 'Официальное письмо',
           body: state.pendingNote!.text,
           actionLabel: 'Прочитать',
+        ),
+      );
+    }
+    for (final session in state.negotiations) {
+      if (!session.isOpen || session.responderId != playerId) continue;
+      final other =
+          state.countries[session.initiatorId]?.name ?? session.initiatorId;
+      items.add(
+        InboxItem(
+          id: 'negotiation-${session.id}',
+          kind: InboxKind.negotiation,
+          priority: session.context == sim.NegotiationContext.ultimatum
+              ? InboxPriority.critical
+              : InboxPriority.high,
+          title: session.context == sim.NegotiationContext.ultimatum
+              ? 'Ультиматум от $other'
+              : 'Переговоры с $other',
+          body:
+              '${session.context.label} · раунд ${session.round}/${session.maxRounds} · '
+              'до дня ${session.deadlineDay}.',
+          actionLabel: 'Открыть',
+        ),
+      );
+    }
+    for (final initiative in openInitiatives) {
+      final other =
+          state.countries[initiative.fromId]?.name ?? initiative.fromId;
+      items.add(
+        InboxItem(
+          id: 'initiative-${initiative.id}',
+          kind: InboxKind.initiative,
+          priority: initiative.kind == sim.InitiativeKind.demand
+              ? InboxPriority.critical
+              : InboxPriority.high,
+          title: '${initiative.kind.label} от $other',
+          body: initiative.body,
+          actionLabel: 'Ответить',
+        ),
+      );
+    }
+    for (final coalition in coalitionsAgainstPlayer) {
+      items.add(
+        InboxItem(
+          id: 'coalition-${coalition.id}',
+          kind: InboxKind.coalition,
+          priority: InboxPriority.high,
+          title: 'Коалиция против вас',
+          body:
+              '${coalition.members.length} стран объединились против вас. '
+              'Цель — сдерживание.',
+          actionLabel: 'Состав',
         ),
       );
     }
@@ -1008,6 +1069,15 @@ class GameController extends ChangeNotifier {
   sim.CasusBelli casusBelliFor(String other) =>
       sim.casusBelliFor(_state, _state.playerCountryId, other);
 
+  sim.WarDeclarationPreview warDeclarationPreview(String other) =>
+      sim.warDeclarationPreview(_state, _state.playerCountryId, other);
+
+  List<sim.RegionState> annexableRegions(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return const [];
+    return sim.annexableRegions(_state, war);
+  }
+
   sim.WarOutcome declareWar(
     String other, {
     sim.WarGoalType? goalType,
@@ -1206,6 +1276,8 @@ class GameController extends ChangeNotifier {
     String warId,
     String regionId, {
     String? sourceRegionId,
+    double? troops,
+    String frontId = '',
   }) {
     final war = sim.warById(_state, warId);
     if (war == null) {
@@ -1225,7 +1297,216 @@ class GameController extends ChangeNotifier {
       war,
       regionId,
       sourceRegionId: sourceRegionId,
+      troops: troops,
+      frontId: frontId,
     );
+  }
+
+  List<sim.Front> get playerFronts =>
+      sim.frontsOf(_state, _state.playerCountryId);
+
+  double frontTroops(sim.Front front) => sim.frontTroops(_state, front);
+
+  List<sim.RegionState> frontAttackTargets(sim.Front front) =>
+      sim.frontAttackTargets(_state, front);
+
+  sim.BattleEstimate? frontBattleEstimate(
+    sim.Front front,
+    String targetRegionId,
+    double troops,
+  ) {
+    final source = sim.frontSourceForTarget(_state, front, targetRegionId);
+    if (source == null) return null;
+    return battleEstimate(
+      front.warId,
+      targetRegionId,
+      sourceRegionId: source.id,
+      troops: troops,
+      frontId: front.id,
+    );
+  }
+
+  void setFrontStance(String frontId, sim.FrontStance stance) {
+    _state = sim.setFrontStance(_state, frontId, stance);
+    notifyListeners();
+  }
+
+  sim.ArmyOrderResult reinforceFront(sim.Front front) {
+    final outcome = sim.formFront(
+      _state,
+      countryId: _state.playerCountryId,
+      targetRegionIds: front.regionIds,
+      warId: front.warId,
+      stance: front.stance,
+      objectiveRegionId: front.objectiveRegionId,
+      consumeStaff: true,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.ArmyOrderResult retreatFront(String frontId) {
+    final outcome = sim.retreatFront(_state, frontId);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.WarOutcome attackFromFront(
+    String frontId,
+    String targetRegionId, {
+    double? troops,
+  }) => _applyWar(
+    sim.attackFromFront(_state, frontId, targetRegionId, troops: troops),
+  );
+
+  List<sim.NegotiationSession> get negotiations => _state.negotiations;
+
+  sim.NegotiationSession? negotiationById(String id) =>
+      sim.negotiationById(_state, id);
+
+  sim.NegotiationSession? openNegotiationWith(String countryId) =>
+      sim.openNegotiationWith(_state, countryId);
+
+  void openPeaceNegotiation(String warId) {
+    _state = sim.openPeaceNegotiation(_state, warId);
+    notifyListeners();
+  }
+
+  void openTreatyNegotiation(String otherId, sim.TreatyType type) {
+    _state = sim.openTreatyNegotiation(_state, otherId, type);
+    notifyListeners();
+  }
+
+  void openUltimatum(String otherId, sim.Deal deal, {int days = 14}) {
+    _state = sim.openUltimatum(_state, otherId, deal, days: days);
+    notifyListeners();
+  }
+
+  sim.NegotiationPreview previewDeal(String sessionId, sim.Deal deal) {
+    final session = sim.negotiationById(_state, sessionId);
+    if (session == null) {
+      return const sim.NegotiationPreview(
+        score: 0,
+        threshold: 0,
+        accepted: false,
+        factors: [],
+      );
+    }
+    return sim.previewDeal(_state, session, deal);
+  }
+
+  sim.NegotiationOutcome submitNegotiationDeal(
+    String sessionId,
+    sim.Deal deal,
+  ) {
+    final outcome = sim.submitNegotiationDeal(_state, sessionId, deal);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.NegotiationOutcome acceptNegotiationOffer(String sessionId) {
+    final outcome = sim.acceptNegotiationOffer(_state, sessionId);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.NegotiationOutcome rejectNegotiation(String sessionId) {
+    final outcome = sim.rejectNegotiation(_state, sessionId);
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  List<sim.ForeignPolicyPosture> get posturesAgainstPlayer =>
+      sim.posturesAgainst(_state, _state.playerCountryId);
+
+  sim.ForeignPolicyPosture? postureFrom(String countryId) {
+    for (final posture in _state.postures) {
+      if (posture.countryId == countryId &&
+          posture.targetId == _state.playerCountryId) {
+        return posture;
+      }
+    }
+    return null;
+  }
+
+  List<sim.AiInitiative> get openInitiatives =>
+      sim.openInitiativesFor(_state, _state.playerCountryId);
+
+  List<sim.Coalition> get coalitionsAgainstPlayer =>
+      sim.activeCoalitionsAgainst(_state, _state.playerCountryId);
+
+  sim.Coalition? coalitionAgainst(String countryId) {
+    for (final coalition in _state.coalitions) {
+      if (coalition.active && coalition.targetId == countryId) {
+        return coalition;
+      }
+    }
+    return null;
+  }
+
+  sim.InitiativeOutcome respondToInitiative(
+    String initiativeId,
+    sim.InitiativeResponse response,
+  ) {
+    final outcome = sim.respondToInitiative(
+      _state,
+      initiativeId,
+      response,
+    );
+    _state = outcome.state;
+    notifyListeners();
+    return outcome;
+  }
+
+  sim.WarCouncil? warCouncilFor(String warId) =>
+      sim.councilForWar(_state, warId);
+
+  void proposeWarGoal(
+    String councilId,
+    sim.WarGoalType type, {
+    String regionId = '',
+  }) {
+    _state = sim.proposeWarGoal(
+      _state,
+      councilId,
+      type,
+      regionId: regionId,
+    );
+    notifyListeners();
+  }
+
+  void voteWarGoal(String councilId, bool approve) {
+    _state = sim.voteWarGoal(
+      _state,
+      councilId,
+      _state.playerCountryId,
+      approve,
+    );
+    notifyListeners();
+  }
+
+  void voteCouncilPeace(String councilId, bool approve) {
+    _state = sim.voteCouncilPeace(
+      _state,
+      councilId,
+      _state.playerCountryId,
+      approve,
+    );
+    notifyListeners();
+  }
+
+  bool councilPeaceApproved(String warId) =>
+      sim.councilPeaceApproved(_state, warId);
+
+  Map<String, double> warContributionShares(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return const {};
+    return sim.warContributionShares(_state, war);
   }
 
   int warScore(String warId) {
@@ -1250,8 +1531,15 @@ class GameController extends ChangeNotifier {
     String warId,
     String regionId, {
     String? sourceRegionId,
+    double? troops,
   }) => _applyWar(
-    sim.attackRegion(_state, warId, regionId, sourceRegionId: sourceRegionId),
+    sim.attackRegion(
+      _state,
+      warId,
+      regionId,
+      sourceRegionId: sourceRegionId,
+      troops: troops,
+    ),
   );
 
   sim.War? warForAttack(String sourceRegionId, String targetRegionId) =>

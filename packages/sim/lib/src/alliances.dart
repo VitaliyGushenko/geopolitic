@@ -8,6 +8,20 @@ const int allianceRequestDays = 14;
 const int maxAllianceRequests = 5;
 const int maxWorldAlliances = 40;
 const int maxActiveRequestsPerCountry = 4;
+const int allianceApplicationCooldownDays = 90;
+
+String _allianceCooldownKey(String countryId, String allianceId) =>
+    'alliance|$countryId|$allianceId';
+
+bool _allianceCooldownActive(
+  WorldState state,
+  String countryId,
+  String allianceId,
+) {
+  final day = state.warningDays[_allianceCooldownKey(countryId, allianceId)];
+  if (day == null) return false;
+  return state.day - day < allianceApplicationCooldownDays;
+}
 
 class AllianceOutcome {
   const AllianceOutcome({
@@ -518,6 +532,12 @@ AllianceOutcome inviteToAlliance(
   );
   if (!decision.accepted) {
     next = _removeRequest(next, allianceId, request.id);
+    next = next.copyWith(
+      warningDays: {
+        ...next.warningDays,
+        _allianceCooldownKey(targetCountryId, allianceId): next.day,
+      },
+    );
     return _success(
       next,
       '${_countryName(next, targetCountryId)} отклонила приглашение.',
@@ -719,8 +739,7 @@ AllianceOutcome acceptAllianceOffer(WorldState state) {
   if (note == null || note.kind != NoteKind.allianceOffer) {
     return _failure(state, 'Нет предложения союза');
   }
-  final type =
-      AllianceType.fromCode(note.treatyCode) ?? AllianceType.military;
+  final type = AllianceType.fromCode(note.treatyCode) ?? AllianceType.military;
   final cleared = state.copyWith(clearPendingNote: true);
   final outcome = createAlliance(
     cleared,
@@ -933,6 +952,12 @@ AllianceOutcome _finalizeRequest(
   }
   if (request.votes.values.any((value) => !value)) {
     var next = _removeRequest(state, allianceId, requestId);
+    next = next.copyWith(
+      warningDays: {
+        ...next.warningDays,
+        _allianceCooldownKey(request.countryId, allianceId): next.day,
+      },
+    );
     next = _withNews(
       next,
       title: 'Заявка отклонена',
@@ -975,6 +1000,12 @@ WorldState _expireAllianceRequests(WorldState state) {
       if (request.kind == AllianceRequestKind.application &&
           request.expiresDay <= state.day) {
         changed = true;
+        next = next.copyWith(
+          warningDays: {
+            ...next.warningDays,
+            _allianceCooldownKey(request.countryId, alliance.id): next.day,
+          },
+        );
         if (request.countryId == state.playerCountryId ||
             alliance.involves(state.playerCountryId)) {
           next = _withNews(
@@ -1094,9 +1125,7 @@ WorldState _aiAllianceActions(WorldState state, Set<String> threatenedIds) {
             summary:
                 '${_countryName(next, country.id)} вышла из союза '
                 '«${existing.name}» из-за разногласий.',
-            factors: [
-              AiDecisionFactor('Сплочённость', cohesion ~/ 5),
-            ],
+            factors: [AiDecisionFactor('Сплочённость', cohesion ~/ 5)],
           );
         }
         continue;
@@ -1123,7 +1152,10 @@ WorldState _aiAllianceActions(WorldState state, Set<String> threatenedIds) {
                 'Отношения',
                 relationBetween(next, country.id, invited) ~/ 5,
               ),
-              AiDecisionFactor('Тип союза', type == AllianceType.military ? 1 : 0),
+              AiDecisionFactor(
+                'Тип союза',
+                type == AllianceType.military ? 1 : 0,
+              ),
             ],
           );
         }
@@ -1193,6 +1225,7 @@ Alliance? _aiPickApplyTarget(
   for (final alliance in state.alliances) {
     if (alliance.type != type || alliance.involves(countryId)) continue;
     if (allianceJoinBlock(state, alliance.id, countryId) != null) continue;
+    if (_allianceCooldownActive(state, countryId, alliance.id)) continue;
     final avg = _averageRelation(state, countryId, alliance.members);
     if (avg < allianceThreshold(type) - 10) continue;
     final score = avg - alliance.members.length * 0.2;
@@ -1218,6 +1251,7 @@ String? _aiPickPartner(WorldState state, String countryId, AllianceType type) {
       continue;
     }
     if (_atWar(state, countryId, other.id)) continue;
+    if (_allianceCooldownActive(state, countryId, other.id)) continue;
     if (type == AllianceType.military &&
         !_sharesBorder(state, countryId, other.id)) {
       continue;
@@ -1393,7 +1427,8 @@ String institutionRules(String code) {
 /// Активный эффект института в текущей модели.
 String institutionEffectLabel(String code) {
   return switch (code) {
-    'nato' => 'Эффект: +3 % к обороне участников, совместное вступление в войну.',
+    'nato' =>
+      'Эффект: +3 % к обороне участников, совместное вступление в войну.',
     'eu' => 'Эффект: +0,25 % к росту, координация санкций.',
     'csto' => 'Эффект: +3 % к обороне участников.',
     'gcc' => 'Эффект: +0,15 % к росту, +2 % к обороне.',

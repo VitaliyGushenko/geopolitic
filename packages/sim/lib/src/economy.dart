@@ -83,7 +83,7 @@ class CountryDayResult {
 
 /// Доля населения, до которой армия пополняется автоматически в мирное время.
 /// Ручной призыв по-прежнему доступен до 2% населения.
-const double peacetimeArmyShare = 0.003;
+const double peacetimeArmyShare = 0.0022;
 
 /// Доля населения, до которой армия может пополняться автоматически на войне.
 const double wartimeArmyShare = 0.02;

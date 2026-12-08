@@ -15,12 +15,13 @@ import '../common/game_hud.dart';
 import '../endgame/ambition_dialog.dart';
 import '../game/command_center.dart';
 import '../game/day_summary_sheet.dart';
-import '../game/diplomacy_overview_sheet.dart';
 import '../game/game_flow.dart';
 import '../game/game_screen.dart';
 import '../game/inbox_sheet.dart';
 import '../game/intel_overview_sheet.dart';
 import '../game/war_sheet.dart';
+import '../game/war_room_sheet.dart';
+import '../game/diplomacy_desk_sheet.dart';
 import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
 import '../tutorial/tutorial_dialog.dart';
@@ -113,6 +114,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   String? _redeployTargetId;
   _WarAction _warAction = _WarAction.attack;
   double _redeployAmount = 0;
+  double _attackTroops = 0;
   Set<String> _frontSelection = {};
 
   Set<String> _conflictCountryIds = const {};
@@ -541,7 +543,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _warSourceId = region.id;
         _warTargetId = null;
         _redeployTargetId = null;
-        _warAction = _WarAction.attack;
+        _warAction = _warAction == _WarAction.redeploy
+            ? _WarAction.redeploy
+            : _WarAction.attack;
         _selectedRegion = mapRegion;
       });
       return;
@@ -561,7 +565,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _warSourceId = region.id;
         _warTargetId = null;
         _redeployTargetId = null;
-        _warAction = _WarAction.attack;
+        _warAction = _warAction == _WarAction.redeploy
+            ? _WarAction.redeploy
+            : _WarAction.attack;
         _selectedRegion = mapRegion;
       });
       return;
@@ -576,6 +582,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _warTargetId = region.id;
       _redeployTargetId = null;
       _selectedRegion = mapRegion;
+      _attackTroops = game.state.regions[_warSourceId!]?.troops ?? 0;
     });
   }
 
@@ -1000,11 +1007,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _openDiplomacy() {
     final game = _game;
     if (game == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => DiplomacyOverviewSheet(controller: game),
+    showDiplomacyDesk(
+      context,
+      controller: game,
+      onOpenCountry: (countryId) => _showForeignCountry(countryId),
     );
   }
 
@@ -1032,7 +1038,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => WarSheet(controller: game, mapEnabled: true),
+      builder: (context) => game.activeWars.isEmpty
+          ? WarSheet(controller: game, mapEnabled: true)
+          : WarRoomSheet(
+              controller: game,
+              mapEnabled: true,
+              initialWarId: game.activeWars.first.id,
+            ),
     );
     if (focus != null && mounted) _applyMapFocus(focus);
   }
@@ -2057,6 +2069,32 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           final average = count == 0 ? 50.0 : totals[country.id]! / count;
           countryColors[country.id] = _unrestColor(
             average,
+            colorblind: colorblind,
+          );
+        }
+      case MapLayer.control:
+        for (final region in state.regions.values) {
+          regionColors[region.id] = region.isOccupied
+              ? _controlColor(region.control, colorblind: colorblind)
+              : mapNeutralColor;
+        }
+        for (final country in state.countries.values) {
+          if (!country.sovereign || country.collapsed) continue;
+          countryColors[country.id] = mapNeutralColor;
+        }
+      case MapLayer.intentions:
+        final levels = <String, int>{};
+        for (final posture in state.postures) {
+          final index = posture.stage.index;
+          if (index > (levels[posture.countryId] ?? -1)) {
+            levels[posture.countryId] = index;
+          }
+        }
+        for (final country in state.countries.values) {
+          if (!country.sovereign || country.collapsed) continue;
+          final level = levels[country.id] ?? 0;
+          countryColors[country.id] = _intentColor(
+            level,
             colorblind: colorblind,
           );
         }
@@ -3137,11 +3175,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     if (target != null && _warAction == _WarAction.attack) {
       final war = game.warForAttack(source.id, target.id);
+      final maxTroops = source.troops;
+      final selectedTroops = _attackTroops <= 0
+          ? maxTroops
+          : _attackTroops.clamp(0.0, maxTroops).toDouble();
       final estimate = war == null
           ? null
-          : game.battleEstimate(war.id, target.id, sourceRegionId: source.id);
+          : game.battleEstimate(
+              war.id,
+              target.id,
+              sourceRegionId: source.id,
+              troops: selectedTroops,
+            );
+      final targetCountryId = target.controllerId;
       final targetName =
-          game.state.countries[target.ownerId]?.name ?? target.ownerId;
+          game.state.countries[targetCountryId]?.name ?? targetCountryId;
       final canAttack = estimate?.canAttack ?? false;
       final chance = estimate?.winChance ?? 0;
       final displayChance = known
@@ -3150,6 +3198,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       final enemyTroops = _troopText(target.troops, approximate: !known);
       final attackerLoss = estimate?.attackerLossEstimate ?? 0;
       final defenderLoss = estimate?.defenderLossEstimate ?? 0;
+      final attackFactors = estimate?.attackFactors ?? const [];
+      final defenseFactors = estimate?.defenseFactors ?? const [];
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3167,10 +3217,46 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               fontSize: 11,
             ),
           ),
-          const SizedBox(height: 10),
+          if (target.isOccupied && target.ownerId != target.controllerId)
+            Text(
+              'Оккупирован: ${game.state.countries[target.ownerId]?.name ?? target.ownerId}',
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.45),
+                fontSize: 10,
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            'В атаку: ${_num(selectedTroops, 1)} из ${_num(maxTroops, 1)} тыс.',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          Slider(
+            value: selectedTroops.clamp(0.0, math.max(0.1, maxTroops)),
+            min: 0,
+            max: math.max(0.1, maxTroops),
+            onChanged: maxTroops <= 0
+                ? null
+                : (value) => setState(() => _attackTroops = value),
+          ),
+          Row(
+            children: [
+              TextButton(
+                onPressed: maxTroops <= 0
+                    ? null
+                    : () => setState(() => _attackTroops = maxTroops * 0.5),
+                child: const Text('50%'),
+              ),
+              TextButton(
+                onPressed: maxTroops <= 0
+                    ? null
+                    : () => setState(() => _attackTroops = maxTroops),
+                child: const Text('Все'),
+              ),
+            ],
+          ),
           _WarInfoRow(
             label: 'Ваши войска',
-            value: '${_num(source.troops, 1)} тыс.',
+            value: '${_num(selectedTroops, 1)} тыс.',
           ),
           _WarInfoRow(
             label: known ? 'Войска врага' : 'Войска врага (оценка)',
@@ -3181,6 +3267,26 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             label: 'Ожидаемые потери',
             value: '~${_num(attackerLoss, 1)} / ~${_num(defenderLoss, 1)} тыс.',
           ),
+          if (attackFactors.isNotEmpty || defenseFactors.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Почему так:',
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.55),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Ваши: ${attackFactors.map((f) => '${f.label} ${f.text}').join(' · ')}',
+              style: const TextStyle(fontSize: 10, height: 1.35),
+            ),
+            Text(
+              'Враг: ${defenseFactors.map((f) => '${f.label} ${f.text}').join(' · ')}',
+              style: const TextStyle(fontSize: 10, height: 1.35),
+            ),
+          ],
           if (!known)
             Text(
               'Точные силы врага скрыты. Разведка покажет их точно.',
@@ -3206,17 +3312,45 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               const Spacer(),
               FilledButton.icon(
                 onPressed: canAttack
-                    ? () {
+                    ? () async {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: const Text('Начать бой?'),
+                            content: Text(
+                              'В атаку пойдёт ${_num(selectedTroops, 1)} тыс. '
+                              'из ${_num(maxTroops, 1)}. '
+                              'Шанс победы: $displayChance. '
+                              'Потери оцениваются в '
+                              '~${_num(attackerLoss, 1)} тыс.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(false),
+                                child: const Text('Отмена'),
+                              ),
+                              FilledButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(true),
+                                child: const Text('Атаковать'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true || !mounted) return;
                         final outcome = game.attackRegion(
                           war!.id,
                           target.id,
                           sourceRegionId: source.id,
+                          troops: selectedTroops,
                         );
                         _showSnack(outcome.message);
                         final remaining =
                             outcome.state.regions[source.id]?.troops ?? 0;
                         setState(() {
                           _warTargetId = null;
+                          _attackTroops = 0;
                           if (remaining <= 0) {
                             _warSourceId = null;
                             _warAction = _WarAction.attack;
@@ -4120,6 +4254,27 @@ Color _unrestColor(double unrest, {bool colorblind = false}) {
   }
   if (unrest < 30) return mapPositiveColor;
   if (unrest < 60) return mapWarmColor;
+  return mapNegativeColor;
+}
+
+Color _intentColor(int stage, {bool colorblind = false}) {
+  if (colorblind) {
+    if (stage <= 0) return const Color(0xFF4E79A7);
+    if (stage <= 2) return const Color(0xFFEDC948);
+    return const Color(0xFFF28E2B);
+  }
+  if (stage <= 0) return mapPositiveColor;
+  if (stage <= 2) return mapWarmColor;
+  return mapNegativeColor;
+}
+
+Color _controlColor(double control, {bool colorblind = false}) {  if (colorblind) {
+    if (control >= 60) return const Color(0xFF4E79A7);
+    if (control >= 30) return const Color(0xFFEDC948);
+    return const Color(0xFFF28E2B);
+  }
+  if (control >= 60) return mapPositiveColor;
+  if (control >= 30) return mapWarmColor;
   return mapNegativeColor;
 }
 

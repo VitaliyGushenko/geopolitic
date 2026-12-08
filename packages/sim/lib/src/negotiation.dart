@@ -1,0 +1,809 @@
+import 'dart:math' as math;
+
+import 'diplomacy.dart';
+import 'memory.dart';
+import 'models.dart';
+import 'politics.dart';
+import 'pows.dart';
+import 'war.dart';
+
+/// Результат переговорного шага.
+class NegotiationOutcome {
+  const NegotiationOutcome({
+    required this.state,
+    required this.ok,
+    required this.accepted,
+    required this.message,
+    this.session,
+    this.counter,
+    this.factors = const [],
+  });
+
+  final WorldState state;
+  final bool ok;
+  final bool accepted;
+  final String message;
+  final NegotiationSession? session;
+  final Deal? counter;
+  final List<DiplomaticDecisionFactor> factors;
+}
+
+/// Предпросмотр реакции ИИ на сделку.
+class NegotiationPreview {
+  const NegotiationPreview({
+    required this.score,
+    required this.threshold,
+    required this.accepted,
+    required this.factors,
+  });
+
+  final double score;
+  final double threshold;
+  final bool accepted;
+  final List<DiplomaticDecisionFactor> factors;
+
+  int get chance => ((score - threshold + 20) / 40 * 100).clamp(0, 100).round();
+}
+
+class DiplomaticDecisionFactor {
+  const DiplomaticDecisionFactor(this.label, this.weight);
+
+  final String label;
+  final double weight;
+}
+
+String _name(WorldState state, String id) => state.countries[id]?.name ?? id;
+
+String _key(String a, String b) => relationKey(a, b);
+
+/// Открывает мирную конференцию между игроком и лидером противника.
+WorldState openPeaceNegotiation(WorldState state, String warId) {
+  final war = warById(state, warId);
+  if (war == null || !war.involves(state.playerCountryId)) return state;
+  if (state.negotiations.any(
+    (session) =>
+        session.isOpen &&
+        session.warId == warId &&
+        (session.initiatorId == state.playerCountryId ||
+            session.responderId == state.playerCountryId),
+  )) {
+    return state;
+  }
+  final enemyId = war.opponentLeaderOf(state.playerCountryId);
+  final enemy = state.countries[enemyId];
+  if (enemy == null) return state;
+  final score = warScoreFor(state, war, state.playerCountryId);
+  final leverage = (1 + score / 100).clamp(0.3, 2.0).toDouble();
+  final deal = Deal(
+    id: 'peace|$warId|${state.day}',
+    context: NegotiationContext.peace,
+    warId: warId,
+    createdDay: state.day,
+    items: [
+      DealItem(
+        type: DealItemType.whitePeace,
+        fromId: enemyId,
+        toId: state.playerCountryId,
+      ),
+    ],
+  );
+  final session = NegotiationSession(
+    id: 'neg|$warId|${state.day}',
+    context: NegotiationContext.peace,
+    initiatorId: state.playerCountryId,
+    responderId: enemyId,
+    deal: deal,
+    createdDay: state.day,
+    deadlineDay: state.day + 14,
+    warId: warId,
+    leverage: leverage,
+    style: _styleFor(enemy),
+    redLines: _redLinesFor(state, enemyId),
+    seed: state.seed ^ state.day,
+  );
+  return state.copyWith(
+    negotiations: [session, ...state.negotiations].take(50).toList(),
+  );
+}
+
+/// Открывает переговоры по договору.
+WorldState openTreatyNegotiation(
+  WorldState state,
+  String otherId,
+  TreatyType type,
+) {
+  final other = state.countries[otherId];
+  if (other == null) return state;
+  final deal = Deal(
+    id: 'treaty|$otherId|${state.day}',
+    context: NegotiationContext.treaty,
+    createdDay: state.day,
+    items: [
+      DealItem(
+        type: DealItemType.treaty,
+        fromId: state.playerCountryId,
+        toId: otherId,
+        treatyCode: type.code,
+      ),
+    ],
+  );
+  final session = NegotiationSession(
+    id: 'neg|treaty|$otherId|${state.day}',
+    context: NegotiationContext.treaty,
+    initiatorId: state.playerCountryId,
+    responderId: otherId,
+    deal: deal,
+    createdDay: state.day,
+    deadlineDay: state.day + 10,
+    leverage: _economyLeverage(state, state.playerCountryId, otherId),
+    style: _styleFor(other),
+    redLines: _redLinesFor(state, otherId),
+    seed: state.seed ^ state.day,
+  );
+  return state.copyWith(
+    negotiations: [session, ...state.negotiations].take(50).toList(),
+  );
+}
+
+/// Ультиматум игрока другой стране.
+WorldState openUltimatum(
+  WorldState state,
+  String otherId,
+  Deal deal, {
+  int days = 14,
+}) => openUltimatumBetween(
+  state,
+  state.playerCountryId,
+  otherId,
+  deal,
+  days: days,
+);
+
+/// Ультиматум любой страны любой другой: игрок и ИИ используют один путь.
+WorldState openUltimatumBetween(
+  WorldState state,
+  String initiatorId,
+  String responderId,
+  Deal deal, {
+  int days = 14,
+}) {
+  final responder = state.countries[responderId];
+  final initiator = state.countries[initiatorId];
+  if (responder == null || initiator == null) return state;
+  final session = NegotiationSession(
+    id: 'neg|ultimatum|$responderId|$initiatorId|${state.day}',
+    context: NegotiationContext.ultimatum,
+    initiatorId: initiatorId,
+    responderId: responderId,
+    deal: deal.copyWith(createdDay: state.day),
+    createdDay: state.day,
+    deadlineDay: state.day + days.clamp(7, 30),
+    leverage: _economyLeverage(state, initiatorId, responderId),
+    style: _styleFor(responder),
+    redLines: _redLinesFor(state, responderId),
+    seed: state.seed ^ state.day,
+  );
+  return state.copyWith(
+    negotiations: [session, ...state.negotiations].take(50).toList(),
+    warningDays: {
+      ...state.warningDays,
+      'ultimatum|$initiatorId|$responderId': state.day,
+    },
+  );
+}
+
+/// Исполняет сделку без раундов: используется ультиматумами и инициативами.
+NegotiationOutcome applyDealBetween(
+  WorldState state, {
+  required String initiatorId,
+  required String responderId,
+  required Deal deal,
+  NegotiationContext context = NegotiationContext.ultimatum,
+  String warId = '',
+}) {
+  final session = NegotiationSession(
+    id: 'apply|$initiatorId|$responderId|${state.day}',
+    context: context,
+    initiatorId: initiatorId,
+    responderId: responderId,
+    deal: deal,
+    createdDay: state.day,
+    deadlineDay: state.day,
+    warId: warId,
+    seed: state.seed ^ state.day,
+  );
+  return _applyDeal(state, session, deal);
+}
+
+NegotiationSession? negotiationById(WorldState state, String id) {
+  for (final session in state.negotiations) {
+    if (session.id == id) return session;
+  }
+  return null;
+}
+
+NegotiationSession? openNegotiationWith(WorldState state, String countryId) {
+  for (final session in state.negotiations) {
+    if (session.isOpen &&
+        (session.responderId == countryId ||
+            session.initiatorId == countryId)) {
+      return session;
+    }
+  }
+  return null;
+}
+
+/// Оценка сделки глазами получателя.
+NegotiationPreview previewDeal(
+  WorldState state,
+  NegotiationSession session,
+  Deal deal,
+) {
+  final responder = session.responderId;
+  final factors = <DiplomaticDecisionFactor>[];
+  var score = 0.0;
+  for (final item in deal.items) {
+    final value = _itemValue(state, item, responder);
+    score += value;
+    if (value != 0) {
+      factors.add(DiplomaticDecisionFactor(item.type.label, value));
+    }
+  }
+  final threshold = _thresholdFor(state, session, responder);
+  final accepted =
+      score >= threshold && !_violatesRedLines(state, session, deal);
+  if (_violatesRedLines(state, session, deal)) {
+    factors.add(const DiplomaticDecisionFactor('Красная линия', -100));
+  }
+  return NegotiationPreview(
+    score: score,
+    threshold: threshold,
+    accepted: accepted,
+    factors: factors,
+  );
+}
+
+/// Отправить предложение. Если ИИ не согласен — он присылает встречное.
+NegotiationOutcome submitNegotiationDeal(
+  WorldState state,
+  String sessionId,
+  Deal deal,
+) {
+  final session = negotiationById(state, sessionId);
+  if (session == null || !session.isOpen) {
+    return NegotiationOutcome(
+      state: state,
+      ok: false,
+      accepted: false,
+      message: 'Переговоры уже закрыты',
+    );
+  }
+  final preview = previewDeal(state, session, deal);
+  if (preview.accepted) {
+    final applied = _applyDeal(state, session, deal);
+    if (!applied.ok) return applied;
+    final updated = _replaceSession(
+      applied.state,
+      session.copyWith(
+        deal: deal,
+        status: NegotiationStatus.accepted,
+        history: [deal, ...session.history].take(10).toList(),
+      ),
+    );
+    return NegotiationOutcome(
+      state: updated,
+      ok: true,
+      accepted: true,
+      message: '${_name(state, session.responderId)} приняла условия.',
+      session: session,
+      factors: preview.factors,
+    );
+  }
+  if (session.round >= session.maxRounds) {
+    final updated = _replaceSession(
+      state,
+      session.copyWith(status: NegotiationStatus.rejected),
+    );
+    return NegotiationOutcome(
+      state: updated,
+      ok: true,
+      accepted: false,
+      message: '${_name(state, session.responderId)} прекратила переговоры.',
+      session: session,
+      factors: preview.factors,
+    );
+  }
+  final counter = _counterDeal(state, session, deal, preview);
+  final updated = _replaceSession(
+    state,
+    session.copyWith(
+      deal: counter,
+      round: session.round + 1,
+      history: [deal, ...session.history].take(10).toList(),
+    ),
+  );
+  return NegotiationOutcome(
+    state: updated,
+    ok: true,
+    accepted: false,
+    message:
+        '${_name(state, session.responderId)} предлагает встречные условия.',
+    session: session.copyWith(deal: counter, round: session.round + 1),
+    counter: counter,
+    factors: preview.factors,
+  );
+}
+
+/// Принять текущее встречное предложение ИИ.
+NegotiationOutcome acceptNegotiationOffer(WorldState state, String sessionId) {
+  final session = negotiationById(state, sessionId);
+  if (session == null || !session.isOpen) {
+    return NegotiationOutcome(
+      state: state,
+      ok: false,
+      accepted: false,
+      message: 'Переговоры уже закрыты',
+    );
+  }
+  final applied = _applyDeal(state, session, session.deal);
+  if (!applied.ok) return applied;
+  final updated = _replaceSession(
+    applied.state,
+    session.copyWith(
+      status: NegotiationStatus.accepted,
+      history: [session.deal, ...session.history].take(10).toList(),
+    ),
+  );
+  return NegotiationOutcome(
+    state: updated,
+    ok: true,
+    accepted: true,
+    message: 'Условия приняты.',
+    session: session,
+  );
+}
+
+NegotiationOutcome rejectNegotiation(WorldState state, String sessionId) {
+  final session = negotiationById(state, sessionId);
+  if (session == null) {
+    return NegotiationOutcome(
+      state: state,
+      ok: false,
+      accepted: false,
+      message: 'Переговоры не найдены',
+    );
+  }
+  final updated = _replaceSession(
+    state,
+    session.copyWith(status: NegotiationStatus.rejected),
+  );
+  return NegotiationOutcome(
+    state: updated,
+    ok: true,
+    accepted: false,
+    message: 'Переговоры прекращены.',
+    session: session,
+  );
+}
+
+WorldState expireNegotiations(WorldState state) {
+  var next = state;
+  for (final session in state.negotiations) {
+    if (!session.isOpen) continue;
+    if (state.day < session.deadlineDay) continue;
+    next = _replaceSession(
+      next,
+      session.copyWith(status: NegotiationStatus.expired),
+    );
+    if (session.context == NegotiationContext.ultimatum &&
+        session.responderId == state.playerCountryId) {
+      // Истёкший ультиматум ИИ — повод для войны, но не автоматический.
+      next = _changeRelation(
+        next,
+        session.initiatorId,
+        session.responderId,
+        -15,
+      );
+    }
+  }
+  return next;
+}
+
+double _thresholdFor(
+  WorldState state,
+  NegotiationSession session,
+  String responderId,
+) {
+  final style = switch (session.style) {
+    'hard' => 8.0,
+    'merchant' => -4.0,
+    'defender' => 4.0,
+    'ideologue' => 6.0,
+    _ => 0.0,
+  };
+  final leverage = session.leverage.clamp(0.3, 2.0);
+  return (10 - (leverage - 1) * 12 + style).clamp(-15, 35);
+}
+
+String _styleFor(CountryState country) => switch (country.aiProfile) {
+  AiProfile.aggressor => 'hard',
+  AiProfile.trader => 'merchant',
+  AiProfile.defender => 'defender',
+  AiProfile.isolationist => 'defender',
+  AiProfile.opportunist => 'balanced',
+};
+
+List<String> _redLinesFor(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return const [];
+  final result = <String>[];
+  if (country.capitalRegionId.isNotEmpty) {
+    result.add('capital:${country.capitalRegionId}');
+  }
+  final totalGdp = state.regions.values
+      .where((region) => region.ownerId == countryId)
+      .fold<double>(0, (sum, region) => sum + region.gdp);
+  for (final region in state.regions.values) {
+    if (region.ownerId != countryId) continue;
+    if (totalGdp > 0 && region.gdp / totalGdp >= 0.35) {
+      result.add('region:${region.id}');
+    }
+  }
+  return result;
+}
+
+bool _violatesRedLines(
+  WorldState state,
+  NegotiationSession session,
+  Deal deal,
+) {
+  for (final item in deal.items) {
+    if (item.type != DealItemType.regionTransfer) continue;
+    if (item.fromId != session.responderId) continue;
+    if (session.redLines.contains('capital:${item.regionId}')) return true;
+    if (session.redLines.contains('region:${item.regionId}')) return true;
+  }
+  return false;
+}
+
+double _itemValue(WorldState state, DealItem item, String selfId) {
+  final receives = item.toId == selfId;
+  final gives = item.fromId == selfId;
+  if (!receives && !gives) return 0;
+  final sign = receives ? 1.0 : -1.0;
+  switch (item.type) {
+    case DealItemType.regionTransfer:
+      final region = state.regions[item.regionId];
+      if (region == null) return 0;
+      var value = region.gdp * 1.4 + region.population * 3;
+      if (region.isCapital) value += 400;
+      if (region.isPort) value += 80;
+      if (region.resource != null) value += 60;
+      return sign * value;
+    case DealItemType.cash:
+      return sign * (item.amount / 2).clamp(0, 120);
+    case DealItemType.reparations:
+      return sign * (item.amount / 2).clamp(0, 120);
+    case DealItemType.demilitarization:
+      return sign * (item.toId == selfId ? -35.0 : 35.0);
+    case DealItemType.regimeChange:
+      return sign * (item.toId == selfId ? -60.0 : 25.0);
+    case DealItemType.prisonerExchange:
+      return sign * (item.count * 0.6).clamp(0, 40);
+    case DealItemType.prisonerRelease:
+      return sign * (item.count * 0.5).clamp(0, 30);
+    case DealItemType.sanctionLift:
+      return sign * (item.toId == selfId ? 25.0 : -10.0);
+    case DealItemType.sanctionImpose:
+      return sign * (item.toId == selfId ? -30.0 : 15.0);
+    case DealItemType.treaty:
+      final type = TreatyType.fromCode(item.treatyCode);
+      final value = switch (type) {
+        TreatyType.militaryAlliance => 45.0,
+        TreatyType.economicUnion => 30.0,
+        TreatyType.nonAggressionPact => 22.0,
+        _ => 12.0,
+      };
+      return sign * value;
+    case DealItemType.ceasefire:
+    case DealItemType.whitePeace:
+      return 18.0;
+    case DealItemType.recognition:
+      return sign * 10.0;
+  }
+}
+
+Deal _counterDeal(
+  WorldState state,
+  NegotiationSession session,
+  Deal offered,
+  NegotiationPreview preview,
+) {
+  final responder = session.responderId;
+  final initiator = session.initiatorId;
+  final items = <DealItem>[...offered.items];
+  final missing = (preview.threshold - preview.score).clamp(0, 150).toDouble();
+  final cashIndex = items.indexWhere(
+    (item) => item.type == DealItemType.cash && item.toId == responder,
+  );
+  if (cashIndex >= 0) {
+    final item = items[cashIndex];
+    items[cashIndex] = DealItem(
+      type: item.type,
+      fromId: item.fromId,
+      toId: item.toId,
+      amount: item.amount + missing,
+    );
+  } else {
+    items.add(
+      DealItem(
+        type: DealItemType.cash,
+        fromId: initiator,
+        toId: responder,
+        amount: math.max(2, missing),
+      ),
+    );
+  }
+  // Если противник удерживает закреплённый регион, он может потребовать его.
+  if (missing > 60) {
+    final region =
+        state.regions.values
+            .where(
+              (region) =>
+                  region.ownerId == responder &&
+                  region.controllerId == initiator &&
+                  region.isConsolidated,
+            )
+            .toList(growable: false)
+          ..sort((a, b) => b.gdp.compareTo(a.gdp));
+    if (region.isNotEmpty) {
+      items.add(
+        DealItem(
+          type: DealItemType.regionTransfer,
+          fromId: initiator,
+          toId: responder,
+          regionId: region.first.id,
+        ),
+      );
+    }
+  }
+  return Deal(
+    id: 'counter|${session.id}|${session.round + 1}',
+    context: session.context,
+    warId: session.warId,
+    createdDay: state.day,
+    items: items,
+  );
+}
+
+NegotiationOutcome _applyDeal(
+  WorldState state,
+  NegotiationSession session,
+  Deal deal,
+) {
+  var next = state;
+  final war = session.warId.isEmpty ? null : warById(state, session.warId);
+  final items = [...deal.items];
+  // Сначала исполняем всё, что не заканчивает войну.
+  for (final item in items) {
+    switch (item.type) {
+      case DealItemType.regionTransfer:
+        final region = next.regions[item.regionId];
+        if (region == null || region.ownerId != item.fromId) {
+          return NegotiationOutcome(
+            state: state,
+            ok: false,
+            accepted: false,
+            message: 'Регион уже не принадлежит стороне сделки',
+          );
+        }
+        if (region.controllerId != item.fromId &&
+            region.controllerId != item.toId) {
+          return NegotiationOutcome(
+            state: state,
+            ok: false,
+            accepted: false,
+            message: 'Регион контролирует третья сторона',
+          );
+        }
+        if (session.context == NegotiationContext.peace &&
+            region.controllerId == item.fromId &&
+            !region.isConsolidated) {
+          return NegotiationOutcome(
+            state: state,
+            ok: false,
+            accepted: false,
+            message: 'Регион ещё не закреплён: передача невозможна',
+          );
+        }
+        next = transferRegion(
+          next,
+          item.regionId,
+          item.toId,
+          withdrawGarrison: true,
+        );
+      case DealItemType.cash:
+        final from = next.countries[item.fromId];
+        final to = next.countries[item.toId];
+        if (from == null || to == null) continue;
+        final amount = math.min(item.amount, from.treasury);
+        next = _updateCountry(
+          next,
+          item.fromId,
+          (country) => country.copyWith(
+            treasury: math.max(0, country.treasury - amount),
+          ),
+        );
+        next = _updateCountry(
+          next,
+          item.toId,
+          (country) => country.copyWith(treasury: country.treasury + amount),
+        );
+      case DealItemType.reparations:
+        final from = next.countries[item.fromId];
+        final to = next.countries[item.toId];
+        if (from == null || to == null) continue;
+        final amount = item.amount;
+        final paid = math.min(amount, from.treasury);
+        final debt = amount - paid;
+        next = _updateCountry(
+          next,
+          item.fromId,
+          (country) => country.copyWith(
+            treasury: math.max(0, country.treasury - paid),
+            debt: country.debt + debt,
+            stability: (country.stability - 3).clamp(0, 100),
+          ),
+        );
+        next = _updateCountry(
+          next,
+          item.toId,
+          (country) => country.copyWith(
+            treasury: country.treasury + paid,
+            stability: (country.stability + 2).clamp(0, 100),
+          ),
+        );
+      case DealItemType.demilitarization:
+        final target = next.countries[item.toId];
+        if (target == null) continue;
+        next = _updateCountry(
+          next,
+          item.toId,
+          (country) => country.copyWith(
+            militaryShare: (country.militaryShare * 0.5).clamp(0.01, 0.10),
+            army: math.max(0, country.army * 0.7),
+            stability: (country.stability - 4).clamp(0, 100),
+          ),
+        );
+        next = normalizeArmyDeployment(next, item.toId);
+      case DealItemType.regimeChange:
+        final target = next.countries[item.toId];
+        if (target == null) continue;
+        next = _updateCountry(
+          next,
+          item.toId,
+          (country) => country.copyWith(
+            government: GovernmentType.hybrid,
+            lastElectionDay: 0,
+            leader: leaderFor(
+              country.id,
+              GovernmentType.hybrid,
+              day: state.day,
+              salt: state.day + 1,
+              previous: country.leader,
+            ),
+            stability: (country.stability - 12).clamp(0, 100),
+            legitimacy: (country.legitimacy - 18).clamp(0, 100),
+          ),
+        );
+      case DealItemType.prisonerExchange:
+        final a = powsHeldBy(next, item.fromId, origins: {item.toId});
+        final b = powsHeldBy(next, item.toId, origins: {item.fromId});
+        final take = math.min(item.count, a);
+        final give = math.min(item.count, b);
+        if (take > 0 || give > 0) {
+          next = exchangePows(
+            next,
+            aId: item.toId,
+            bId: item.fromId,
+            aReceivesFromB: take,
+            bReceivesFromA: give,
+          );
+        }
+      case DealItemType.prisonerRelease:
+        final released = releasePows(
+          next,
+          holderId: item.fromId,
+          originId: item.toId,
+        );
+        if (released.ok) next = released.state;
+      case DealItemType.sanctionLift:
+        next = liftSanctionsBetween(next, item.fromId, item.toId);
+      case DealItemType.sanctionImpose:
+        if (!hasSanctionsBy(next, item.fromId, item.toId)) {
+          next = next.copyWith(
+            sanctions: [
+              ...next.sanctions,
+              Sanction(
+                senderId: item.fromId,
+                targetId: item.toId,
+                startDay: state.day,
+                expiresDay: state.day + 365,
+                severity: 1,
+              ),
+            ],
+          );
+        }
+      case DealItemType.treaty:
+        final type =
+            TreatyType.fromCode(item.treatyCode) ?? TreatyType.tradeAgreement;
+        if (!hasTreaty(next, item.fromId, item.toId, type)) {
+          next = next.copyWith(
+            treaties: [
+              ...next.treaties,
+              Treaty.between(type, item.fromId, item.toId, startDay: state.day),
+            ],
+          );
+        }
+      case DealItemType.ceasefire:
+      case DealItemType.whitePeace:
+        break;
+      case DealItemType.recognition:
+        next = adjustTrust(next, item.fromId, item.toId, 5);
+    }
+  }
+
+  if (session.context == NegotiationContext.peace && war != null) {
+    next = endWar(
+      next,
+      war,
+      title: 'Мир',
+      body:
+          '${_name(next, session.initiatorId)} и '
+          '${_name(next, session.responderId)} подписали мир '
+          'по итогам переговоров.',
+      importance: NewsImportance.major,
+    );
+    next = rememberWarEnd(next, session.initiatorId, session.responderId);
+  }
+  return NegotiationOutcome(
+    state: next,
+    ok: true,
+    accepted: true,
+    message: 'Сделка исполнена.',
+  );
+}
+
+WorldState _replaceSession(WorldState state, NegotiationSession session) {
+  return state.copyWith(
+    negotiations: [
+      for (final item in state.negotiations)
+        if (item.id == session.id) session else item,
+    ],
+  );
+}
+
+WorldState _updateCountry(
+  WorldState state,
+  String countryId,
+  CountryState Function(CountryState country) update,
+) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  return state.copyWith(
+    countries: {...state.countries, countryId: update(country)},
+  );
+}
+
+WorldState _changeRelation(WorldState state, String a, String b, int delta) {
+  final key = _key(a, b);
+  final value = (relationBetween(state, a, b) + delta).clamp(-100, 100).toInt();
+  return state.copyWith(relations: {...state.relations, key: value});
+}
+
+double _economyLeverage(WorldState state, String a, String b) {
+  final ca = state.countries[a];
+  final cb = state.countries[b];
+  if (ca == null || cb == null) return 1;
+  return (ca.gdp / math.max(1, cb.gdp)).clamp(0.4, 2.5);
+}

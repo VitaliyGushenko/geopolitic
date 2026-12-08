@@ -153,7 +153,10 @@ WorldRanking buildWorldRanking(WorldState state) {
   // душу. Иначе маленькая богатая страна обгоняет крупную державу, а
   // пассивный игрок оказывается в топе без единого решения.
   final economyValues = [for (final c in countries) c.gdp];
-  final maxGdp = economyValues.fold<double>(0, (max, value) => math.max(max, value));
+  final maxGdp = economyValues.fold<double>(
+    0,
+    (max, value) => math.max(max, value),
+  );
   final militaryValues = [for (final c in countries) _militaryPower(c)];
   final maxMilitary = militaryValues.fold<double>(
     0,
@@ -455,6 +458,7 @@ WorldState markCollapsedCountries(WorldState state) {
       occupierId: '',
       troops: 0,
       unrest: 50,
+      control: 100,
     );
   }
 

@@ -4,6 +4,8 @@ import '../../services/game/game_controller.dart';
 import '../endgame/game_end_dialog.dart';
 import '../events/event_dialog.dart';
 import '../diplomacy/note_dialog.dart';
+import '../diplomacy/negotiation_sheet.dart';
+import '../diplomacy/initiative_dialog.dart';
 import '../news/newspaper_dialog.dart';
 import '../war/peace_dialog.dart';
 import 'command_center.dart';
@@ -96,6 +98,21 @@ class InboxSheet extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (controller.queuedNotes > 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Ещё ${controller.queuedNotes} писем ждут ответа '
+                          'после текущего.',
+                          style: TextStyle(
+                            color: AppColors.text.withValues(alpha: 0.55),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ),
                   Expanded(
                     child: items.isEmpty
                         ? const _InboxEmpty()
@@ -137,25 +154,59 @@ class InboxSheet extends StatelessWidget {
         await showNewspaperDialog(context, controller);
         return;
       case InboxKind.crisis:
-        Navigator.of(context).pop();
         await showPoliticsDialog(context, controller);
+        if (context.mounted) Navigator.of(context).pop();
         return;
       case InboxKind.war:
-        Navigator.of(context).pop();
         await showModalBottomSheet<void>(
           context: context,
           isScrollControlled: true,
+          useRootNavigator: true,
           backgroundColor: Colors.transparent,
           builder: (_) => WarSheet(controller: controller),
         );
+        if (context.mounted) Navigator.of(context).pop();
         return;
       case InboxKind.alliance:
-        Navigator.of(context).pop();
-        onSection?.call(GameSection.war);
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useRootNavigator: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => WarSheet(controller: controller, initialIndex: 2),
+        );
+        if (context.mounted) Navigator.of(context).pop();
+        return;
+      case InboxKind.negotiation:
+        final sessionId = item.id.substring('negotiation-'.length);
+        await showNegotiationSheet(
+          context,
+          controller: controller,
+          sessionId: sessionId,
+        );
+        if (context.mounted) Navigator.of(context).pop();
+        return;
+      case InboxKind.initiative:
+        final initiativeId = item.id.substring('initiative-'.length);
+        await showInitiativeDialog(
+          context,
+          controller: controller,
+          initiativeId: initiativeId,
+        );
+        if (context.mounted) Navigator.of(context).pop();
+        return;
+      case InboxKind.coalition:
+        final coalitionId = item.id.substring('coalition-'.length);
+        await showCoalitionDialog(
+          context,
+          controller: controller,
+          coalitionId: coalitionId,
+        );
+        if (context.mounted) Navigator.of(context).pop();
         return;
       case InboxKind.election:
-        Navigator.of(context).pop();
         await showPoliticsDialog(context, controller);
+        if (context.mounted) Navigator.of(context).pop();
         return;
       case InboxKind.unrest:
       case InboxKind.economy:
@@ -305,6 +356,9 @@ IconData _kindIcon(InboxKind kind) {
     InboxKind.election => Icons.how_to_vote_outlined,
     InboxKind.war => Icons.military_tech_outlined,
     InboxKind.alliance => Icons.diversity_3,
+    InboxKind.negotiation => Icons.handshake_outlined,
+    InboxKind.initiative => Icons.campaign_outlined,
+    InboxKind.coalition => Icons.groups_3_outlined,
     InboxKind.unrest => Icons.groups_outlined,
     InboxKind.economy => Icons.account_balance_wallet_outlined,
     InboxKind.onboarding => Icons.school_outlined,

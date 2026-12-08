@@ -4,6 +4,7 @@ import 'alliances.dart';
 import 'decisions.dart';
 import 'memory.dart';
 import 'models.dart';
+import 'notes.dart';
 import 'resources.dart';
 import 'rng.dart';
 
@@ -438,9 +439,10 @@ DiplomacyOutcome proposeTreaty(
 
   if (hasSanctionsBy(state, state.playerCountryId, other)) {
     final relation = _relation(state, other);
-    if (relation >= type.relationThreshold - 10 && state.pendingNote == null) {
-      final next = state.copyWith(
-        pendingNote: PendingNote(
+    if (relation >= type.relationThreshold - 10) {
+      final next = enqueueNote(
+        state,
+        PendingNote(
           id: 'lift|$other|${state.day}',
           kind: NoteKind.treatyOffer,
           fromCountryId: other,
@@ -506,11 +508,12 @@ DiplomacyOutcome proposeTreaty(
         )) {
       counterType = TreatyType.tradeAgreement;
     }
-    if (counterType != null && next.pendingNote == null) {
+    if (counterType != null) {
       final counterDecision = treatyDecision(next, other, counterType);
       if (counterDecision.accepted) {
-        next = next.copyWith(
-          pendingNote: PendingNote(
+        next = enqueueNote(
+          next,
+          PendingNote(
             id: 'counter|$other|${next.day}',
             kind: NoteKind.treatyOffer,
             fromCountryId: other,
@@ -522,6 +525,8 @@ DiplomacyOutcome proposeTreaty(
                 '${counterType.label.toLowerCase()} как первый шаг. '
                 'Дополнительная помощь 0,15 % ВВП укрепит договорённость.',
           ),
+        );
+        next = next.copyWith(
           news: [
             NewsItem(
               day: next.day,
@@ -548,10 +553,11 @@ DiplomacyOutcome proposeTreaty(
     }
     // Если страна почти согласна, она предлагает не отказ, а условие:
     // небольшую помощь. Это второй раунд переговоров, а не кнопка «нет».
-    if (next.pendingNote == null && decision.score >= decision.threshold - 12) {
+    if (decision.score >= decision.threshold - 12) {
       final aidShare = 0.002;
-      next = next.copyWith(
-        pendingNote: PendingNote(
+      next = enqueueNote(
+        next,
+        PendingNote(
           id: 'aid|$other|${next.day}',
           kind: NoteKind.treatyOffer,
           fromCountryId: other,
@@ -866,8 +872,7 @@ DiplomacyOutcome acceptTreatyOffer(WorldState state) {
   }
   if (state.wars.any(
     (war) =>
-        war.involves(note.fromCountryId) &&
-        war.involves(state.playerCountryId),
+        war.involves(note.fromCountryId) && war.involves(state.playerCountryId),
   )) {
     return _failure(
       state.copyWith(clearPendingNote: true),
@@ -898,9 +903,7 @@ DiplomacyOutcome acceptTreatyOffer(WorldState state) {
           state.playerCountryId: next.player.copyWith(
             treasury: next.player.treasury - aid,
           ),
-          note.fromCountryId: other.copyWith(
-            treasury: other.treasury + aid,
-          ),
+          note.fromCountryId: other.copyWith(treasury: other.treasury + aid),
         },
       );
     }
@@ -1082,8 +1085,7 @@ WorldState liftSanctionsBetween(
     sanctions: state.sanctions
         .where(
           (sanction) =>
-              !(sanction.senderId == senderId &&
-                  sanction.targetId == targetId),
+              !(sanction.senderId == senderId && sanction.targetId == targetId),
         )
         .toList(growable: false),
   );
@@ -1100,8 +1102,7 @@ WorldState liftEmbargoBetween(
     embargoes: state.embargoes
         .where(
           (embargo) =>
-              !(embargo.senderId == senderId &&
-                  embargo.targetId == targetId),
+              !(embargo.senderId == senderId && embargo.targetId == targetId),
         )
         .toList(growable: false),
   );
@@ -1116,7 +1117,10 @@ DiplomacyOutcome imposeEmbargo(WorldState state, String other) {
   if (error != null) return _failure(state, error);
   final exports = resourceExports(state.playerCountryId, state: state);
   if (exports.isEmpty) {
-    return _failure(state, 'У вашей страны нет экспортных ресурсов для эмбарго');
+    return _failure(
+      state,
+      'У вашей страны нет экспортных ресурсов для эмбарго',
+    );
   }
   if (state.influence < 1) {
     return _failure(state, 'Недостаточно очков влияния');
@@ -1324,7 +1328,10 @@ double tradeIncome(WorldState state, String countryId) {
     final partner = state.countries[partnerId];
     if (partner == null || blocked(partnerId)) continue;
     final volume = math.min(country.gdp, partner.gdp) / 365;
-    income += volume * 0.00002 * resourceComplementarity(countryId, partnerId, state: state);
+    income +=
+        volume *
+        0.00002 *
+        resourceComplementarity(countryId, partnerId, state: state);
   }
 
   for (final alliance in state.alliances) {
@@ -1337,7 +1344,9 @@ double tradeIncome(WorldState state, String countryId) {
       if (partner == null || blocked(partnerId)) continue;
       final volume = math.min(country.gdp, partner.gdp) / 365;
       income +=
-          volume * 0.000008 * resourceComplementarity(countryId, partnerId, state: state);
+          volume *
+          0.000008 *
+          resourceComplementarity(countryId, partnerId, state: state);
     }
   }
   return income;

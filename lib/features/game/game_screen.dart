@@ -25,6 +25,7 @@ import 'intel_overview_sheet.dart';
 import 'politics_dialog.dart';
 import 'resources_dialog.dart';
 import 'war_sheet.dart';
+import 'war_room_sheet.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
 
@@ -329,8 +330,13 @@ class _GameScreenState extends State<GameScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) =>
-          WarSheet(controller: controller, mapEnabled: mapEnabled),
+      builder: (context) => controller.activeWars.isEmpty
+          ? WarSheet(controller: controller, mapEnabled: mapEnabled)
+          : WarRoomSheet(
+              controller: controller,
+              mapEnabled: mapEnabled,
+              initialWarId: controller.activeWars.first.id,
+            ),
     );
     if (focus == null || !mounted) return;
     if (mapEnabled) {
@@ -962,10 +968,7 @@ class _GameScreenState extends State<GameScreen> {
                     ),
                   ),
                   icon: const Icon(Icons.edit_note, size: 16),
-                  label: const Text(
-                    'Черновик',
-                    style: TextStyle(fontSize: 10),
-                  ),
+                  label: const Text('Черновик', style: TextStyle(fontSize: 10)),
                 ),
               ],
             ),

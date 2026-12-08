@@ -213,7 +213,7 @@ void main() {
       );
     }
 
-    expect(state.countries['BBB']!.recentDecisions, hasLength(10));
+    expect(state.countries['BBB']!.recentDecisions, hasLength(12));
     expect(state.aiDecisions, hasLength(12));
     expect(state.countries['BBB']!.recentDecisions.first.summary, 'решение 11');
   });
@@ -252,13 +252,16 @@ void main() {
     );
   });
 
-  test('война ИИ против ИИ заканчивается через 60 дней', () {
+  test('война ИИ против ИИ заканчивается после закрепления оккупации', () {
     final war = War.start(attackerId: 'BBB', defenderId: 'CCC', startDay: 0);
-    final state = aiWorld(day: 60, wars: [war]);
-    final next = advanceAi(state);
+    var state = aiWorld(day: 0, wars: [war]);
+    for (var day = 0; day < 140; day += 1) {
+      state = advanceDay(state).state;
+      if (state.wars.isEmpty) break;
+    }
 
-    expect(next.wars, isEmpty);
-    expect(next.news.any((item) => item.title == 'Мир'), isTrue);
+    expect(state.wars, isEmpty);
+    expect(state.news.any((item) => item.title == 'Мир'), isTrue);
   });
 
   test('365 дней с ИИ не дают NaN и снежного кома войн', () {

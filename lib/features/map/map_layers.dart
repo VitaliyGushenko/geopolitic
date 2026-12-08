@@ -32,6 +32,16 @@ enum MapLayer {
     Icons.warning_amber_outlined,
     'Зелёный — спокойно, жёлтый — напряжение, красный — высокое недовольство.',
   ),
+  control(
+    'Контроль',
+    Icons.shield_outlined,
+    'Зелёный — регион закреплён, жёлтый — контроль слабый, красный — на грани восстания.',
+  ),
+  intentions(
+    'Намерения',
+    Icons.visibility_outlined,
+    'Публичные курсы стран: наблюдение, требования, ультиматумы и военное давление.',
+  ),
   damage(
     'Разрушения',
     Icons.construction_outlined,
@@ -108,6 +118,16 @@ List<MapLegendItem> mapLegendFor(MapLayer layer, {bool colorblind = false}) {
       MapLegendItem(positive, 'Спокойно'),
       MapLegendItem(warm, 'Напряжение'),
       MapLegendItem(negative, 'Высокое'),
+    ],
+    MapLayer.control => [
+      MapLegendItem(positive, 'Закреплён'),
+      MapLegendItem(warm, 'Слабый контроль'),
+      MapLegendItem(negative, 'На грани восстания'),
+    ],
+    MapLayer.intentions => [
+      MapLegendItem(positive, 'Наблюдение'),
+      MapLegendItem(warm, 'Требование'),
+      MapLegendItem(negative, 'Ультиматум / давление'),
     ],
     MapLayer.damage => [
       MapLegendItem(positive, 'Целый регион'),

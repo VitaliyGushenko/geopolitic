@@ -575,6 +575,17 @@ class _ConflictDetailsDialog extends StatelessWidget {
             icon: const Icon(Icons.login, size: 18),
             label: const Text('Вступить в войну'),
           ),
+        if (!playerInvolved)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              'Вступление стоит 1 влияние.',
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.5),
+                fontSize: 10,
+              ),
+            ),
+          ),
         if (mapEnabled)
           FilledButton.icon(
             onPressed: () => Navigator.of(context).pop(true),

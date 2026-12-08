@@ -1,0 +1,153 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geopolitica/features/game/war_room_sheet.dart';
+import 'package:geopolitica/services/game/game_controller.dart';
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:material_ui/material_ui.dart';
+
+sim.CountryState country(String id, {double gdp = 1000}) {
+  return sim.CountryState(
+    id: id,
+    name: id,
+    population: 50,
+    gdp: gdp,
+    taxRate: 0.28,
+    militaryShare: 0.02,
+    socialShare: 0.12,
+    intelShare: 0.005,
+    infraShare: 0.03,
+    debt: gdp * 0.4,
+    treasury: 100,
+    stability: 60,
+    infrastructure: 50,
+    tech: 5,
+    manpower: 0.5,
+    army: 100,
+  );
+}
+
+sim.RegionState region(
+  String id, {
+  required String owner,
+  List<String> neighbors = const [],
+  double troops = 0,
+  String occupier = '',
+}) {
+  return sim.RegionState(
+    id: id,
+    name: id,
+    countryId: owner,
+    ownerId: owner,
+    occupierId: occupier,
+    neighbors: neighbors,
+    troops: troops,
+    population: 20,
+    gdp: 100,
+    unrest: 0,
+    fortification: 0,
+  );
+}
+
+void main() {
+  testWidgets('War Room открывает четыре вкладки', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final war = sim.War.start(
+      attackerId: 'AAA',
+      defenderId: 'BBB',
+      startDay: 0,
+    );
+    final state = sim.WorldState(
+      seed: 42,
+      day: 5,
+      playerCountryId: 'AAA',
+      countries: {
+        'AAA': country('AAA', gdp: 5000),
+        'BBB': country('BBB', gdp: 300),
+      },
+      regions: {
+        'AAA-1': region(
+          'AAA-1',
+          owner: 'AAA',
+          neighbors: ['BBB-1'],
+          troops: 100,
+        ),
+        'BBB-1': region(
+          'BBB-1',
+          owner: 'BBB',
+          neighbors: ['AAA-1'],
+          troops: 10,
+        ),
+      },
+      news: const [],
+      config: sim.EconomyConfig.defaults,
+      influence: 10,
+      wars: [war],
+      fronts: [
+        sim.Front(
+          id: 'front-1',
+          countryId: 'AAA',
+          warId: war.id,
+          name: 'Тестовый фронт',
+          regionIds: const ['AAA-1'],
+          createdDay: 0,
+        ),
+      ],
+      warCouncils: [
+        sim.WarCouncil(
+          id: 'council-1',
+          warId: war.id,
+          leaderId: 'AAA',
+          members: const ['AAA'],
+          createdDay: 0,
+          goalType: sim.WarGoalType.reparations,
+          goalText: 'Репарации',
+          goalApproved: true,
+        ),
+      ],
+    );
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: WarRoomSheet(controller: controller, initialWarId: war.id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Штаб войны'), findsOneWidget);
+    expect(find.text('Фронты'), findsOneWidget);
+    expect(find.text('Мир'), findsOneWidget);
+    expect(find.text('Союзники'), findsOneWidget);
+    expect(find.text('Хроника'), findsOneWidget);
+    expect(find.text('Тестовый фронт'), findsOneWidget);
+
+    await tester.tap(find.text('Мир'));
+    await tester.pumpAndSettle();
+    expect(find.text('ОЖИДАЕМЫЙ МИР'), findsOneWidget);
+    expect(find.textContaining('Белый мир'), findsWidgets);
+
+    await tester.tap(find.text('Союзники'));
+    await tester.pumpAndSettle();
+    expect(find.text('ВАША СТОРОНА'), findsOneWidget);
+    expect(find.text('ПРОТИВНИК'), findsOneWidget);
+    expect(find.text('Военный совет'), findsOneWidget);
+
+    await tester.tap(find.text('Хроника'));
+    await tester.pumpAndSettle();
+    expect(find.text('ИТОГИ'), findsOneWidget);
+    expect(find.text('ПОСЛЕДНИЕ БОИ'), findsOneWidget);
+
+    expect(tester.takeException(), isNull);
+  });
+}

@@ -360,6 +360,10 @@ ArmyOrderResult formFront(
   required List<String> targetRegionIds,
   double share = 1.0,
   bool consumeStaff = true,
+  String warId = '',
+  FrontStance stance = FrontStance.attack,
+  String objectiveRegionId = '',
+  String? name,
 }) {
   final country = state.countries[countryId];
   if (country == null || country.collapsed || !country.sovereign) {
@@ -429,7 +433,15 @@ ArmyOrderResult formFront(
     }
   }
   if (deficits.isEmpty) {
-    state = _withFront(state, countryId, targets);
+    state = _withFront(
+      state,
+      countryId,
+      targets,
+      warId: warId,
+      stance: stance,
+      objectiveRegionId: objectiveRegionId,
+      name: name,
+    );
     return ArmyOrderResult(
       state: state,
       ok: true,
@@ -574,7 +586,15 @@ ArmyOrderResult formFront(
       },
     );
   }
-  state = _withFront(state, countryId, targets);
+  state = _withFront(
+    state,
+    countryId,
+    targets,
+    warId: warId,
+    stance: stance,
+    objectiveRegionId: objectiveRegionId,
+    name: name,
+  );
 
   final suffixParts = <String>[];
   if (unfilled > 0.01) {
@@ -1247,10 +1267,51 @@ class _FrontSource {
 WorldState _withFront(
   WorldState state,
   String countryId,
-  List<String> regionIds,
-) {
+  List<String> regionIds, {
+  String warId = '',
+  FrontStance stance = FrontStance.attack,
+  String objectiveRegionId = '',
+  String? name,
+}) {
   final country = state.countries[countryId];
   if (country == null) return state;
+  final frontName =
+      name ??
+      (warId.isEmpty
+          ? 'Фронт ${country.name}'
+          : 'Фронт ${country.name} · ${regionIds.length} рег.');
+  final id =
+      'front|$countryId|${warId.isEmpty ? 'home' : warId}|'
+      '${regionIds.isEmpty ? 'none' : regionIds.first}';
+  final fronts = <Front>[...state.fronts];
+  final index = fronts.indexWhere((front) => front.id == id);
+  final front = Front(
+    id: id,
+    countryId: countryId,
+    warId: warId,
+    name: frontName,
+    regionIds: List.unmodifiable(regionIds),
+    objectiveRegionId: objectiveRegionId,
+    stance: stance,
+    createdDay: index >= 0 ? fronts[index].createdDay : state.day,
+    lastOperationDay: index >= 0 ? fronts[index].lastOperationDay : -1,
+  );
+  if (index >= 0) {
+    fronts[index] = front;
+  } else {
+    fronts.add(front);
+  }
+  // Не копим «мёртвые» фронты той же войны, если их регионы больше не
+  // пересекаются с новым составом.
+  final targetSet = regionIds.toSet();
+  fronts.removeWhere(
+    (item) =>
+        item.id != id &&
+        item.countryId == countryId &&
+        item.warId == warId &&
+        item.regionIds.toSet().intersection(targetSet).isEmpty &&
+        item.lastOperationDay < state.day,
+  );
   return state.copyWith(
     countries: {
       ...state.countries,
@@ -1259,7 +1320,209 @@ WorldState _withFront(
         lastFrontDay: state.day,
       ),
     },
+    fronts: fronts.take(200).toList(growable: false),
   );
+}
+
+/// Все фронты страны.
+List<Front> frontsOf(WorldState state, String countryId) {
+  final result = state.fronts
+      .where((front) => front.countryId == countryId && front.isActive)
+      .toList(growable: false);
+  result.sort((a, b) {
+    final byWar = a.warId.compareTo(b.warId);
+    if (byWar != 0) return byWar;
+    return a.id.compareTo(b.id);
+  });
+  return result;
+}
+
+Front? frontById(WorldState state, String frontId) {
+  for (final front in state.fronts) {
+    if (front.id == frontId) return front;
+  }
+  return null;
+}
+
+/// Фронт, в который входит регион.
+Front? frontForRegion(WorldState state, String countryId, String regionId) {
+  for (final front in state.fronts) {
+    if (front.countryId == countryId && front.regionIds.contains(regionId)) {
+      return front;
+    }
+  }
+  return null;
+}
+
+/// Меняет приказ фронта.
+WorldState setFrontStance(
+  WorldState state,
+  String frontId,
+  FrontStance stance,
+) {
+  final fronts = <Front>[
+    for (final front in state.fronts)
+      if (front.id == frontId) front.copyWith(stance: stance) else front,
+  ];
+  return state.copyWith(fronts: fronts);
+}
+
+/// Войска фронта: гарнизоны его регионов плюс колонны, идущие в них.
+double frontTroops(WorldState state, Front front) {
+  var total = 0.0;
+  final regions = front.regionIds.toSet();
+  for (final regionId in regions) {
+    final region = state.regions[regionId];
+    if (region == null || region.controllerId != front.countryId) continue;
+    total += region.troops;
+  }
+  for (final movement in state.movements) {
+    if (movement.countryId != front.countryId) continue;
+    if (!regions.contains(movement.destinationRegionId)) continue;
+    total += movement.troops;
+  }
+  return total;
+}
+
+/// Сколько дней фронт не получает пополнение после отступления.
+const int frontRetreatCooldownDays = 7;
+
+/// Доля войск, которая уходит в тыл при отступлении.
+const double frontRetreatShare = 0.65;
+
+/// Отводит фронт в тыл: войска идут маршем в резерв, а не телепортируются.
+///
+/// Часть гарнизона остаётся как заслон, чтобы противник не занял регионы
+/// бесплатно. Отступление не отменяет войну и не снимает оккупацию — это
+/// именно сохранение армии, когда фронт разгромлен.
+ArmyOrderResult retreatFront(
+  WorldState state,
+  String frontId, {
+  double share = frontRetreatShare,
+}) {
+  final front = frontById(state, frontId);
+  if (front == null) {
+    return ArmyOrderResult(state: state, ok: false, message: 'Фронт не найден');
+  }
+  final country = state.countries[front.countryId];
+  if (country == null || country.collapsed || !country.sovereign) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Страна не может отступать',
+    );
+  }
+  final destinationId = stagingRegionFor(state, front.countryId);
+  if (destinationId == null) {
+    return ArmyOrderResult(
+      state: state,
+      ok: false,
+      message: 'Нет своего региона для сбора отступающих',
+    );
+  }
+  final shareClamped = share.clamp(0.2, 0.95).toDouble();
+  var next = setFrontStance(state, front.id, FrontStance.withdraw);
+  final movementIds = <String>[];
+  var moved = 0.0;
+  final regions = front.regionIds.toList(growable: false)..sort();
+  for (final regionId in regions) {
+    if (regionId == destinationId) continue;
+    final region = next.regions[regionId];
+    if (region == null || region.controllerId != front.countryId) continue;
+    if (region.troops <= 0.5) continue;
+    final amount = (region.troops * shareClamped).clamp(0.1, region.troops);
+    if (amount <= 0.1) continue;
+    final result = orderArmyMove(
+      next,
+      countryId: front.countryId,
+      sourceRegionId: regionId,
+      targetRegionId: destinationId,
+      troops: amount,
+      toReserve: true,
+      ignoreDailyLimit: true,
+      consumeStaff: false,
+    );
+    if (!result.ok) continue;
+    next = result.state;
+    movementIds.addAll(result.movementIds);
+    moved += amount;
+  }
+  if (moved <= 0.1) {
+    return ArmyOrderResult(
+      state: next,
+      ok: false,
+      message: 'Войска уже в тылу или пути нет',
+    );
+  }
+  next = next.copyWith(
+    warningDays: {
+      ...next.warningDays,
+      'retreat|${front.countryId}|${front.warId}': next.day,
+    },
+  );
+  return ArmyOrderResult(
+    state: next,
+    ok: true,
+    message:
+        'Фронт отходит: ${moved.toStringAsFixed(1)} тыс. '
+        'в резерв, в пути ${movementIds.length} колонн.',
+    movementIds: movementIds,
+  );
+}
+
+/// Проверяет, идёт ли сейчас отступление фронта этой страны.
+bool frontIsRetreating(WorldState state, String countryId, String warId) {
+  final day = state.warningDays['retreat|$countryId|$warId'];
+  if (day == null) return false;
+  return state.day - day < frontRetreatCooldownDays;
+}
+
+RegionState? frontSourceForTarget(
+  WorldState state,
+  Front front,
+  String targetRegionId,
+) {
+  RegionState? source;
+  for (final regionId in front.regionIds) {
+    final region = state.regions[regionId];
+    if (region == null) continue;
+    if (region.controllerId != front.countryId) continue;
+    if (region.troops <= 0) continue;
+    if (region.isOccupied && !region.isConsolidated) continue;
+    if (!region.neighbors.contains(targetRegionId)) continue;
+    if (source == null || region.troops > source.troops) {
+      source = region;
+    }
+  }
+  return source;
+}
+
+/// Регионы противника, которые фронт может атаковать прямо сейчас.
+List<RegionState> frontAttackTargets(WorldState state, Front front) {
+  War? war;
+  for (final item in state.wars) {
+    if (item.id == front.warId) {
+      war = item;
+      break;
+    }
+  }
+  if (war == null) return const [];
+  final enemy = war.sideOf(war.opponentLeaderOf(front.countryId)).toSet();
+  final regions = front.regionIds.toSet();
+  final result = <RegionState>[];
+  final seen = <String>{};
+  for (final regionId in regions) {
+    final region = state.regions[regionId];
+    if (region == null || region.controllerId != front.countryId) continue;
+    for (final neighborId in region.neighbors) {
+      final target = state.regions[neighborId];
+      if (target == null || !enemy.contains(target.controllerId)) continue;
+      if (!seen.add(target.id)) continue;
+      result.add(target);
+    }
+  }
+  result.sort((a, b) => b.gdp.compareTo(a.gdp));
+  return result;
 }
 
 WorldState _updateCountry(

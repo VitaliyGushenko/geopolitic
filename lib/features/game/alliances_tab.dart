@@ -663,10 +663,72 @@ class _AllianceDetailsDialog extends StatelessWidget {
                 onPressed: () => _invite(context, alliance),
                 child: const Text('Пригласить'),
               ),
+            if (isMember && controller.activeWars.isNotEmpty)
+              TextButton(
+                onPressed: () => _callAlly(context, alliance),
+                child: const Text('Позвать в войну'),
+              ),
           ],
         );
       },
     );
+  }
+
+  Future<void> _callAlly(BuildContext context, sim.Alliance alliance) async {
+    final wars = controller.activeWars;
+    if (wars.isEmpty) return;
+    var war = wars.first;
+    if (wars.length > 1) {
+      final selectedWar = await showDialog<sim.War>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('В какую войну позвать союзника?'),
+          children: [
+            for (final item in wars)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(item),
+                child: Text('${item.attackerId} против ${item.defenderId}'),
+              ),
+          ],
+        ),
+      );
+      if (selectedWar == null || !context.mounted) return;
+      war = selectedWar;
+    }
+    final playerId = controller.state.playerCountryId;
+    final candidates = alliance.members
+        .where((id) => id != playerId && !war.involves(id))
+        .toList(growable: false);
+    if (candidates.isEmpty) {
+      _show(context, 'Все союзники уже участвуют в этой войне.');
+      return;
+    }
+    final allyId = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Позвать союзника'),
+        children: [
+          for (final id in candidates)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(id),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(controller.state.countries[id]?.name ?? id),
+                  ),
+                  Text(
+                    '${controller.allyCallChance(war.id, id)}%',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (allyId == null || !context.mounted) return;
+    final outcome = controller.callAllyToWar(war.id, allyId);
+    _show(context, outcome.message);
   }
 
   Future<void> _invite(BuildContext context, sim.Alliance alliance) async {
@@ -952,6 +1014,14 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
       300.0,
       560.0,
     );
+    final selectedChance = _targetId == null
+        ? null
+        : widget.controller.allianceAcceptanceChance(_targetId!, [
+            state.playerCountryId,
+          ], _type);
+    final selectedName = _targetId == null
+        ? ''
+        : state.countries[_targetId!]?.name ?? _targetId!;
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -1111,25 +1181,45 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Отмена'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _targetId == null || _name.text.trim().isEmpty
-                        ? null
-                        : () => Navigator.of(context).pop(
-                            _CreateAllianceData(
-                              _type,
-                              _targetId!,
-                              _name.text.trim(),
-                            ),
-                          ),
-                    child: const Text('Создать'),
+                  if (selectedChance != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                      child: Text(
+                        'Шанс, что $selectedName примет предложение: '
+                        '$selectedChance%.',
+                        style: TextStyle(
+                          color: selectedChance >= 50
+                              ? const Color(0xFF1E8E5A)
+                              : const Color(0xFFB26A00),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Отмена'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed:
+                            _targetId == null || _name.text.trim().isEmpty
+                            ? null
+                            : () => Navigator.of(context).pop(
+                                _CreateAllianceData(
+                                  _type,
+                                  _targetId!,
+                                  _name.text.trim(),
+                                ),
+                              ),
+                        child: const Text('Создать'),
+                      ),
+                    ],
                   ),
                 ],
               ),
