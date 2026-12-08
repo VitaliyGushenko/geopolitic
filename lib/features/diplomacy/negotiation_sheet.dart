@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/app_colors.dart';
 import '../common/country_flag.dart';
+import '../war/territory_trade_map.dart';
 
 Future<void> showNegotiationSheet(
   BuildContext context, {
@@ -35,8 +36,8 @@ class NegotiationSheet extends StatefulWidget {
 }
 
 class _NegotiationSheetState extends State<NegotiationSheet> {
-  String? _regionGainId;
-  String? _regionGiveId;
+  final Set<String> _demandRegions = {};
+  final Set<String> _giveRegions = {};
   double _cash = 0;
   bool _demilitarization = false;
   bool _regimeChange = false;
@@ -115,26 +116,15 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     if (enemy == null || player == null) return _closedState();
     final deal = _buildDeal(session);
     final preview = controller.previewDeal(session.id, deal);
-    final gainRegions =
-        state.regions.values
-            .where(
-              (region) =>
-                  region.ownerId == enemyId &&
-                  region.controllerId == playerId &&
-                  region.isConsolidated,
-            )
-            .toList(growable: false)
-          ..sort((a, b) => b.gdp.compareTo(a.gdp));
-    final giveRegions =
-        state.regions.values
-            .where(
-              (region) =>
-                  region.ownerId == playerId &&
-                  region.controllerId == enemyId &&
-                  region.isConsolidated,
-            )
-            .toList(growable: false)
-          ..sort((a, b) => b.gdp.compareTo(a.gdp));
+    final isPeace =
+        session.context == sim.NegotiationContext.peace &&
+        session.warId.isNotEmpty;
+    final gainRegions = isPeace
+        ? controller.exchangeableRegions(session.warId)
+        : const <sim.RegionState>[];
+    final giveRegions = isPeace
+        ? controller.exchangeableOwnRegions(session.warId)
+        : const <sim.RegionState>[];
     final maxCash = (player.gdp * 0.08).clamp(1.0, 500.0);
     final counter = session.deal;
 
@@ -225,20 +215,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               ],
               const SizedBox(height: 16),
               _section('Наши условия'),
-              if (gainRegions.isNotEmpty)
-                _regionPicker(
-                  label: 'Забрать регион',
-                  regions: gainRegions,
-                  value: _regionGainId,
-                  onChanged: (value) => setState(() => _regionGainId = value),
-                ),
-              if (giveRegions.isNotEmpty)
-                _regionPicker(
-                  label: 'Уступить регион',
-                  regions: giveRegions,
-                  value: _regionGiveId,
-                  onChanged: (value) => setState(() => _regionGiveId = value),
-                ),
+              if (isPeace) _territoryTrade(session, gainRegions, giveRegions),
               const SizedBox(height: 6),
               Text(
                 _cash == 0
@@ -376,23 +353,23 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         ),
       );
     }
-    if (_regionGainId != null) {
+    for (final regionId in _demandRegions) {
       items.add(
         sim.DealItem(
           type: sim.DealItemType.regionTransfer,
           fromId: enemyId,
           toId: playerId,
-          regionId: _regionGainId!,
+          regionId: regionId,
         ),
       );
     }
-    if (_regionGiveId != null) {
+    for (final regionId in _giveRegions) {
       items.add(
         sim.DealItem(
           type: sim.DealItemType.regionTransfer,
           fromId: playerId,
           toId: enemyId,
-          regionId: _regionGiveId!,
+          regionId: regionId,
         ),
       );
     }
@@ -462,32 +439,123 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     );
   }
 
-  Widget _regionPicker({
-    required String label,
-    required List<sim.RegionState> regions,
-    required String? value,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: DropdownButtonFormField<String>(
-        initialValue: value,
-        decoration: InputDecoration(labelText: label, isDense: true),
-        items: [
-          const DropdownMenuItem(value: '', child: Text('нет')),
-          for (final region in regions.take(30))
-            DropdownMenuItem(
-              value: region.id,
-              child: Text(
-                '${region.name} · ${_money(region.gdp)}',
-                style: const TextStyle(fontSize: 11),
+  Widget _territoryTrade(
+    sim.NegotiationSession session,
+    List<sim.RegionState> gainRegions,
+    List<sim.RegionState> giveRegions,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Территории выбираются на карте. Доступно для требования: '
+          '${gainRegions.length}, для уступки: ${giveRegions.length}. '
+          'Цвет региона показывает, насколько охотно ИИ расстанется с ним.',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.55),
+            fontSize: 11,
+            height: 1.35,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.tonalIcon(
+            onPressed: session.warId.isEmpty
+                ? null
+                : () => _pickRegionsOnMap(session),
+            icon: const Icon(Icons.map_outlined, size: 18),
+            label: const Text('Выбрать территории на карте'),
+          ),
+        ),
+        if (_demandRegions.isNotEmpty)
+          _selectedRegionList('Получаем', _demandRegions, AppColors.positive),
+        if (_giveRegions.isNotEmpty)
+          _selectedRegionList('Уступаем', _giveRegions, AppColors.primary),
+        if (_demandRegions.isEmpty && _giveRegions.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Пока не выбрано ни одной территории. Можно заключить мир '
+              'и без территориальных изменений.',
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.45),
+                fontSize: 11,
               ),
             ),
+          ),
+      ],
+    );
+  }
+
+  Widget _selectedRegionList(String label, Set<String> ids, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$label (${ids.length})',
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final id in ids)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(8, 3, 3, 3),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: color.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        controller.regionName(id),
+                        style: TextStyle(color: color, fontSize: 10),
+                      ),
+                      const SizedBox(width: 2),
+                      InkWell(
+                        onTap: () => setState(() {
+                          ids.remove(id);
+                        }),
+                        child: Icon(Icons.close, size: 13, color: color),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ],
-        onChanged: (selected) =>
-            onChanged(selected == null || selected.isEmpty ? null : selected),
       ),
     );
+  }
+
+  Future<void> _pickRegionsOnMap(sim.NegotiationSession session) async {
+    final selection = await showTerritoryTradeMap(
+      context,
+      controller: controller,
+      warId: session.warId,
+      initialDemand: _demandRegions,
+      initialGive: _giveRegions,
+    );
+    if (!mounted || selection == null) return;
+    setState(() {
+      _demandRegions
+        ..clear()
+        ..addAll(selection.demand);
+      _giveRegions
+        ..clear()
+        ..addAll(selection.give);
+    });
   }
 
   Widget _dealCard(sim.Deal deal) {

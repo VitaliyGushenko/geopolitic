@@ -2471,6 +2471,294 @@ int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
   }
 }
 
+/// Оценка региона при территориальном торге.
+///
+/// [readiness] показывает, насколько охотно удерживающая сторона готова
+/// уступить регион: 0 — не отдаст, 1 — отдаст почти сразу. Значение не
+/// равно ВВП: оккупированный регион, который противник не надеется вернуть,
+/// стоит для него дёшево, а неоккупированный тыл — дорого.
+class RegionTradeAssessment {
+  const RegionTradeAssessment({
+    required this.regionId,
+    required this.baseValue,
+    required this.value,
+    required this.readiness,
+    required this.retakeProspect,
+    required this.occupiedByClaimant,
+    required this.consolidated,
+    required this.redLine,
+    required this.reason,
+  });
+
+  final String regionId;
+  final double baseValue;
+
+  /// Сколько регион стоит для уступающей стороны в очках сделки.
+  final double value;
+
+  /// 0..1, готовность уступить.
+  final double readiness;
+
+  /// 0..1, способность удерживающей стороны вернуть регион силой.
+  final double retakeProspect;
+
+  /// Регион уже контролируется той стороной, которая его требует.
+  final bool occupiedByClaimant;
+
+  /// Контроль удерживающей стороны закреплён (>= 60).
+  final bool consolidated;
+
+  /// Столица или регион, дающий более 35 % ВВП: красная линия.
+  final bool redLine;
+
+  /// Короткое объяснение для интерфейса и факторов решения ИИ.
+  final String reason;
+}
+
+/// Базовая ценность региона без учёта того, кто его контролирует.
+double regionTradeBaseValue(RegionState region) {
+  var value =
+      region.gdp * 1.4 + region.population * 2.5 + region.development * 0.30;
+  if (region.isCapital) value += 90;
+  if (region.isPort) value += 30;
+  if (region.isCoastal) value += 6;
+  if (region.resource != null) value += 40;
+  value += region.terrain.defenseBonus * 40;
+  value += region.separatism * 0.15;
+  value -= region.unrest * 0.12;
+  value -= region.destruction * 0.18;
+  return math.max(10.0, value);
+}
+
+/// Насколько реально удерживающая сторона может вернуть регион силой.
+///
+/// Учитывает соотношение армий, военный счёт, истощение и наличие своих
+/// войск в соседних регионах. Именно этот показатель превращает
+/// «оккупирован вами» в «отдаст легко» или «будет держаться».
+double regionRetakeProspect(
+  WorldState state, {
+  required String regionId,
+  required String giverId,
+  required String claimantId,
+  String warId = '',
+}) {
+  final region = state.regions[regionId];
+  final giver = state.countries[giverId];
+  if (region == null || giver == null) return 0;
+  final claimant = state.countries[claimantId];
+  final giverArmy = math.max(0.1, giver.army);
+  final claimantArmy = math.max(0.1, claimant?.army ?? 0.1);
+  final armyRatio = giverArmy / (giverArmy + claimantArmy);
+
+  final war = warId.isEmpty ? null : warById(state, warId);
+  var warScore = 0.0;
+  var exhaustion = 0.0;
+  if (war != null && war.involves(giverId)) {
+    warScore = (warScoreFor(state, war, giverId) / 100).clamp(-1.0, 1.0);
+    exhaustion = warExhaustion(state, war, giverId).clamp(0.0, 1.0);
+  }
+
+  var adjacentFriendly = 0.0;
+  for (final neighborId in region.neighbors) {
+    final neighbor = state.regions[neighborId];
+    if (neighbor == null || neighbor.controllerId != giverId) continue;
+    final share = (neighbor.troops / giverArmy).clamp(0.0, 1.0);
+    if (share > adjacentFriendly) adjacentFriendly = share;
+  }
+
+  return (0.08 +
+          armyRatio * 0.52 +
+          math.max(0.0, warScore) * 0.22 +
+          adjacentFriendly * 0.22 -
+          exhaustion * 0.34)
+      .clamp(0.0, 1.0);
+}
+
+/// Оценивает регион глазами стороны, которая его уступает.
+///
+/// [giverId] — тот, кто отдаёт, [claimantId] — тот, кто требует.
+/// [warId] необязателен: без войны учитываются только армии.
+RegionTradeAssessment assessRegionConcession(
+  WorldState state, {
+  required String regionId,
+  required String giverId,
+  required String claimantId,
+  String warId = '',
+}) {
+  final region = state.regions[regionId];
+  final giver = state.countries[giverId];
+  if (region == null || giver == null) {
+    return const RegionTradeAssessment(
+      regionId: '',
+      baseValue: 0,
+      value: 0,
+      readiness: 0,
+      retakeProspect: 0,
+      occupiedByClaimant: false,
+      consolidated: false,
+      redLine: false,
+      reason: 'регион недоступен',
+    );
+  }
+  final claimant = state.countries[claimantId];
+  final giverArmy = math.max(0.1, giver.army);
+  final claimantArmy = math.max(0.1, claimant?.army ?? 0.1);
+  final armyRatio = giverArmy / (giverArmy + claimantArmy);
+  final control = (region.control / 100).clamp(0.0, 1.0);
+  final base = regionTradeBaseValue(region);
+  final retake = regionRetakeProspect(
+    state,
+    regionId: regionId,
+    giverId: giverId,
+    claimantId: claimantId,
+    warId: warId,
+  );
+  final war = warId.isEmpty ? null : warById(state, warId);
+  final exhaustion = war == null || !war.involves(giverId)
+      ? 0.0
+      : warExhaustion(state, war, giverId).clamp(0.0, 1.0);
+
+  final claimantSide = war == null
+      ? <String>{claimantId}
+      : war.sideOf(claimantId).toSet();
+  final claimantControls = claimantSide.contains(region.controllerId);
+  final giverControls = region.controllerId == giverId;
+  final occupiedByClaimant = claimantControls && !giverControls;
+
+  final totalGdp = state.regions.values
+      .where((item) => item.ownerId == giverId)
+      .fold<double>(0, (sum, item) => sum + item.gdp);
+  final isKeyRegion = totalGdp > 0 && region.gdp / totalGdp >= 0.35;
+  final redLine =
+      region.isCapital || giver.capitalRegionId == region.id || isKeyRegion;
+
+  double value;
+  double readiness;
+  String reason;
+
+  if (occupiedByClaimant) {
+    // Регион уже под нашими войсками. Цена зависит от шанса отвоевать:
+    // чем меньше шансов, тем дешевле противник уступает формальность.
+    value = base * (0.20 + retake * 0.80) * (0.80 + control * 0.20);
+    readiness = (0.25 + (1 - retake) * 0.65 + control * 0.10).clamp(0.0, 1.0);
+    value *= (1 - readiness * 0.70).clamp(0.30, 1.0);
+    if (retake < 0.30) {
+      reason = 'занят вами; отвоевать почти нечем';
+    } else if (retake < 0.55) {
+      reason = 'занят вами; шанс вернуть невелик';
+    } else {
+      reason = 'занят вами; противник ещё надеется вернуть';
+    }
+  } else if (giverControls) {
+    // Наших войск там нет: уступать тыл всегда тяжелее.
+    final weakness = (1 - armyRatio).clamp(0.0, 1.0);
+    final core = region.isCapital ? 2.2 : 1.0;
+    value = base * (1.25 + armyRatio * 0.65) * core;
+    value *= (1 - weakness * 0.20).clamp(0.65, 1.0);
+    value *= (1 - exhaustion * 0.20).clamp(0.55, 1.0);
+    readiness = (0.03 + weakness * weakness * 0.55 - exhaustion * 0.15).clamp(
+      0.0,
+      0.55,
+    );
+    reason = 'ваших войск там нет; противник удерживает';
+  } else {
+    value = base * 1.10;
+    readiness = 0.10;
+    reason = 'контроль третьей стороны';
+  }
+
+  if (redLine) {
+    readiness = 0;
+    reason = region.isCapital || giver.capitalRegionId == region.id
+        ? 'красная линия: столица не предмет торга'
+        : 'красная линия: ключевой регион';
+    value *= 1.35;
+  }
+
+  return RegionTradeAssessment(
+    regionId: region.id,
+    baseValue: base,
+    value: value,
+    readiness: readiness,
+    retakeProspect: retake,
+    occupiedByClaimant: occupiedByClaimant,
+    consolidated: region.isConsolidated,
+    redLine: redLine,
+    reason: reason,
+  );
+}
+
+/// Шанс, что ИИ примет обмен регионами.
+///
+/// В отличие от старой формулы «ВВП против ВВП», здесь учитывается, где
+/// стоят войска, закреплён ли контроль, сколько осталось армии и насколько
+/// противник истощён.
+int regionExchangeAcceptanceChance(
+  WorldState state,
+  War war, {
+  required Iterable<String> demandIds,
+  required Iterable<String> giveIds,
+}) {
+  if (!war.involves(state.playerCountryId)) return 0;
+  final playerId = state.playerCountryId;
+  final enemyLeader = war.opponentLeaderOf(playerId);
+  final demand = demandIds.toSet();
+  final give = giveIds.toSet();
+  if (demand.isEmpty && give.isEmpty) return 0;
+
+  var demandValue = 0.0;
+  var demandReadiness = 0.0;
+  var demandCount = 0;
+  var redLine = false;
+  for (final id in demand) {
+    final assessment = assessRegionConcession(
+      state,
+      regionId: id,
+      giverId: enemyLeader,
+      claimantId: playerId,
+      warId: war.id,
+    );
+    demandValue += assessment.value;
+    demandReadiness += assessment.readiness;
+    redLine = redLine || assessment.redLine;
+    demandCount += 1;
+  }
+  if (demandCount == 0 && give.isEmpty) return 0;
+  if (demandCount > 0) demandReadiness /= demandCount;
+
+  var giveValue = 0.0;
+  for (final id in give) {
+    final assessment = assessRegionConcession(
+      state,
+      regionId: id,
+      giverId: playerId,
+      claimantId: enemyLeader,
+      warId: war.id,
+    );
+    giveValue += assessment.value;
+  }
+
+  // Без территориальных требований ИИ почти всегда согласен на мир.
+  if (demandCount == 0) return giveValue > 0 ? 95 : 60;
+
+  final score = warScoreFor(state, war, playerId);
+  final enemyExhaustion = warExhaustion(state, war, enemyLeader);
+  final ownExhaustion = warExhaustion(state, war, playerId);
+  final compensation = demandValue <= 0
+      ? 1.0
+      : (giveValue / demandValue).clamp(0.0, 1.5);
+
+  final chance =
+      22 +
+      score * 0.42 +
+      demandReadiness * 58 +
+      compensation * 34 +
+      enemyExhaustion * 22 -
+      ownExhaustion * 16 -
+      (redLine ? 100 : 0);
+  return chance.clamp(0, 95).round();
+}
+
 double _troopsReturnedToReserve(WorldState state, War war, String countryId) {
   final enemy = war.sideOf(war.opponentLeaderOf(countryId)).toSet();
   var total = 0.0;
@@ -2900,11 +3188,7 @@ PeaceOutcome proposePeace(
         .sideOf(state.playerCountryId)
         .where((id) => id != state.playerCountryId)
         .toList(growable: false);
-    final shares = _sideContributionShares(
-      state,
-      war,
-      state.playerCountryId,
-    );
+    final shares = _sideContributionShares(state, war, state.playerCountryId);
     var allyTotal = 0.0;
     for (final allyId in allies) {
       final share = available * (shares[allyId] ?? 0);
@@ -2971,9 +3255,12 @@ PeaceOutcome proposePeace(
       0,
       (sum, id) => sum + (state.regions[id]?.gdp ?? 0),
     );
-    final enemyGdp = state.countries[enemyLeader]?.gdp ?? 1;
-    final valueShare = ((demandGdp - giveGdp) / enemyGdp).clamp(-1.0, 1.0);
-    final chance = (25 + score * 0.8 - valueShare * 120).clamp(0, 90).round();
+    final chance = regionExchangeAcceptanceChance(
+      state,
+      war,
+      demandIds: selected,
+      giveIds: given,
+    );
     final accepted =
         random01(
           state.seed,
@@ -3572,11 +3859,14 @@ List<RegionState> exchangeableRegions(WorldState state, War war) {
   final enemy = war.sideOf(war.opponentLeaderOf(state.playerCountryId)).toSet();
   final friendly = war.sideOf(state.playerCountryId).toSet();
   return state.regions.values
-      .where(
-        (region) =>
-            enemy.contains(region.ownerId) &&
-            friendly.contains(region.controllerId),
-      )
+      .where((region) {
+        if (!enemy.contains(region.ownerId)) return false;
+        // Можно требовать и ещё не занятую территорию противника, и уже
+        // закреплённую за нами оккупацию. Свежая, не закреплённая
+        // оккупация в мирный договор не попадает.
+        if (enemy.contains(region.controllerId)) return true;
+        return friendly.contains(region.controllerId) && region.isConsolidated;
+      })
       .toList(growable: false)
     ..sort((a, b) => b.gdp.compareTo(a.gdp));
 }
@@ -3599,20 +3889,19 @@ PeaceOutcome proposeRegionExchange(
       .where(available.contains)
       .toList(growable: false);
   if (selected.isEmpty) {
-    return _peaceFailure(state, 'Не выбрано ни одного занятого региона');
+    return _peaceFailure(state, 'Не выбран ни один регион для обмена');
   }
   final score = warScoreFor(state, war, state.playerCountryId);
   if (score <= 0) {
     return _peaceFailure(state, 'Для обмена регионами нужен перевес в войне');
   }
   final enemyLeader = war.opponentLeaderOf(state.playerCountryId);
-  final enemyGdp = state.countries[enemyLeader]?.gdp ?? 1;
-  final selectedGdp = selected.fold<double>(
-    0,
-    (sum, id) => sum + (state.regions[id]?.gdp ?? 0),
+  final chance = regionExchangeAcceptanceChance(
+    state,
+    war,
+    demandIds: selected,
+    giveIds: const [],
   );
-  final valueShare = (selectedGdp / enemyGdp).clamp(0.0, 1.0);
-  final chance = (25 + score * 0.8 - valueShare * 120).clamp(0, 90).round();
   final accepted =
       random01(
         state.seed,
@@ -3661,11 +3950,13 @@ PeaceOutcome proposeRegionExchange(
 /// Свои регионы, которые игрок может уступить противнику.
 List<RegionState> exchangeableOwnRegions(WorldState state, War war) {
   if (!war.involves(state.playerCountryId)) return const [];
+  final enemy = war.sideOf(war.opponentLeaderOf(state.playerCountryId)).toSet();
   return state.regions.values
       .where(
         (region) =>
             region.ownerId == state.playerCountryId &&
-            region.controllerId == state.playerCountryId,
+            (region.controllerId == state.playerCountryId ||
+                enemy.contains(region.controllerId)),
       )
       .toList(growable: false)
     ..sort((a, b) => a.gdp.compareTo(b.gdp));

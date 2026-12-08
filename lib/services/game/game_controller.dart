@@ -807,6 +807,21 @@ class GameController extends ChangeNotifier {
     List<String> regionIds,
   ) => _applyPeace(sim.proposeRegionExchange(_state, warId, regionIds));
 
+  /// Обмен регионами с уступками с обеих сторон.
+  sim.PeaceOutcome proposePeaceExchange(
+    String warId, {
+    required List<String> demandRegionIds,
+    required List<String> giveRegionIds,
+  }) => _applyPeace(
+    sim.proposePeace(
+      _state,
+      warId,
+      sim.PeaceOffer.regionExchange,
+      selectedRegionIds: demandRegionIds,
+      giveRegionIds: giveRegionIds,
+    ),
+  );
+
   /// Сколько наших пленных держит противник в этой войне.
   double powsHeldByEnemy(String warId) {
     final war = sim.warById(_state, warId);
@@ -1453,11 +1468,7 @@ class GameController extends ChangeNotifier {
     String initiativeId,
     sim.InitiativeResponse response,
   ) {
-    final outcome = sim.respondToInitiative(
-      _state,
-      initiativeId,
-      response,
-    );
+    final outcome = sim.respondToInitiative(_state, initiativeId, response);
     _state = outcome.state;
     notifyListeners();
     return outcome;
@@ -1471,12 +1482,7 @@ class GameController extends ChangeNotifier {
     sim.WarGoalType type, {
     String regionId = '',
   }) {
-    _state = sim.proposeWarGoal(
-      _state,
-      councilId,
-      type,
-      regionId: regionId,
-    );
+    _state = sim.proposeWarGoal(_state, councilId, type, regionId: regionId);
     notifyListeners();
   }
 

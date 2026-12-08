@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
-import 'region_exchange_dialog.dart';
+import 'territory_trade_map.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
 
@@ -218,10 +218,10 @@ Future<void> _counterPeace(
   List<String>? regionIds;
   List<String>? giveRegionIds;
   if (offer == sim.PeaceOffer.regionExchange) {
-    final selection = await pickRegionExchange(
+    final selection = await showTerritoryTradeMap(
       context,
-      demandRegions: controller.exchangeableRegions(pending.warId),
-      giveRegions: controller.exchangeableOwnRegions(pending.warId),
+      controller: controller,
+      warId: pending.warId,
     );
     if (selection == null || !context.mounted) return;
     regionIds = selection.demand;

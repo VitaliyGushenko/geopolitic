@@ -243,10 +243,15 @@ NegotiationPreview previewDeal(
   final factors = <DiplomaticDecisionFactor>[];
   var score = 0.0;
   for (final item in deal.items) {
-    final value = _itemValue(state, item, responder);
-    score += value;
-    if (value != 0) {
-      factors.add(DiplomaticDecisionFactor(item.type.label, value));
+    final itemValue = _itemValue(state, session, item, responder);
+    score += itemValue.value;
+    if (itemValue.value != 0) {
+      factors.add(
+        DiplomaticDecisionFactor(
+          itemValue.label ?? item.type.label,
+          itemValue.value,
+        ),
+      );
     }
   }
   final threshold = _thresholdFor(state, session, responder);
@@ -466,36 +471,54 @@ bool _violatesRedLines(
   return false;
 }
 
-double _itemValue(WorldState state, DealItem item, String selfId) {
+class _ItemValue {
+  const _ItemValue(this.value, [this.label]);
+
+  final double value;
+  final String? label;
+}
+
+_ItemValue _itemValue(
+  WorldState state,
+  NegotiationSession session,
+  DealItem item,
+  String selfId,
+) {
   final receives = item.toId == selfId;
   final gives = item.fromId == selfId;
-  if (!receives && !gives) return 0;
+  if (!receives && !gives) return const _ItemValue(0);
   final sign = receives ? 1.0 : -1.0;
   switch (item.type) {
     case DealItemType.regionTransfer:
       final region = state.regions[item.regionId];
-      if (region == null) return 0;
-      var value = region.gdp * 1.4 + region.population * 3;
-      if (region.isCapital) value += 400;
-      if (region.isPort) value += 80;
-      if (region.resource != null) value += 60;
-      return sign * value;
+      if (region == null) return const _ItemValue(0);
+      final assessment = assessRegionConcession(
+        state,
+        regionId: item.regionId,
+        giverId: item.fromId,
+        claimantId: item.toId,
+        warId: session.warId,
+      );
+      // Получатель ценит приобретение чуть выше, чем теряет уступающий:
+      // иначе обмен «равными» регионами всегда казался бы невыгодным.
+      final value = assessment.value * (receives ? 1.12 : 1.0);
+      return _ItemValue(sign * value, '${region.name}: ${assessment.reason}');
     case DealItemType.cash:
-      return sign * (item.amount / 2).clamp(0, 120);
+      return _ItemValue(_cashValue(state, item, selfId, receives));
     case DealItemType.reparations:
-      return sign * (item.amount / 2).clamp(0, 120);
+      return _ItemValue(_cashValue(state, item, selfId, receives));
     case DealItemType.demilitarization:
-      return sign * (item.toId == selfId ? -35.0 : 35.0);
+      return _ItemValue(sign * (item.toId == selfId ? -35.0 : 35.0));
     case DealItemType.regimeChange:
-      return sign * (item.toId == selfId ? -60.0 : 25.0);
+      return _ItemValue(sign * (item.toId == selfId ? -60.0 : 25.0));
     case DealItemType.prisonerExchange:
-      return sign * (item.count * 0.6).clamp(0, 40);
+      return _ItemValue(sign * (item.count * 0.6).clamp(0, 40));
     case DealItemType.prisonerRelease:
-      return sign * (item.count * 0.5).clamp(0, 30);
+      return _ItemValue(sign * (item.count * 0.5).clamp(0, 30));
     case DealItemType.sanctionLift:
-      return sign * (item.toId == selfId ? 25.0 : -10.0);
+      return _ItemValue(sign * (item.toId == selfId ? 25.0 : -10.0));
     case DealItemType.sanctionImpose:
-      return sign * (item.toId == selfId ? -30.0 : 15.0);
+      return _ItemValue(sign * (item.toId == selfId ? -30.0 : 15.0));
     case DealItemType.treaty:
       final type = TreatyType.fromCode(item.treatyCode);
       final value = switch (type) {
@@ -504,13 +527,50 @@ double _itemValue(WorldState state, DealItem item, String selfId) {
         TreatyType.nonAggressionPact => 22.0,
         _ => 12.0,
       };
-      return sign * value;
+      return _ItemValue(sign * value);
     case DealItemType.ceasefire:
     case DealItemType.whitePeace:
-      return 18.0;
+      return const _ItemValue(18.0);
     case DealItemType.recognition:
-      return sign * 10.0;
+      return _ItemValue(sign * 10.0);
   }
+}
+
+/// Ценность денег падает с ростом экономики: 1 млрд для богатой страны
+/// и для бедной — разные величины.
+double _cashValue(
+  WorldState state,
+  DealItem item,
+  String selfId,
+  bool receives,
+) {
+  final country = state.countries[selfId];
+  final scale = country == null
+      ? 1.0
+      : math.sqrt(item.amount / math.max(1, country.gdp * 0.01)) * 10;
+  final value = scale.clamp(0, 150).toDouble();
+  return receives ? value : -value;
+}
+
+/// Обратная к [_cashValue]: сколько денег нужно, чтобы закрыть разрыв.
+double _cashAmountForValue(WorldState state, String countryId, double value) {
+  final country = state.countries[countryId];
+  final gdp = math.max(1.0, country?.gdp ?? 1);
+  final amount = math.pow(value / 10, 2) * gdp * 0.01;
+  return math.max(2.0, amount.toDouble());
+}
+
+/// Встречная денежная просьба не должна превышать платёжеспособность.
+double _counterCashAmount(
+  WorldState state,
+  String payerId,
+  String receiverId,
+  double missing,
+) {
+  final amount = _cashAmountForValue(state, receiverId, missing);
+  final payer = state.countries[payerId];
+  if (payer == null) return amount;
+  return math.min(amount, math.max(2.0, payer.treasury * 0.5));
 }
 
 Deal _counterDeal(
@@ -526,13 +586,14 @@ Deal _counterDeal(
   final cashIndex = items.indexWhere(
     (item) => item.type == DealItemType.cash && item.toId == responder,
   );
+  final cash = _counterCashAmount(state, initiator, responder, missing);
   if (cashIndex >= 0) {
     final item = items[cashIndex];
     items[cashIndex] = DealItem(
       type: item.type,
       fromId: item.fromId,
       toId: item.toId,
-      amount: item.amount + missing,
+      amount: item.amount + cash,
     );
   } else {
     items.add(
@@ -540,7 +601,7 @@ Deal _counterDeal(
         type: DealItemType.cash,
         fromId: initiator,
         toId: responder,
-        amount: math.max(2, missing),
+        amount: cash,
       ),
     );
   }

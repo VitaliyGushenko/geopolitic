@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import 'territory_trade_map.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
 
@@ -11,16 +12,26 @@ Future<void> showRegionExchangeDialog(
   sim.War war,
 ) async {
   final regions = controller.exchangeableRegions(war.id);
-  if (regions.isEmpty) {
+  final own = controller.exchangeableOwnRegions(war.id);
+  if (regions.isEmpty && own.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Нет занятых регионов противника')),
+      const SnackBar(content: Text('Нет доступных регионов для торга')),
     );
     return;
   }
 
-  final selected = await pickRegionsForExchange(context, regions);
-  if (selected == null || selected.isEmpty || !context.mounted) return;
-  final outcome = controller.proposeRegionExchange(war.id, selected);
+  final selection = await showTerritoryTradeMap(
+    context,
+    controller: controller,
+    warId: war.id,
+  );
+  if (selection == null || !context.mounted) return;
+  if (selection.demand.isEmpty && selection.give.isEmpty) return;
+  final outcome = controller.proposePeaceExchange(
+    war.id,
+    demandRegionIds: selection.demand,
+    giveRegionIds: selection.give,
+  );
   if (!context.mounted) return;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

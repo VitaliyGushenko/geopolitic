@@ -122,11 +122,25 @@ class WorldMapData {
     for (final region in regions) region.id: region,
   };
 
+  static WorldMapData? _cached;
+
   static Future<WorldMapData> load() async {
     final source = await rootBundle.loadString('assets/map/world.json');
     final json = await compute(_decodeWorld, source);
     final sites = await StrategicSites.load();
     return WorldMapData.fromJson(json, strategicSites: sites);
+  }
+
+  /// Загружает карту один раз на сессию.
+  ///
+  /// Экран выбора территорий открывается поверх переговоров и не должен
+  /// каждый раз заново разбирать 2000+ регионов.
+  static Future<WorldMapData> loadCached() async {
+    final cached = _cached;
+    if (cached != null) return cached;
+    final loaded = await load();
+    _cached = loaded;
+    return loaded;
   }
 
   factory WorldMapData.fromJson(
