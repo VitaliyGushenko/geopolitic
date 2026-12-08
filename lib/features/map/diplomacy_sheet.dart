@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
@@ -98,445 +100,483 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   ? const Color(0xFFC0392B)
                   : AppColors.text.withValues(alpha: 0.7);
 
-              return ListView(
-                controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-                children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
+              final top = <Widget>[
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.text.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    CountryFlag(countryId: countryId, width: 40, height: 26),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            meta?.nameRu ?? country.name,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${country.id} · ${meta?.continent ?? ''}',
+                            style: TextStyle(
+                              color: AppColors.text.withValues(alpha: 0.5),
+                              fontSize: 11,
+                            ),
+                          ),
+                          if (country.parentId.isNotEmpty)
+                            Text(
+                              'Зависимость: '
+                              '${game.state.countries[country.parentId]?.name ?? country.parentId}',
+                              style: const TextStyle(
+                                color: Color(0xFFB26A00),
+                                fontSize: 11,
+                              ),
+                            ),
+                          if (!country.leader.isEmpty)
+                            Text(
+                              '${country.leader.displayName} · '
+                              '${country.leader.trait.label} · '
+                              '«${country.leader.party}»',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.text.withValues(alpha: 0.42),
+                                fontSize: 10,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
-                        color: AppColors.text.withValues(alpha: 0.18),
+                        color: relationColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Отношения: ${relation > 0 ? '+' : ''}$relation',
+                        style: TextStyle(
+                          color: relationColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                if (_message != null) ...[
+                  const SizedBox(height: 10),
+                  _buildMessage(),
+                ],
+              ];
+              final overview = <Widget>[
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 10,
+                  children: [
+                    _SheetMetric(label: 'ВВП', value: _money(country.gdp)),
+                    _SheetMetric(
+                      label: 'Население',
+                      value: '${_num(country.population)} млн',
+                    ),
+                    _SheetMetric(
+                      label: 'Профиль ИИ',
+                      value: country.aiProfile.label,
+                    ),
+                    _SheetMetric(label: 'Цель', value: _goalLabel(plan.goal)),
+                    _SheetMetric(
+                      label: 'Репутация',
+                      value: country.reputation.toStringAsFixed(0),
+                    ),
+                    _SheetMetric(
+                      label: 'Власть',
+                      value: country.government.label,
+                    ),
+                    _SheetMetric(
+                      label: 'Стабильность',
+                      value: revealed
+                          ? country.stability.toStringAsFixed(0)
+                          : '—',
+                    ),
+                    _SheetMetric(
+                      label: 'Технологии',
+                      value: revealed ? country.tech.toStringAsFixed(1) : '—',
+                    ),
+                    _SheetMetric(
+                      label: 'Армия',
+                      value: revealed ? '${_num(country.army, 0)} тыс.' : '—',
+                    ),
+                    _SheetMetric(
+                      label: 'Пленные',
+                      value:
+                          '${_num(sim.powsHeldBy(game.state, country.id), 1)} тыс.',
+                    ),
+                    if (country.powPressure > 0.05)
+                      _SheetMetric(
+                        label: 'Давление плена',
+                        value: '${country.powPressure.toStringAsFixed(0)}%',
+                      ),
+                    _SheetMetric(
+                      label: 'Казна',
+                      value: revealed ? _money(country.treasury) : '—',
+                    ),
+                    _SheetMetric(
+                      label: 'Военный бюджет',
+                      value: revealed ? _pct(country.militaryShare) : '—',
+                    ),
+                    _SheetMetric(
+                      label: 'Разведка',
+                      value: revealed ? _pct(country.intelShare) : '—',
+                    ),
+                    _SheetMetric(
+                      label: 'Влияние',
+                      value: '$influence / ${game.maxInfluence}',
+                    ),
+                    _SheetMetric(
+                      label: 'Ресурсы',
+                      value: sim.resourceProfileLabel(
+                        country.id,
+                        state: game.state,
+                      ),
+                    ),
+                    _SheetMetric(
+                      label: 'Снабжение',
+                      value:
+                          '${(game.resourceSecurityOf(country.id) * 100).round()}%',
+                    ),
+                    if (topGrudge != null)
+                      _SheetMetric(
+                        label: 'Главная обида',
+                        value:
+                            '${game.state.countries[topGrudge.key]?.name ?? '—'} '
+                            '${topGrudge.value}',
+                      ),
+                    if (country.memory.warWins + country.memory.warLosses > 0)
+                      _SheetMetric(
+                        label: 'Войны',
+                        value:
+                            '${country.memory.warWins} / '
+                            '${country.memory.warLosses}',
+                      ),
+                    if (crisis != null)
+                      _SheetMetric(
+                        label: 'Политический кризис',
+                        value:
+                            '${crisis.stage.label} · ${crisis.severity.round()}%',
+                      ),
+                    if (chain != null)
+                      _SheetMetric(
+                        label: 'Сюжет',
+                        value:
+                            '${sim.chainById(chain.chainId)?.title ?? chain.chainId}'
+                            ' · этап ${chain.stageIndex + 1}',
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'План: ${plan.reason}'
+                  '${plan.targetId.isEmpty ? '' : ' · цель: ${game.state.countries[plan.targetId]?.name ?? plan.targetId}'}',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.62),
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+                if (plan.step.isNotEmpty || plan.progress > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Шаг: ${plan.step.isEmpty ? 'в работе' : plan.step}'
+                      ' · прогресс ${plan.progress}%',
+                      style: TextStyle(
+                        color: AppColors.text.withValues(alpha: 0.55),
+                        fontSize: 12,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      CountryFlag(countryId: countryId, width: 40, height: 26),
-                      const SizedBox(width: 12),
-                      Expanded(
+                if (country.warPreparationDay >= 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Подготовка к войне: '
+                      '${game.state.day - country.warPreparationDay} дн.',
+                      style: TextStyle(
+                        color: AppColors.warning,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                if (!revealed) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Точные данные об экономике и армии скрыты. '
+                    'Запусти разведку ниже.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.4),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+                if (game.postureFrom(countryId) != null) ...[
+                  const SizedBox(height: 18),
+                  _SectionTitle('Намерения'),
+                  const SizedBox(height: 8),
+                  _buildPostureCard(game.postureFrom(countryId)!),
+                ],
+                if (game.coalitionAgainst(countryId) != null) ...[
+                  const SizedBox(height: 18),
+                  _SectionTitle('Коалиция против'),
+                  const SizedBox(height: 8),
+                  _buildCoalitionCard(game.coalitionAgainst(countryId)!),
+                ],
+                if (game.aiDecisionsFor(countryId).isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  _SectionTitle('Последние решения'),
+                  const SizedBox(height: 8),
+                  for (final decision in game.aiDecisionsFor(countryId))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.text.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              meta?.nameRu ?? country.name,
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
+                              'День ${decision.day + 1} · '
+                              '${_decisionLabel(decision.action)}',
+                              style: TextStyle(
+                                color: AppColors.text.withValues(alpha: 0.45),
+                                fontSize: 10,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${country.id} · ${meta?.continent ?? ''}',
-                              style: TextStyle(
-                                color: AppColors.text.withValues(alpha: 0.5),
-                                fontSize: 11,
-                              ),
+                              decision.summary,
+                              style: const TextStyle(fontSize: 12),
                             ),
-                            if (country.parentId.isNotEmpty)
-                              Text(
-                                'Зависимость: '
-                                '${game.state.countries[country.parentId]?.name ?? country.parentId}',
-                                style: const TextStyle(
-                                  color: Color(0xFFB26A00),
-                                  fontSize: 11,
-                                ),
-                              ),
-                            if (!country.leader.isEmpty)
-                              Text(
-                                '${country.leader.displayName} · '
-                                '${country.leader.trait.label} · '
-                                '«${country.leader.party}»',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: AppColors.text.withValues(alpha: 0.42),
-                                  fontSize: 10,
+                            if (decision.factors.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 2,
+                                  children: [
+                                    for (final factor in decision.factors)
+                                      Text(
+                                        '${factor.label}: '
+                                        '${factor.weight > 0 ? '+' : ''}'
+                                        '${factor.weight}',
+                                        style: TextStyle(
+                                          color: factor.weight >= 0
+                                              ? const Color(0xFF1E8E5A)
+                                              : const Color(0xFFC0392B),
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                           ],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: relationColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'Отношения: ${relation > 0 ? '+' : ''}$relation',
-                          style: TextStyle(
-                            color: relationColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                  if (_message != null) ...[
-                    const SizedBox(height: 10),
-                    _buildMessage(),
-                  ],
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 24,
-                    runSpacing: 10,
-                    children: [
-                      _SheetMetric(label: 'ВВП', value: _money(country.gdp)),
-                      _SheetMetric(
-                        label: 'Население',
-                        value: '${_num(country.population)} млн',
-                      ),
-                      _SheetMetric(
-                        label: 'Профиль ИИ',
-                        value: country.aiProfile.label,
-                      ),
-                      _SheetMetric(label: 'Цель', value: _goalLabel(plan.goal)),
-                      _SheetMetric(
-                        label: 'Репутация',
-                        value: country.reputation.toStringAsFixed(0),
-                      ),
-                      _SheetMetric(
-                        label: 'Власть',
-                        value: country.government.label,
-                      ),
-                      _SheetMetric(
-                        label: 'Стабильность',
-                        value: revealed
-                            ? country.stability.toStringAsFixed(0)
-                            : '—',
-                      ),
-                      _SheetMetric(
-                        label: 'Технологии',
-                        value: revealed ? country.tech.toStringAsFixed(1) : '—',
-                      ),
-                      _SheetMetric(
-                        label: 'Армия',
-                        value: revealed ? '${_num(country.army, 0)} тыс.' : '—',
-                      ),
-                      _SheetMetric(
-                        label: 'Пленные',
-                        value:
-                            '${_num(sim.powsHeldBy(game.state, country.id), 1)} тыс.',
-                      ),
-                      if (country.powPressure > 0.05)
-                        _SheetMetric(
-                          label: 'Давление плена',
-                          value: '${country.powPressure.toStringAsFixed(0)}%',
-                        ),
-                      _SheetMetric(
-                        label: 'Казна',
-                        value: revealed ? _money(country.treasury) : '—',
-                      ),
-                      _SheetMetric(
-                        label: 'Военный бюджет',
-                        value: revealed ? _pct(country.militaryShare) : '—',
-                      ),
-                      _SheetMetric(
-                        label: 'Разведка',
-                        value: revealed ? _pct(country.intelShare) : '—',
-                      ),
-                      _SheetMetric(
-                        label: 'Влияние',
-                        value: '$influence / ${game.maxInfluence}',
-                      ),
-                      _SheetMetric(
-                        label: 'Ресурсы',
-                        value: sim.resourceProfileLabel(
-                          country.id,
-                          state: game.state,
-                        ),
-                      ),
-                      _SheetMetric(
-                        label: 'Снабжение',
-                        value:
-                            '${(game.resourceSecurityOf(country.id) * 100).round()}%',
-                      ),
-                      if (topGrudge != null)
-                        _SheetMetric(
-                          label: 'Главная обида',
-                          value:
-                              '${game.state.countries[topGrudge.key]?.name ?? '—'} '
-                              '${topGrudge.value}',
-                        ),
-                      if (country.memory.warWins + country.memory.warLosses > 0)
-                        _SheetMetric(
-                          label: 'Войны',
-                          value:
-                              '${country.memory.warWins} / '
-                              '${country.memory.warLosses}',
-                        ),
-                      if (crisis != null)
-                        _SheetMetric(
-                          label: 'Политический кризис',
-                          value:
-                              '${crisis.stage.label} · ${crisis.severity.round()}%',
-                        ),
-                      if (chain != null)
-                        _SheetMetric(
-                          label: 'Сюжет',
-                          value:
-                              '${sim.chainById(chain.chainId)?.title ?? chain.chainId}'
-                              ' · этап ${chain.stageIndex + 1}',
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'План: ${plan.reason}'
-                    '${plan.targetId.isEmpty ? '' : ' · цель: ${game.state.countries[plan.targetId]?.name ?? plan.targetId}'}',
-                    style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.62),
-                      fontSize: 12,
-                      height: 1.35,
                     ),
-                  ),
-                  if (plan.step.isNotEmpty || plan.progress > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Шаг: ${plan.step.isEmpty ? 'в работе' : plan.step}'
-                        ' · прогресс ${plan.progress}%',
-                        style: TextStyle(
-                          color: AppColors.text.withValues(alpha: 0.55),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  if (country.warPreparationDay >= 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Подготовка к войне: '
-                        '${game.state.day - country.warPreparationDay} дн.',
-                        style: TextStyle(
-                          color: AppColors.warning,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  if (!revealed) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Точные данные об экономике и армии скрыты. '
-                      'Запусти разведку ниже.',
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.4),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                  if (game.postureFrom(countryId) != null) ...[
-                    const SizedBox(height: 18),
-                    _SectionTitle('Намерения'),
-                    const SizedBox(height: 8),
-                    _buildPostureCard(game.postureFrom(countryId)!),
-                  ],
-                  if (game.coalitionAgainst(countryId) != null) ...[
-                    const SizedBox(height: 18),
-                    _SectionTitle('Коалиция против'),
-                    const SizedBox(height: 8),
-                    _buildCoalitionCard(
-                      game.coalitionAgainst(countryId)!,
-                    ),
-                  ],
-                  if (game.aiDecisionsFor(countryId).isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    _SectionTitle('Последние решения'),
-                    const SizedBox(height: 8),
-                    for (final decision in game.aiDecisionsFor(countryId))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.text.withValues(alpha: 0.04),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'День ${decision.day + 1} · '
-                                '${_decisionLabel(decision.action)}',
-                                style: TextStyle(
-                                  color: AppColors.text.withValues(alpha: 0.45),
-                                  fontSize: 10,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                decision.summary,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              if (decision.factors.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Wrap(
-                                    spacing: 8,
-                                    runSpacing: 2,
-                                    children: [
-                                      for (final factor in decision.factors)
-                                        Text(
-                                          '${factor.label}: '
-                                          '${factor.weight > 0 ? '+' : ''}'
-                                          '${factor.weight}',
-                                          style: TextStyle(
-                                            color: factor.weight >= 0
-                                                ? const Color(0xFF1E8E5A)
-                                                : const Color(0xFFC0392B),
-                                            fontSize: 10,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                  const SizedBox(height: 18),
-                  _SectionTitle('Отношения'),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: influence > 0
-                            ? () => _run(
-                                context,
-                                game.improveRelations(countryId),
-                              )
-                            : null,
-                        icon: const Icon(Icons.handshake_outlined, size: 18),
-                        label: const Text('Улучшить +8 · 1'),
-                      ),
-                      FilledButton.tonalIcon(
-                        onPressed: influence > 0
-                            ? () => _run(context, game.sendAid(countryId))
-                            : null,
-                        icon: const Icon(Icons.volunteer_activism, size: 18),
-                        label: const Text('Помощь +15 · 1'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: influence > 0
-                            ? () => _run(context, game.condemn(countryId))
-                            : null,
-                        icon: const Icon(
-                          Icons.thumb_down_alt_outlined,
-                          size: 18,
-                        ),
-                        label: const Text('Осудить −15 · 1'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Делегация: ${_money(game.improveRelationsCost)} · '
-                    'помощь: ${_money(game.aidCost)} · 1 влияние.',
-                    style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.5),
-                      fontSize: 10,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  _SectionTitle('Переговоры'),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (game.warWith(countryId) != null)
-                        FilledButton.icon(
-                          onPressed: () => _openPeaceConference(context),
-                          icon: const Icon(Icons.handshake_outlined, size: 18),
-                          label: const Text('Мирная конференция'),
-                        ),
-                      if (game.warWith(countryId) == null)
-                        OutlinedButton.icon(
-                          onPressed: () => _openUltimatum(context),
-                          icon: const Icon(Icons.gavel_outlined, size: 18),
-                          label: const Text('Ультиматум'),
-                        ),
-                      if (game.warWith(countryId) == null)
-                        OutlinedButton.icon(
-                          onPressed: () => _openTreatySession(context),
-                          icon: const Icon(
-                            Icons.description_outlined,
-                            size: 18,
-                          ),
-                          label: const Text('Сделка по договору'),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  _SectionTitle('Чего хочет страна'),
-                  const SizedBox(height: 8),
-                  _buildWantsCard(),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      const Expanded(child: _SectionTitle('Договоры')),
-                      TextButton.icon(
-                        onPressed: () => _openNegotiation(context),
-                        icon: const Icon(Icons.tune, size: 16),
-                        label: const Text('Конструктор сделки'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  for (final type in sim.TreatyType.values) ...[
-                    _buildTreatyRow(context, type, relation, influence),
-                    const SizedBox(height: 8),
-                  ],
-                  const SizedBox(height: 8),
-                  _SectionTitle('Санкции'),
-                  const SizedBox(height: 8),
-                  ..._buildSanctions(context, influence),
-                  const SizedBox(height: 18),
-                  _SectionTitle('Граница'),
-                  const SizedBox(height: 8),
-                  _buildBorderSection(context, revealed),
-                  const SizedBox(height: 18),
-                  _SectionTitle('Война'),
-                  const SizedBox(height: 8),
-                  _buildWarSection(context, influence),
-                  const SizedBox(height: 18),
-                  IntelSection(
-                    game: game,
-                    countryId: countryId,
-                    onResult: _runIntel,
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    influence > 0
-                        ? 'Действия стоят очки влияния: +3 в день, максимум '
-                              '${game.maxInfluence}. Страна оценивает договор по '
-                              'отношениям, силе сторон и обязательствам.'
-                        : 'Очки влияния закончились. Заверши день, чтобы '
-                              'восстановить их.',
-                    style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.4),
-                      fontSize: 11,
-                      height: 1.4,
-                    ),
-                  ),
                 ],
+              ];
+              final actions = <Widget>[
+                _SectionTitle('Отношения'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: influence > 0
+                          ? () =>
+                                _run(context, game.improveRelations(countryId))
+                          : null,
+                      icon: const Icon(Icons.handshake_outlined, size: 18),
+                      label: const Text('Улучшить +8 · 1'),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: influence > 0
+                          ? () => _run(context, game.sendAid(countryId))
+                          : null,
+                      icon: const Icon(Icons.volunteer_activism, size: 18),
+                      label: const Text('Помощь +15 · 1'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: influence > 0
+                          ? () => _run(context, game.condemn(countryId))
+                          : null,
+                      icon: const Icon(Icons.thumb_down_alt_outlined, size: 18),
+                      label: const Text('Осудить −15 · 1'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Делегация: ${_money(game.improveRelationsCost)} · '
+                  'помощь: ${_money(game.aidCost)} · 1 влияние.',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.5),
+                    fontSize: 10,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _SectionTitle('Переговоры'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (game.warWith(countryId) != null)
+                      FilledButton.icon(
+                        onPressed: () => _openPeaceConference(context),
+                        icon: const Icon(Icons.handshake_outlined, size: 18),
+                        label: const Text('Мирная конференция'),
+                      ),
+                    if (game.warWith(countryId) == null)
+                      OutlinedButton.icon(
+                        onPressed: () => _openUltimatum(context),
+                        icon: const Icon(Icons.gavel_outlined, size: 18),
+                        label: const Text('Ультиматум'),
+                      ),
+                    if (game.warWith(countryId) == null)
+                      OutlinedButton.icon(
+                        onPressed: () => _openTreatySession(context),
+                        icon: const Icon(Icons.description_outlined, size: 18),
+                        label: const Text('Сделка по договору'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                _SectionTitle('Чего хочет страна'),
+                const SizedBox(height: 8),
+                _buildWantsCard(),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    const Expanded(child: _SectionTitle('Договоры')),
+                    TextButton.icon(
+                      onPressed: () => _openNegotiation(context),
+                      icon: const Icon(Icons.tune, size: 16),
+                      label: const Text('Конструктор сделки'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _actionGrid([
+                  for (final type in sim.TreatyType.values)
+                    _buildTreatyRow(context, type, relation, influence),
+                ]),
+                const SizedBox(height: 8),
+                _SectionTitle('Санкции'),
+                const SizedBox(height: 8),
+                _actionGrid(
+                  _buildSanctions(context, influence),
+                  minItemWidth: 300,
+                ),
+                const SizedBox(height: 18),
+                _SectionTitle('Граница'),
+                const SizedBox(height: 8),
+                _buildBorderSection(context, revealed),
+                const SizedBox(height: 18),
+                _SectionTitle('Война'),
+                const SizedBox(height: 8),
+                _buildWarSection(context, influence),
+                const SizedBox(height: 18),
+                IntelSection(
+                  game: game,
+                  countryId: countryId,
+                  onResult: _runIntel,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  influence > 0
+                      ? 'Действия стоят очки влияния: +3 в день, максимум '
+                            '${game.maxInfluence}. Страна оценивает договор по '
+                            'отношениям, силе сторон и обязательствам.'
+                      : 'Очки влияния закончились. Заверши день, чтобы '
+                            'восстановить их.',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.4),
+                    fontSize: 11,
+                    height: 1.4,
+                  ),
+                ),
+              ];
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 900;
+                  final content = wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: overview,
+                              ),
+                            ),
+                            const SizedBox(width: 20),
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: actions,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ...overview,
+                            const SizedBox(height: 18),
+                            ...actions,
+                          ],
+                        );
+                  return SingleChildScrollView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...top,
+                        if (wide) const SizedBox(height: 14),
+                        content,
+                      ],
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -729,6 +769,44 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     );
   }
 
+  Widget _actionGrid(
+    List<Widget> children, {
+    double minItemWidth = 280,
+    double spacing = 8,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.maxWidth;
+        if (!available.isFinite || available <= 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < children.length; index++) ...[
+                children[index],
+                if (index != children.length - 1) SizedBox(height: spacing),
+              ],
+            ],
+          );
+        }
+        if (children.isEmpty) return const SizedBox.shrink();
+        final maxColumns = math.max(
+          1,
+          ((available + spacing) / (minItemWidth + spacing)).floor(),
+        );
+        final columns = math.min(children.length, maxColumns);
+        final itemWidth = (available - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final child in children)
+              SizedBox(width: itemWidth, child: child),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildTreatyRow(
     BuildContext context,
     sim.TreatyType type,
@@ -753,7 +831,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   'отношения ≥ ${type.relationThreshold}';
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
@@ -763,81 +841,110 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               : AppColors.text.withValues(alpha: 0.05),
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            _treatyIcon(type),
-            size: 20,
-            color: active != null
-                ? const Color(0xFF1E8E5A)
-                : AppColors.text.withValues(alpha: 0.55),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
+          Row(
+            children: [
+              Icon(
+                _treatyIcon(type),
+                size: 19,
+                color: active != null
+                    ? const Color(0xFF1E8E5A)
+                    : AppColors.text.withValues(alpha: 0.55),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
                   type.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 3),
+              ),
+              if (active != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0x229FE3B0),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Действует',
+                    style: TextStyle(
+                      color: Color(0xFF1E8E5A),
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              else
                 Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  '${game.treatyChance(countryId, type)}%',
                   style: TextStyle(
-                    color: active != null
-                        ? const Color(0xFF1E8E5A)
-                        : AppColors.text.withValues(alpha: 0.5),
-                    fontSize: 11,
-                    height: 1.3,
+                    color: AppColors.text.withValues(alpha: 0.45),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: active != null
+                  ? const Color(0xFF1E8E5A)
+                  : AppColors.text.withValues(alpha: 0.5),
+              fontSize: 10,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (active == null)
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed:
+                        blocked == null && influence >= type.influenceCost
+                        ? () =>
+                              _run(context, game.proposeTreaty(countryId, type))
+                        : null,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                      textStyle: const TextStyle(fontSize: 11),
+                    ),
+                    child: Text('Предложить · ${type.influenceCost}'),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton.filledTonal(
+                  tooltip: 'Договор с пакетом помощи',
+                  onPressed: blocked == null && influence >= type.influenceCost
+                      ? () => _run(
+                          context,
+                          game.proposeTreatyPackage(countryId, type),
+                        )
+                      : null,
+                  icon: const Icon(Icons.volunteer_activism, size: 16),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 34,
+                    minHeight: 34,
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          if (active != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: const Color(0x229FE3B0),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: const Text(
-                'Действует',
-                style: TextStyle(
-                  color: Color(0xFF1E8E5A),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            )
-          else
-            FilledButton.tonal(
-              onPressed: blocked == null && influence >= type.influenceCost
-                  ? () => _run(context, game.proposeTreaty(countryId, type))
-                  : null,
-              child: Text('Предложить · ${type.influenceCost}'),
-            ),
-          if (active == null) ...[
-            const SizedBox(width: 4),
-            IconButton.filledTonal(
-              tooltip: 'Договор с пакетом помощи',
-              onPressed: blocked == null && influence >= type.influenceCost
-                  ? () => _run(
-                      context,
-                      game.proposeTreatyPackage(countryId, type),
-                    )
-                  : null,
-              icon: const Icon(Icons.volunteer_activism, size: 18),
-            ),
-          ],
         ],
       ),
     );
@@ -864,7 +971,6 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           ),
         ),
       );
-      widgets.add(const SizedBox(height: 8));
     }
 
     if (sanctionedByTarget) {
@@ -876,7 +982,6 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           color: const Color(0xFFC0392B),
         ),
       );
-      widgets.add(const SizedBox(height: 8));
     }
 
     if (mySanctions.isEmpty) {
@@ -903,7 +1008,6 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           ),
         ),
       );
-      widgets.add(const SizedBox(height: 8));
     }
 
     sim.Embargo? myEmbargo;
@@ -931,7 +1035,6 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           ),
         ),
       );
-      widgets.add(const SizedBox(height: 8));
     } else if (game.exportResources.isNotEmpty) {
       final resources = game.exportResources
           .map((kind) => kind.label.toLowerCase())
@@ -958,7 +1061,6 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           ),
         ),
       );
-      widgets.add(const SizedBox(height: 8));
     }
 
     if (game.isEmbargoedBy(countryId)) {

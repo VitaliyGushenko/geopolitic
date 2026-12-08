@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
@@ -89,15 +91,44 @@ class IntelSection extends StatelessWidget {
             const SizedBox(height: 8),
           ],
         ],
-        for (final type in sim.IntelOperationType.values) ...[
-          _buildOperationRow(type),
-          const SizedBox(height: 8),
-        ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final available = constraints.maxWidth;
+            if (!available.isFinite || available <= 0) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final type in sim.IntelOperationType.values) ...[
+                    _buildOperationCard(type),
+                    const SizedBox(height: 8),
+                  ],
+                ],
+              );
+            }
+            final maxColumns = math.max(
+              1,
+              ((available + 8) / (280 + 8)).floor(),
+            );
+            final columns = math.min(
+              sim.IntelOperationType.values.length,
+              maxColumns,
+            );
+            final itemWidth = (available - 8 * (columns - 1)) / columns;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final type in sim.IntelOperationType.values)
+                  SizedBox(width: itemWidth, child: _buildOperationCard(type)),
+              ],
+            );
+          },
+        ),
       ],
     );
   }
 
-  Widget _buildOperationRow(sim.IntelOperationType type) {
+  Widget _buildOperationCard(sim.IntelOperationType type) {
     final cost = game.intelCost(countryId, type);
     final chance = game.intelChance(countryId, type);
     final cooldown = game.intelCooldown(countryId, type);
@@ -117,68 +148,71 @@ class IntelSection extends StatelessWidget {
     final subtitle = blocked ?? '${type.description} · шанс $chance%';
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.text.withValues(alpha: 0.05)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            _operationIcon(type),
-            size: 20,
-            color: AppColors.text.withValues(alpha: 0.6),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        type.label,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      _money(cost),
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.45),
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  maxLines: 2,
+          Row(
+            children: [
+              Icon(
+                _operationIcon(type),
+                size: 18,
+                color: AppColors.text.withValues(alpha: 0.6),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  type.label,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: blocked != null
-                        ? const Color(0xFFC0392B)
-                        : AppColors.text.withValues(alpha: 0.5),
-                    fontSize: 11,
-                    height: 1.3,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
+              ),
+              Text(
+                _money(cost),
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.45),
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: blocked != null
+                  ? const Color(0xFFC0392B)
+                  : AppColors.text.withValues(alpha: 0.5),
+              fontSize: 10,
+              height: 1.3,
             ),
           ),
-          const SizedBox(width: 8),
-          FilledButton.tonal(
-            key: ValueKey('intel-${type.code}'),
-            onPressed: blocked == null
-                ? () => onResult(game.runIntelOperation(countryId, type))
-                : null,
-            child: const Text('Запустить'),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.tonal(
+              key: ValueKey('intel-${type.code}'),
+              onPressed: blocked == null
+                  ? () => onResult(game.runIntelOperation(countryId, type))
+                  : null,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 32),
+                textStyle: const TextStyle(fontSize: 11),
+              ),
+              child: const Text('Запустить'),
+            ),
           ),
         ],
       ),

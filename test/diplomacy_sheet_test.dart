@@ -191,4 +191,42 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('карточка страны работает в узком окне', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final game = GameController(world());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: ForeignCountrySheet(
+            game: game,
+            data: testMap(),
+            countryId: 'BBB',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Соседия'), findsOneWidget);
+    expect(find.text('Торговое соглашение'), findsOneWidget);
+    expect(find.text('Договоры'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('intel-recon')),
+      300,
+    );
+    expect(find.byKey(const ValueKey('intel-recon')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
