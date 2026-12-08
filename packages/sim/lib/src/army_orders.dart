@@ -360,6 +360,7 @@ ArmyOrderResult formFront(
   required List<String> targetRegionIds,
   double share = 1.0,
   bool consumeStaff = true,
+  bool keepOtherFronts = false,
   String warId = '',
   FrontStance stance = FrontStance.attack,
   String objectiveRegionId = '',
@@ -419,7 +420,25 @@ ArmyOrderResult formFront(
     totalInTransit - inTransitToTargetsTotal,
   );
   final planningArmy = math.max(0.0, country.army - inTransitElsewhere);
-  final desired = planningArmy * shareClamped / targets.length;
+  // Игрок задаёт долю от всей армии: так «50% на первый фронт и 50% на
+  // второй» остаётся понятным приказом. Для ИИ сохраняем прежний расчёт от
+  // свободной армии, чтобы не менять баланс многолетних прогонов.
+  final desired =
+      (keepOtherFronts ? country.army : planningArmy) *
+      shareClamped /
+      targets.length;
+
+  // Регионы других фронтов не разбираем как источник: иначе второй фронт
+  // вытягивает войска из первого, и оба остаются недоукомплектованными.
+  final currentFrontId = _frontIdFor(countryId, warId, targets);
+  final protectedRegionIds = <String>{};
+  if (keepOtherFronts) {
+    for (final front in state.fronts) {
+      if (front.countryId != countryId || front.id == currentFrontId) continue;
+      if (!front.isActive) continue;
+      protectedRegionIds.addAll(front.regionIds);
+    }
+  }
 
   final deficits = <String, double>{};
   final surpluses = <String, double>{};
@@ -439,6 +458,8 @@ ArmyOrderResult formFront(
       targets,
       warId: warId,
       stance: stance,
+      share: shareClamped,
+      keepOtherFronts: keepOtherFronts,
       objectiveRegionId: objectiveRegionId,
       name: name,
     );
@@ -462,6 +483,7 @@ ArmyOrderResult formFront(
   for (final region in state.regions.values) {
     if (region.controllerId != countryId) continue;
     if (targetSet.contains(region.id)) continue;
+    if (protectedRegionIds.contains(region.id)) continue;
     if (region.troops <= 0.01) continue;
     sources.add(
       _FrontSource(
@@ -592,6 +614,8 @@ ArmyOrderResult formFront(
     targets,
     warId: warId,
     stance: stance,
+    share: shareClamped,
+    keepOtherFronts: keepOtherFronts,
     objectiveRegionId: objectiveRegionId,
     name: name,
   );
@@ -1264,12 +1288,23 @@ class _FrontSource {
   final bool fromReserve;
 }
 
+String _frontIdFor(String countryId, String warId, List<String> regionIds) {
+  return 'front|$countryId|${warId.isEmpty ? 'home' : warId}|'
+      '${regionIds.isEmpty ? 'none' : regionIds.first}';
+}
+
+bool _sameRegions(List<String> left, Set<String> right) {
+  return left.length == right.length && left.every(right.contains);
+}
+
 WorldState _withFront(
   WorldState state,
   String countryId,
   List<String> regionIds, {
   String warId = '',
   FrontStance stance = FrontStance.attack,
+  double share = 1.0,
+  bool keepOtherFronts = false,
   String objectiveRegionId = '',
   String? name,
 }) {
@@ -1280,9 +1315,7 @@ WorldState _withFront(
       (warId.isEmpty
           ? 'Фронт ${country.name}'
           : 'Фронт ${country.name} · ${regionIds.length} рег.');
-  final id =
-      'front|$countryId|${warId.isEmpty ? 'home' : warId}|'
-      '${regionIds.isEmpty ? 'none' : regionIds.first}';
+  final id = _frontIdFor(countryId, warId, regionIds);
   final fronts = <Front>[...state.fronts];
   final index = fronts.indexWhere((front) => front.id == id);
   final front = Front(
@@ -1293,6 +1326,7 @@ WorldState _withFront(
     regionIds: List.unmodifiable(regionIds),
     objectiveRegionId: objectiveRegionId,
     stance: stance,
+    share: share.clamp(0.05, 1.0).toDouble(),
     createdDay: index >= 0 ? fronts[index].createdDay : state.day,
     lastOperationDay: index >= 0 ? fronts[index].lastOperationDay : -1,
   );
@@ -1301,17 +1335,44 @@ WorldState _withFront(
   } else {
     fronts.add(front);
   }
-  // Не копим «мёртвые» фронты той же войны, если их регионы больше не
-  // пересекаются с новым составом.
   final targetSet = regionIds.toSet();
-  fronts.removeWhere(
-    (item) =>
-        item.id != id &&
-        item.countryId == countryId &&
-        item.warId == warId &&
-        item.regionIds.toSet().intersection(targetSet).isEmpty &&
-        item.lastOperationDay < state.day,
-  );
+  if (keepOtherFronts) {
+    // Игрок может вести несколько фронтов одной войны: убираем только
+    // полностью потерянные, а не все несоприкасающиеся.
+    fronts.removeWhere(
+      (item) =>
+          item.id != id &&
+          item.countryId == countryId &&
+          item.warId == warId &&
+          item.regionIds.every((regionId) {
+            final region = state.regions[regionId];
+            return region == null || region.controllerId != countryId;
+          }),
+    );
+    // Боевой фронт заменяет «домашний» фронт с тем же ядром: иначе на карте
+    // остаётся два одинаковых фронта, и игрок видит дубль.
+    if (warId.isNotEmpty) {
+      final homeId = _frontIdFor(countryId, '', regionIds);
+      fronts.removeWhere(
+        (item) =>
+            item.id != id &&
+            item.countryId == countryId &&
+            item.warId.isEmpty &&
+            (item.id == homeId || _sameRegions(item.regionIds, targetSet)),
+      );
+    }
+  } else {
+    // Прежнее поведение для ИИ: не копим «мёртвые» фронты той же войны,
+    // если их регионы больше не пересекаются с новым составом.
+    fronts.removeWhere(
+      (item) =>
+          item.id != id &&
+          item.countryId == countryId &&
+          item.warId == warId &&
+          item.regionIds.toSet().intersection(targetSet).isEmpty &&
+          item.lastOperationDay < state.day,
+    );
+  }
   return state.copyWith(
     countries: {
       ...state.countries,
@@ -1335,6 +1396,80 @@ List<Front> frontsOf(WorldState state, String countryId) {
     return a.id.compareTo(b.id);
   });
   return result;
+}
+
+/// Привязывает уже объявленный «домашний» фронт страны к войне.
+///
+/// Войска не переставляются: это только смена приказа, чтобы фронт появился
+/// в Штабе войны и мог атаковать. Если фронт уже привязан к другой войне или
+/// не соприкасается с противником, состояние не меняется.
+WorldState bindDeclaredFrontToWar(
+  WorldState state, {
+  required String countryId,
+  required String warId,
+  String objectiveRegionId = '',
+}) {
+  if (warId.isEmpty) return state;
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  War? war;
+  for (final item in state.wars) {
+    if (item.id == warId) {
+      war = item;
+      break;
+    }
+  }
+  if (war == null || !war.involves(countryId)) return state;
+
+  final regionIds =
+      country.frontRegionIds
+          .where((id) => state.regions[id]?.controllerId == countryId)
+          .toList(growable: false)
+        ..sort();
+  if (regionIds.isEmpty) return state;
+
+  final enemy = war.sideOf(war.opponentLeaderOf(countryId)).toSet();
+  final touchesEnemy = regionIds.any((id) {
+    final region = state.regions[id];
+    if (region == null) return false;
+    return region.neighbors.any(
+      (neighborId) => enemy.contains(state.regions[neighborId]?.controllerId),
+    );
+  });
+  if (!touchesEnemy) return state;
+
+  final homeId = _frontIdFor(countryId, '', regionIds);
+  Front? home;
+  for (final front in state.fronts) {
+    if (front.countryId != countryId) continue;
+    if (front.id == homeId) {
+      home = front;
+      break;
+    }
+  }
+  // Уже есть боевой фронт с этим составом — не создаём второй.
+  if (home == null &&
+      state.fronts.any(
+        (front) =>
+            front.countryId == countryId &&
+            front.warId.isNotEmpty &&
+            _sameRegions(front.regionIds, regionIds.toSet()),
+      )) {
+    return state;
+  }
+
+  return _withFront(
+    state,
+    countryId,
+    regionIds,
+    warId: warId,
+    stance: home?.stance ?? FrontStance.attack,
+    share: home?.share ?? 1.0,
+    keepOtherFronts: true,
+    objectiveRegionId: objectiveRegionId.isNotEmpty
+        ? objectiveRegionId
+        : (home?.objectiveRegionId ?? ''),
+  );
 }
 
 Front? frontById(WorldState state, String frontId) {

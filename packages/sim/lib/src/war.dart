@@ -464,6 +464,40 @@ List<RegionState> warFrontRegions(WorldState state, String countryId) {
   return result;
 }
 
+/// Война, к линии соприкосновения которой относится выбранный фронт.
+///
+/// Берём войну с наибольшим числом выбранных регионов, граничащих с
+/// противником. Если ни один регион не соприкасается с врагом, возвращаем
+/// `null`: это тыловой или «домашний» фронт без боевой привязки.
+War? warForFrontRegions(
+  WorldState state,
+  String countryId,
+  List<String> regionIds,
+) {
+  final selected = regionIds.toSet();
+  War? best;
+  var bestBorders = 0;
+  for (final war in state.wars) {
+    if (!war.involves(countryId)) continue;
+    final enemy = war.sideOf(war.opponentLeaderOf(countryId)).toSet();
+    var borders = 0;
+    for (final id in selected) {
+      final region = state.regions[id];
+      if (region == null) continue;
+      if (region.neighbors.any(
+        (neighborId) => enemy.contains(state.regions[neighborId]?.controllerId),
+      )) {
+        borders += 1;
+      }
+    }
+    if (borders > bestBorders) {
+      best = war;
+      bestBorders = borders;
+    }
+  }
+  return best;
+}
+
 /// Войска страны [countryId] в регионах, граничащих с [enemyId].
 double borderTroopsAgainst(WorldState state, String countryId, String enemyId) {
   var total = 0.0;

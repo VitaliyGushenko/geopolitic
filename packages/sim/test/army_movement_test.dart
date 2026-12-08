@@ -139,6 +139,44 @@ WorldState _clearStaff(WorldState state) {
   );
 }
 
+/// Мир с двумя отдельными участками фронта и глубоким тылом A5.
+WorldState _splitWorld() {
+  return WorldState(
+    seed: 11,
+    day: 0,
+    playerCountryId: 'AAA',
+    countries: {
+      'AAA': _country('AAA', army: 100, capital: 'A5'),
+      'BBB': _country('BBB', army: 50, capital: 'B1'),
+    },
+    regions: {
+      'A1': _region('A1', owner: 'AAA', neighbors: ['A2', 'A5', 'B1']),
+      'A2': _region('A2', owner: 'AAA', neighbors: ['A1', 'A5']),
+      'A3': _region('A3', owner: 'AAA', neighbors: ['A4', 'A5', 'B2']),
+      'A4': _region('A4', owner: 'AAA', neighbors: ['A3']),
+      'A5': _region(
+        'A5',
+        owner: 'AAA',
+        neighbors: ['A1', 'A2', 'A3'],
+        troops: 100,
+      ),
+      'B1': _region('B1', owner: 'BBB', neighbors: ['A1'], troops: 10),
+      'B2': _region('B2', owner: 'BBB', neighbors: ['A3'], troops: 10),
+    },
+    news: const [],
+    config: EconomyConfig.defaults,
+  );
+}
+
+WorldState _advanceToArrival(WorldState state) {
+  var next = state;
+  for (var day = 0; day < 20 && next.movements.isNotEmpty; day += 1) {
+    next = advanceArmyMovements(next);
+  }
+  expect(next.movements, isEmpty);
+  return next;
+}
+
 void main() {
   group('колонны войск', () {
     test('дальний марш идёт по соседям и прибывает через N дней', () {
@@ -395,10 +433,12 @@ void main() {
         _world(),
         countryId: 'AAA',
         targetRegionIds: const ['A1', 'A2', 'A3'],
+        share: 0.5,
       ).state;
       final decoded = SaveCodec.decode(SaveCodec.encode(front));
 
       expect(decoded.countries['AAA']!.frontRegionIds, ['A1', 'A2', 'A3']);
+      expect(decoded.fronts.single.share, 0.5);
       expect(decoded.schemaVersion, currentSaveSchemaVersion);
     });
 
@@ -553,6 +593,62 @@ void main() {
       ).state;
       final decodedRetreat = SaveCodec.decode(SaveCodec.encode(retreat));
       expect(decodedRetreat.movements.single.retreating, isTrue);
+    });
+
+    test('доля армии делит войска между двумя фронтами', () {
+      final first = formFront(
+        _splitWorld(),
+        countryId: 'AAA',
+        targetRegionIds: const ['A1', 'A2'],
+        share: 0.5,
+        keepOtherFronts: true,
+      );
+      expect(first.ok, isTrue);
+      expect(first.state.fronts.single.share, 0.5);
+
+      var next = _advanceToArrival(first.state);
+      expect(next.regions['A1']!.troops, closeTo(25, 1));
+      expect(next.regions['A2']!.troops, closeTo(25, 1));
+      expect(next.regions['A5']!.troops, closeTo(50, 1));
+
+      final second = formFront(
+        _clearStaff(next),
+        countryId: 'AAA',
+        targetRegionIds: const ['A3', 'A4'],
+        share: 0.5,
+        keepOtherFronts: true,
+      );
+      expect(second.ok, isTrue);
+      expect(second.state.fronts, hasLength(2));
+
+      next = _advanceToArrival(second.state);
+      expect(next.regions['A1']!.troops, closeTo(25, 1));
+      expect(next.regions['A2']!.troops, closeTo(25, 1));
+      expect(next.regions['A3']!.troops, closeTo(25, 1));
+      expect(next.regions['A4']!.troops, closeTo(25, 1));
+      expect(next.regions['A5']!.troops, 0);
+    });
+
+    test('объявленный фронт привязывается к войне без перестановки войск', () {
+      final formed = formFront(
+        _splitWorld(),
+        countryId: 'AAA',
+        targetRegionIds: const ['A1', 'A2'],
+        share: 0.5,
+      ).state;
+      final war = War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+      final atWar = formed.copyWith(wars: [war]);
+
+      final bound = bindDeclaredFrontToWar(
+        atWar,
+        countryId: 'AAA',
+        warId: war.id,
+      );
+      expect(bound.fronts, hasLength(1));
+      final front = bound.fronts.single;
+      expect(front.warId, war.id);
+      expect(front.share, 0.5);
+      expect(frontAttackTargets(bound, front), isNotEmpty);
     });
 
     test('365 дней с маршами не дают NaN и отрицательных войск', () {

@@ -261,6 +261,7 @@ class _WarSheetState extends State<WarSheet> {
         const SizedBox(height: 2),
         Text(
           '${front.regionIds.length} рег. · ${_num(troops, 1)} тыс. · '
+          'доля ${(front.share * 100).round()}% · '
           '${enemyName.isEmpty ? 'без войны' : 'против $enemyName'}',
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.55),

@@ -809,6 +809,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
           const SizedBox(height: 2),
           Text(
             '${front.regionIds.length} рег. · ${_num(troops, 1)} тыс. · '
+            'доля ${(front.share * 100).round()}% · '
             '${targets.isEmpty ? 'нет целей' : 'целей ${targets.length}'}',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.55),

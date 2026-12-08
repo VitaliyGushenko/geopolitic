@@ -1368,6 +1368,8 @@ class GameController extends ChangeNotifier {
       targetRegionIds: front.regionIds,
       warId: front.warId,
       stance: front.stance,
+      share: front.share,
+      keepOtherFronts: true,
       objectiveRegionId: front.objectiveRegionId,
       consumeStaff: true,
     );
@@ -1644,11 +1646,28 @@ class GameController extends ChangeNotifier {
       .where((id) => _state.regions[id]?.controllerId == _state.playerCountryId)
       .toList(growable: false);
 
-  sim.ArmyOrderResult formFront(List<String> regionIds) {
+  sim.ArmyOrderResult formFront(List<String> regionIds, {double share = 1.0}) {
+    final playerId = _state.playerCountryId;
+    final inferred = sim.warForFrontRegions(_state, playerId, regionIds);
+    final selected = regionIds.toSet();
+    sim.Front? existing;
+    for (final front in sim.frontsOf(_state, playerId)) {
+      if (front.regionIds.length == selected.length &&
+          front.regionIds.every(selected.contains)) {
+        existing = front;
+        break;
+      }
+    }
     final outcome = sim.formFront(
       _state,
-      countryId: _state.playerCountryId,
+      countryId: playerId,
       targetRegionIds: regionIds,
+      share: share,
+      keepOtherFronts: true,
+      warId: inferred?.id ?? existing?.warId ?? '',
+      stance: existing?.stance ?? sim.FrontStance.attack,
+      objectiveRegionId:
+          inferred?.goal?.regionId ?? existing?.objectiveRegionId ?? '',
     );
     _state = outcome.state;
     notifyListeners();

@@ -116,6 +116,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   double _redeployAmount = 0;
   double _attackTroops = 0;
   Set<String> _frontSelection = {};
+  double _frontShare = 1.0;
 
   Set<String> _conflictCountryIds = const {};
   Map<String, Color> _conflictSideColors = const {};
@@ -771,6 +772,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _redeployTargetId = null;
       _warAction = _WarAction.attack;
       _frontSelection = {};
+      _frontShare = 1.0;
       _selectedRegion = null;
       _clearConflictState();
     });
@@ -2828,7 +2830,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               selected.contains(movement.destinationRegionId),
         )
         .fold<double>(0, (sum, movement) => sum + movement.troops);
-    final perTarget = selected.isEmpty ? 0.0 : army / selected.length;
+    final share = _frontShare.clamp(0.05, 1.0).toDouble();
+    final planned = army * share;
+    final outside = math.max(0.0, army - planned);
+    final perTarget = selected.isEmpty ? 0.0 : planned / selected.length;
     final names = selected.map(game.regionName).join(', ');
     final declared = game.frontRegionIds;
 
@@ -2848,6 +2853,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               onPressed: () => setState(() {
                 _warAction = _WarAction.attack;
                 _frontSelection = {};
+                _frontShare = 1.0;
                 _selectedRegion = null;
               }),
               icon: const Icon(Icons.close, size: 18),
@@ -2877,12 +2883,44 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           style: const TextStyle(fontSize: 11, height: 1.35),
         ),
         if (selected.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Доля армии на фронт: ${(share * 100).round()}% · '
+            '${_num(planned, 1)} тыс.',
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+          Slider(
+            value: share,
+            min: 0.05,
+            max: 1.0,
+            divisions: 19,
+            label: '${(share * 100).round()}%',
+            onChanged: (value) => setState(() => _frontShare = value),
+          ),
+          Wrap(
+            spacing: 4,
+            children: [
+              for (final value in const [0.25, 0.5, 0.75, 1.0])
+                TextButton(
+                  onPressed: () => setState(() => _frontShare = value),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text('${(value * 100).round()}%'),
+                ),
+            ],
+          ),
           const SizedBox(height: 2),
           Text(
-            'Цель: по ${_num(perTarget, 1)} тыс. на регион',
+            'Цель: по ${_num(perTarget, 1)} тыс. на регион. '
+            'Вне фронта останется ${_num(outside, 1)} тыс. — их можно '
+            'отправить на второй фронт.',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.55),
               fontSize: 10,
+              height: 1.35,
             ),
           ),
           const SizedBox(height: 4),
@@ -2922,7 +2960,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             FilledButton.icon(
               onPressed: selected.isEmpty
                   ? null
-                  : () => _confirmFront(game, selected),
+                  : () => _confirmFront(game, selected, share),
               icon: const Icon(Icons.flag, size: 17),
               label: const Text('Сформировать фронт'),
             ),
@@ -2940,17 +2978,26 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  Future<void> _confirmFront(GameController game, List<String> selected) async {
+  Future<void> _confirmFront(
+    GameController game,
+    List<String> selected,
+    double share,
+  ) async {
     final names = selected.map(game.regionName).join(', ');
+    final percent = (share * 100).round();
+    final army = game.armyOf(game.state.playerCountryId);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Сформировать фронт?'),
         content: Text(
           'Регионы: $names.\n\n'
-          'Армия распределится по ним равномерно. Войска выйдут '
-          'колоннами и прибудут через несколько дней. Отрезанные '
-          'регионы получат войска морем, если у них есть порт или берег.',
+          'На фронт пойдёт $percent% армии '
+          '(≈${_num(army * share, 1)} тыс.). Войска выйдут колоннами и '
+          'прибудут через несколько дней. Остальные '
+          '${_num(army * (1 - share), 1)} тыс. останутся вне фронта — '
+          'их можно отправить на второй фронт. Отрезанные регионы '
+          'получат войска морем, если у них есть порт или берег.',
         ),
         actions: [
           TextButton(
@@ -2966,12 +3013,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
     if (confirmed != true || !mounted) return;
 
-    final outcome = game.formFront(selected);
+    final outcome = game.formFront(selected, share: share);
     _showSnack(outcome.message);
     if (outcome.ok) {
       setState(() {
         _warAction = _WarAction.attack;
         _frontSelection = {};
+        _frontShare = 1.0;
         _selectedRegion = null;
       });
     }
@@ -3039,6 +3087,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               onPressed: () => setState(() {
                 _warAction = _WarAction.front;
                 _frontSelection = {};
+                _frontShare = 1.0;
                 _warSourceId = null;
                 _warTargetId = null;
                 _redeployTargetId = null;
@@ -3473,6 +3522,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   setState(() {
                     _warAction = _WarAction.front;
                     _frontSelection = {};
+                    _frontShare = 1.0;
                     _warSourceId = null;
                     _warTargetId = null;
                     _redeployTargetId = null;
@@ -4268,7 +4318,8 @@ Color _intentColor(int stage, {bool colorblind = false}) {
   return mapNegativeColor;
 }
 
-Color _controlColor(double control, {bool colorblind = false}) {  if (colorblind) {
+Color _controlColor(double control, {bool colorblind = false}) {
+  if (colorblind) {
     if (control >= 60) return const Color(0xFF4E79A7);
     if (control >= 30) return const Color(0xFFEDC948);
     return const Color(0xFFF28E2B);

@@ -2694,6 +2694,7 @@ class Front {
     this.warId = '',
     this.objectiveRegionId = '',
     this.stance = FrontStance.attack,
+    this.share = 1.0,
     required this.createdDay,
     this.lastOperationDay = -1,
   });
@@ -2707,6 +2708,9 @@ class Front {
   final List<String> regionIds;
   final String objectiveRegionId;
   final FrontStance stance;
+
+  /// Доля армии страны, которую фронт должен держать в своих регионах.
+  final double share;
   final int createdDay;
   final int lastOperationDay;
 
@@ -2718,6 +2722,7 @@ class Front {
     String? warId,
     String? objectiveRegionId,
     FrontStance? stance,
+    double? share,
     int? lastOperationDay,
   }) {
     return Front(
@@ -2728,6 +2733,7 @@ class Front {
       warId: warId ?? this.warId,
       objectiveRegionId: objectiveRegionId ?? this.objectiveRegionId,
       stance: stance ?? this.stance,
+      share: share ?? this.share,
       createdDay: createdDay,
       lastOperationDay: lastOperationDay ?? this.lastOperationDay,
     );
@@ -2741,6 +2747,7 @@ class Front {
     'regionIds': regionIds,
     'objectiveRegionId': objectiveRegionId,
     'stance': stance.code,
+    'share': share,
     'createdDay': createdDay,
     'lastOperationDay': lastOperationDay,
   };
@@ -2762,6 +2769,9 @@ class Front {
           : const [],
       objectiveRegionId: json['objectiveRegionId']?.toString() ?? '',
       stance: FrontStance.fromCode(json['stance']?.toString()),
+      share: ((json['share'] as num?)?.toDouble() ?? 1.0)
+          .clamp(0.05, 1.0)
+          .toDouble(),
       createdDay: _asInt(json['createdDay']),
       lastOperationDay: _asInt(json['lastOperationDay'], -1),
     );

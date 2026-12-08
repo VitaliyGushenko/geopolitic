@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'ai_log.dart';
 import 'alliances.dart';
+import 'army_orders.dart';
 import 'decisions.dart';
 import 'diplomacy.dart';
 import 'mobilization.dart';
@@ -191,8 +192,18 @@ WorldState reactToNewWar(WorldState state, String warId) {
   final war = warById(state, warId);
   if (war == null) return state;
   var next = _mobilizeWarSides(state, war);
+  // Если игрок заранее собрал фронт у границы, объявление войны превращает
+  // этот «домашний» фронт в боевой, не переставляя войска.
+  if (war.involves(state.playerCountryId)) {
+    next = bindDeclaredFrontToWar(
+      next,
+      countryId: state.playerCountryId,
+      warId: war.id,
+      objectiveRegionId: war.goal?.regionId ?? '',
+    );
+  }
   // Война начинается не с бумажного объявления: обе стороны сразу
-  // подтягивают резервы к линии соприкосновения.
+  // подтягивают войска к линии соприкосновения.
   for (final id in {
     war.attackerId,
     war.defenderId,
