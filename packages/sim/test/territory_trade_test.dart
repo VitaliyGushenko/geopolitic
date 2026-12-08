@@ -62,11 +62,7 @@ WorldState world({
   double enemyArmy = 40,
   double playerArmy = 200,
 }) {
-  final war = War.start(
-    attackerId: 'AAA',
-    defenderId: 'BBB',
-    startDay: 0,
-  );
+  final war = War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
   return WorldState(
     seed: 42,
     day: day,
@@ -94,12 +90,7 @@ WorldState world({
         gdp: 20,
         neighbors: ['AAA-1', 'BBB-2'],
       ),
-      'BBB-2': region(
-        'BBB-2',
-        owner: 'BBB',
-        gdp: 100,
-        neighbors: ['BBB-1'],
-      ),
+      'BBB-2': region('BBB-2', owner: 'BBB', gdp: 100, neighbors: ['BBB-1']),
       'BBB-3': region('BBB-3', owner: 'BBB', capital: true, gdp: 180),
       'BBB-4': region(
         'BBB-4',
@@ -187,6 +178,29 @@ void main() {
       expect(occupiedChance, greaterThan(heldChance));
     });
 
+    test('незакреплённая оккупация показывается, но не торгуется', () {
+      final base = world();
+      final state = base.copyWith(
+        regions: {
+          ...base.regions,
+          'BBB-1': base.regions['BBB-1']!.copyWith(control: 40),
+        },
+      );
+      final war = state.wars.single;
+      final available = exchangeableRegions(
+        state,
+        war,
+      ).map((region) => region.id).toList(growable: false);
+      final blocked = blockedExchangeRegions(
+        state,
+        war,
+      ).map((region) => region.id).toList(growable: false);
+
+      expect(available, isNot(contains('BBB-1')));
+      expect(blocked, contains('BBB-1'));
+      expect(blocked, isNot(contains('BBB-4')));
+    });
+
     test('занятый регион можно получить без денежной доплаты', () {
       final base = world();
       final state = openPeaceNegotiation(base, base.wars.single.id);
@@ -197,11 +211,7 @@ void main() {
         warId: session.warId,
         createdDay: 0,
         items: [
-          DealItem(
-            type: DealItemType.whitePeace,
-            fromId: 'BBB',
-            toId: 'AAA',
-          ),
+          DealItem(type: DealItemType.whitePeace, fromId: 'BBB', toId: 'AAA'),
           DealItem(
             type: DealItemType.regionTransfer,
             fromId: 'BBB',

@@ -1335,8 +1335,11 @@ class RegionState {
   /// меньше военного счёта и не может служить надёжной базой для наступления.
   final double control;
 
+  /// Порог контроля, после которого регион считается закреплённым.
+  static const double consolidationThreshold = 60;
+
   /// Регион закреплён за контролирующей стороной.
-  bool get isConsolidated => control >= 60;
+  bool get isConsolidated => control >= consolidationThreshold;
 
   /// Лояльность региону власти: обратная величина сепаратизма.
   double get loyalty => (100 - separatism).clamp(0.0, 100.0);

@@ -85,6 +85,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
   String _enemyId = '';
   Set<String> _demandIds = const {};
   Set<String> _giveIds = const {};
+  Set<String> _blockedIds = const {};
   Map<String, sim.RegionTradeAssessment> _assessments = const {};
 
   GameController get controller => widget.controller;
@@ -127,6 +128,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
       final enemyId = war.opponentLeaderOf(playerId);
       final demandRegions = controller.exchangeableRegions(widget.warId);
       final giveRegions = controller.exchangeableOwnRegions(widget.warId);
+      final blockedRegions = controller.blockedExchangeRegions(widget.warId);
       final assessments = <String, sim.RegionTradeAssessment>{
         for (final region in demandRegions)
           region.id: sim.assessRegionConcession(
@@ -148,6 +150,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
         _enemyId = enemyId;
         _demandIds = demandRegions.map((region) => region.id).toSet();
         _giveIds = giveRegions.map((region) => region.id).toSet();
+        _blockedIds = blockedRegions.map((region) => region.id).toSet();
         _assessments = assessments;
         _demand
           ..clear()
@@ -226,7 +229,9 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
     final state = controller.state;
     final result = <MapRegion>[];
     for (final entry in state.regions.entries) {
-      if (!_demandIds.contains(entry.key)) continue;
+      if (!_demandIds.contains(entry.key) && !_blockedIds.contains(entry.key)) {
+        continue;
+      }
       final region = entry.value;
       if (region.controllerId == _playerId) {
         final mapRegion = data.regionsById[entry.key];
@@ -246,6 +251,10 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
   }
 
   void _toggleRegion(String regionId) {
+    if (_blockedIds.contains(regionId)) {
+      setState(() => _focusedRegionId = regionId);
+      return;
+    }
     if (_demandIds.contains(regionId)) {
       setState(() {
         _focusedRegionId = regionId;
@@ -351,6 +360,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
     final revision = Object.hashAll([
       _demand.length,
       _give.length,
+      _blockedIds.length,
       _focusedRegionId,
       AppColors.isDark,
       AppSettings.instance.colorblind,
@@ -383,6 +393,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
                     enemyId: _enemyId,
                     demandIds: _demandIds,
                     giveIds: _giveIds,
+                    blockedIds: _blockedIds,
                     selectedDemand: _demand,
                     selectedGive: _give,
                     assessments: _assessments,
@@ -417,6 +428,10 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
           _legendDot(AppColors.warning, 'Будет торговаться'),
           _legendDot(AppColors.danger, 'Откажется'),
           _legendDot(AppColors.primary, 'Уступаем мы'),
+          _legendDot(
+            AppColors.text.withValues(alpha: 0.55),
+            'Крест — не закреплён, нельзя',
+          ),
           Text(
             'Нажмите на территорию, чтобы выбрать или снять выбор',
             style: TextStyle(
@@ -449,6 +464,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
         ? null
         : state.regions[_focusedRegionId];
     final assessment = focused == null ? null : _assessments[focused.id];
+    final isBlocked = focused != null && _blockedIds.contains(focused.id);
     final demandValue = _demand.fold<double>(
       0,
       (sum, id) => sum + (_assessments[id]?.value ?? 0),
@@ -496,11 +512,15 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
                       ? 'Получаем'
                       : _giveIds.contains(focused.id)
                       ? 'Уступаем'
+                      : isBlocked
+                      ? 'Нельзя выбрать'
                       : 'Недоступно',
                   _demandIds.contains(focused.id)
                       ? AppColors.primary
                       : _giveIds.contains(focused.id)
                       ? AppColors.warning
+                      : isBlocked
+                      ? AppColors.danger
                       : AppColors.text,
                 ),
               ],
@@ -514,13 +534,39 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
                 height: 1.3,
               ),
             ),
+            if (isBlocked) ...[
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: AppColors.danger.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Text(
+                  'Нельзя включить в сделку: регион занят, но ещё не закреплён. '
+                  'Контроль ${focused.control.toStringAsFixed(0)}% из '
+                  '${sim.RegionState.consolidationThreshold.toStringAsFixed(0)}%. '
+                  'Держите в нём гарнизон, пока контроль не достигнет порога.',
+                  style: TextStyle(
+                    color: AppColors.danger,
+                    fontSize: 10,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
           ],
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Получаем: ${_demand.length} · Уступаем: ${_give.length}',
+                  'Получаем: ${_demand.length} · Уступаем: ${_give.length}'
+                  '${_blockedIds.isEmpty ? '' : ' · Нельзя: ${_blockedIds.length}'}',
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
@@ -636,6 +682,7 @@ class _TerritoryTradePainter extends CustomPainter {
     required this.enemyId,
     required this.demandIds,
     required this.giveIds,
+    required this.blockedIds,
     required this.selectedDemand,
     required this.selectedGive,
     required this.assessments,
@@ -651,6 +698,7 @@ class _TerritoryTradePainter extends CustomPainter {
   final String enemyId;
   final Set<String> demandIds;
   final Set<String> giveIds;
+  final Set<String> blockedIds;
   final Set<String> selectedDemand;
   final Set<String> selectedGive;
   final Map<String, sim.RegionTradeAssessment> assessments;
@@ -726,6 +774,33 @@ class _TerritoryTradePainter extends CustomPainter {
       canvas.drawPath(region.path, _outline);
     }
 
+    // Занятые, но незакреплённые регионы: показываем, но выбрать нельзя.
+    for (final regionId in blockedIds) {
+      final region = data.regionsById[regionId];
+      if (region == null || !region.bounds.overlaps(visible)) continue;
+      _fill.color = AppColors.text.withValues(alpha: 0.16);
+      canvas.drawPath(region.path, _fill);
+      _outline
+        ..color = AppColors.text.withValues(alpha: 0.65)
+        ..strokeWidth = fineWidth;
+      canvas.drawPath(region.path, _outline);
+      final center = Offset(region.centroid.dx, region.centroid.dy);
+      final crossRadius = (3.6 / pixelsPerUnit).clamp(0.00001, 0.025);
+      _outline
+        ..color = AppColors.text.withValues(alpha: 0.85)
+        ..strokeWidth = (1.4 / pixelsPerUnit).clamp(0.00001, 0.012);
+      canvas.drawLine(
+        center + Offset(-crossRadius, -crossRadius),
+        center + Offset(crossRadius, crossRadius),
+        _outline,
+      );
+      canvas.drawLine(
+        center + Offset(-crossRadius, crossRadius),
+        center + Offset(crossRadius, -crossRadius),
+        _outline,
+      );
+    }
+
     // Заливка выбранных регионов.
     for (final regionId in selectedDemand) {
       final region = data.regionsById[regionId];
@@ -768,7 +843,7 @@ class _TerritoryTradePainter extends CustomPainter {
       canvas.drawPath(focused.path, _outline);
     }
     if (cameraScale >= 0.55) {
-      for (final regionId in [...demandIds, ...giveIds]) {
+      for (final regionId in [...demandIds, ...giveIds, ...blockedIds]) {
         final mapRegion = data.regionsById[regionId];
         final simRegion = state.regions[regionId];
         if (mapRegion == null || simRegion == null) continue;

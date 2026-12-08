@@ -802,6 +802,14 @@ class GameController extends ChangeNotifier {
     return sim.exchangeableRegions(_state, war);
   }
 
+  /// Занятые нами регионы противника, которые ещё не закреплены.
+  /// Показываются в торге, но выбрать их нельзя.
+  List<sim.RegionState> blockedExchangeRegions(String warId) {
+    final war = sim.warById(_state, warId);
+    if (war == null) return const [];
+    return sim.blockedExchangeRegions(_state, war);
+  }
+
   sim.PeaceOutcome proposeRegionExchange(
     String warId,
     List<String> regionIds,

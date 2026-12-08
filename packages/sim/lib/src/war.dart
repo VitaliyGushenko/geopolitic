@@ -3871,6 +3871,25 @@ List<RegionState> exchangeableRegions(WorldState state, War war) {
     ..sort((a, b) => b.gdp.compareTo(a.gdp));
 }
 
+/// Регионы противника, которые мы уже заняли, но ещё не закрепили.
+///
+/// Их показываем на карте торга, но выбрать нельзя: передача такого региона
+/// в мирный договор обошла бы механику удержания и снабжения.
+List<RegionState> blockedExchangeRegions(WorldState state, War war) {
+  if (!war.involves(state.playerCountryId)) return const [];
+  final enemy = war.sideOf(war.opponentLeaderOf(state.playerCountryId)).toSet();
+  final friendly = war.sideOf(state.playerCountryId).toSet();
+  return state.regions.values
+      .where(
+        (region) =>
+            enemy.contains(region.ownerId) &&
+            friendly.contains(region.controllerId) &&
+            !region.isConsolidated,
+      )
+      .toList(growable: false)
+    ..sort((a, b) => b.gdp.compareTo(a.gdp));
+}
+
 /// Обмен регионами: игрок требует конкретные занятые регионы в обмен на мир.
 PeaceOutcome proposeRegionExchange(
   WorldState state,

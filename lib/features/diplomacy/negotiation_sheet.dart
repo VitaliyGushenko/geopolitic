@@ -444,13 +444,18 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     List<sim.RegionState> gainRegions,
     List<sim.RegionState> giveRegions,
   ) {
+    final blocked = controller.blockedExchangeRegions(session.warId).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'Территории выбираются на карте. Доступно для требования: '
           '${gainRegions.length}, для уступки: ${giveRegions.length}. '
-          'Цвет региона показывает, насколько охотно ИИ расстанется с ним.',
+          'Цвет региона показывает, насколько охотно ИИ расстанется с ним.'
+          '${blocked == 0 ? '' : ' Серый крест — регион занят, но не '
+                    'закреплён: его нельзя выбрать, пока контроль не '
+                    'достигнет '
+                    '${sim.RegionState.consolidationThreshold.toStringAsFixed(0)}%.'}',
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.55),
             fontSize: 11,
