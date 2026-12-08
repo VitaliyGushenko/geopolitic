@@ -629,6 +629,41 @@ void main() {
       expect(next.regions['A5']!.troops, 0);
     });
 
+    test('при объявлении войны привязываются все фронты у границы', () {
+      var state = formFront(
+        _splitWorld(),
+        countryId: 'AAA',
+        targetRegionIds: const ['A1', 'A2'],
+        share: 0.5,
+        stance: FrontStance.defend,
+        keepOtherFronts: true,
+      ).state;
+      state = formFront(
+        _clearStaff(state),
+        countryId: 'AAA',
+        targetRegionIds: const ['A3', 'A4'],
+        share: 0.5,
+        stance: FrontStance.attack,
+        keepOtherFronts: true,
+      ).state;
+      expect(state.fronts, hasLength(2));
+
+      final war = War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+      final bound = bindDeclaredFrontToWar(
+        state.copyWith(wars: [war]),
+        countryId: 'AAA',
+        warId: war.id,
+      );
+
+      expect(bound.fronts, hasLength(2));
+      expect(bound.fronts.every((front) => front.warId == war.id), isTrue);
+      expect(
+        bound.fronts.map((front) => front.stance).toSet(),
+        containsAll([FrontStance.defend, FrontStance.attack]),
+      );
+      expect(bound.fronts.where((front) => front.warId.isEmpty), isEmpty);
+    });
+
     test('объявленный фронт привязывается к войне без перестановки войск', () {
       final formed = formFront(
         _splitWorld(),

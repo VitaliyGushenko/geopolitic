@@ -1421,55 +1421,56 @@ WorldState bindDeclaredFrontToWar(
   }
   if (war == null || !war.involves(countryId)) return state;
 
-  final regionIds =
-      country.frontRegionIds
-          .where((id) => state.regions[id]?.controllerId == countryId)
-          .toList(growable: false)
-        ..sort();
-  if (regionIds.isEmpty) return state;
-
   final enemy = war.sideOf(war.opponentLeaderOf(countryId)).toSet();
-  final touchesEnemy = regionIds.any((id) {
-    final region = state.regions[id];
-    if (region == null) return false;
-    return region.neighbors.any(
-      (neighborId) => enemy.contains(state.regions[neighborId]?.controllerId),
-    );
-  });
-  if (!touchesEnemy) return state;
+  final homeFronts = <Front>[
+    for (final front in state.fronts)
+      if (front.countryId == countryId && front.warId.isEmpty && front.isActive)
+        front,
+  ];
+  if (homeFronts.isEmpty) return state;
 
-  final homeId = _frontIdFor(countryId, '', regionIds);
-  Front? home;
-  for (final front in state.fronts) {
-    if (front.countryId != countryId) continue;
-    if (front.id == homeId) {
-      home = front;
-      break;
+  var next = state;
+  for (final front in homeFronts) {
+    final regionIds =
+        front.regionIds
+            .where((id) => next.regions[id]?.controllerId == countryId)
+            .toList(growable: false)
+          ..sort();
+    if (regionIds.isEmpty) continue;
+
+    final touchesEnemy = regionIds.any((id) {
+      final region = next.regions[id];
+      if (region == null) return false;
+      return region.neighbors.any(
+        (neighborId) => enemy.contains(next.regions[neighborId]?.controllerId),
+      );
+    });
+    if (!touchesEnemy) continue;
+
+    // Уже есть боевой фронт с этим составом — не создаём второй.
+    if (next.fronts.any(
+      (item) =>
+          item.countryId == countryId &&
+          item.warId.isNotEmpty &&
+          _sameRegions(item.regionIds, regionIds.toSet()),
+    )) {
+      continue;
     }
-  }
-  // Уже есть боевой фронт с этим составом — не создаём второй.
-  if (home == null &&
-      state.fronts.any(
-        (front) =>
-            front.countryId == countryId &&
-            front.warId.isNotEmpty &&
-            _sameRegions(front.regionIds, regionIds.toSet()),
-      )) {
-    return state;
-  }
 
-  return _withFront(
-    state,
-    countryId,
-    regionIds,
-    warId: warId,
-    stance: home?.stance ?? FrontStance.attack,
-    share: home?.share ?? 1.0,
-    keepOtherFronts: true,
-    objectiveRegionId: objectiveRegionId.isNotEmpty
-        ? objectiveRegionId
-        : (home?.objectiveRegionId ?? ''),
-  );
+    next = _withFront(
+      next,
+      countryId,
+      regionIds,
+      warId: warId,
+      stance: front.stance,
+      share: front.share,
+      keepOtherFronts: true,
+      objectiveRegionId: objectiveRegionId.isNotEmpty
+          ? objectiveRegionId
+          : front.objectiveRegionId,
+    );
+  }
+  return next;
 }
 
 Front? frontById(WorldState state, String frontId) {
