@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/ui_kit.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
 
@@ -9,11 +10,9 @@ Future<void> showWorldChronicle(
   BuildContext context, {
   required GameController controller,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (context) => _WorldChronicleSheet(controller: controller),
+  return showFullScreenPage<void>(
+    context,
+    (context) => _WorldChronicleSheet(controller: controller),
   );
 }
 
@@ -35,6 +34,7 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
   Widget build(BuildContext context) {
     return FractionallySizedBox(
       heightFactor: 1.0,
+      widthFactor: 1.0,
       child: Container(
         decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(

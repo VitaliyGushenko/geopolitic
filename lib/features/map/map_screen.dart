@@ -12,6 +12,7 @@ import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../common/game_hud.dart';
+import '../common/ui_kit.dart';
 import '../endgame/ambition_dialog.dart';
 import '../game/command_center.dart';
 import '../game/day_summary_sheet.dart';
@@ -1019,11 +1020,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _openIntel() {
     final game = _game;
     if (game == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => IntelOverviewSheet(controller: game),
+    showFullScreenPage<void>(
+      context,
+      (context) => IntelOverviewSheet(controller: game),
     );
   }
 
@@ -1036,11 +1035,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       setState(() => _warMode = true);
       _syncWarPulse();
     }
-    final focus = await showModalBottomSheet<MapFocusRequest>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => game.activeWars.isEmpty
+    final focus = await showFullScreenPage<MapFocusRequest>(
+      context,
+      (context) => game.activeWars.isEmpty
           ? WarSheet(controller: game, mapEnabled: true)
           : WarRoomSheet(
               controller: game,
@@ -1054,11 +1051,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openWorld() async {
     final game = _game;
     if (game == null) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => WarSheet(controller: game, initialIndex: 5),
+    await showFullScreenPage<void>(
+      context,
+      (context) => WarSheet(controller: game, initialIndex: 5),
     );
   }
 
@@ -1252,15 +1247,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (game == null || data == null) return;
     setState(() => _modalOpen = true);
     try {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useRootNavigator: true,
-        backgroundColor: AppColors.surface,
-        barrierColor: Colors.black.withValues(alpha: 0.25),
-        clipBehavior: Clip.antiAlias,
-        shape: const RoundedRectangleBorder(),
-        builder: (context) =>
+      await showFullScreenPage<void>(
+        context,
+        (context) =>
             ForeignCountrySheet(game: game, data: data, countryId: countryId),
       );
     } finally {

@@ -370,6 +370,24 @@ class UiEmptyState extends StatelessWidget {
   }
 }
 
+/// Открывает полноэкранную страницу вместо модальной шторки.
+///
+/// Содержимое заменяет текущий экран, а не рисуется поверх него: карта и
+/// игровая шапка полностью скрыты, ширина не ограничивается шириной
+/// мобильной шторки.
+Future<T?> showFullScreenPage<T>(
+  BuildContext context,
+  WidgetBuilder builder, {
+  bool useRootNavigator = true,
+}) {
+  return Navigator.of(context, rootNavigator: useRootNavigator).push<T>(
+    MaterialPageRoute<T>(
+      builder: (context) =>
+          Scaffold(backgroundColor: AppColors.surface, body: builder(context)),
+    ),
+  );
+}
+
 /// Полоска-ручка в верхней части нижней шторки.
 class SheetHandle extends StatelessWidget {
   const SheetHandle({super.key, this.margin = const EdgeInsets.only(top: 8)});

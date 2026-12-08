@@ -16,15 +16,9 @@ Future<void> showRegionInspector(
   required String regionId,
   VoidCallback? onOpenEconomy,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    backgroundColor: AppColors.surface,
-    barrierColor: Colors.black.withValues(alpha: 0.25),
-    clipBehavior: Clip.antiAlias,
-    shape: const RoundedRectangleBorder(),
-    builder: (context) => _RegionInspectorSheet(
+  return showFullScreenPage<void>(
+    context,
+    (context) => _RegionInspectorSheet(
       controller: controller,
       data: data,
       regionId: regionId,
@@ -50,6 +44,7 @@ class _RegionInspectorSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return FractionallySizedBox(
       heightFactor: 1.0,
+      widthFactor: 1.0,
       child: Container(
         decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(

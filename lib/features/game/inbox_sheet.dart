@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/ui_kit.dart';
 import '../endgame/game_end_dialog.dart';
 import '../events/event_dialog.dart';
 import '../diplomacy/note_dialog.dart';
@@ -24,12 +25,9 @@ Future<void> showInboxSheet(
   required GameController controller,
   ValueChanged<GameSection>? onSection,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (context) =>
-        InboxSheet(controller: controller, onSection: onSection),
+  return showFullScreenPage<void>(
+    context,
+    (context) => InboxSheet(controller: controller, onSection: onSection),
   );
 }
 
@@ -43,6 +41,7 @@ class InboxSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return FractionallySizedBox(
       heightFactor: 1.0,
+      widthFactor: 1.0,
       child: Container(
         decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(
@@ -155,22 +154,16 @@ class InboxSheet extends StatelessWidget {
         if (context.mounted) Navigator.of(context).pop();
         return;
       case InboxKind.war:
-        await showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          useRootNavigator: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => WarSheet(controller: controller),
+        await showFullScreenPage<void>(
+          context,
+          (_) => WarSheet(controller: controller),
         );
         if (context.mounted) Navigator.of(context).pop();
         return;
       case InboxKind.alliance:
-        await showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          useRootNavigator: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => WarSheet(controller: controller, initialIndex: 2),
+        await showFullScreenPage<void>(
+          context,
+          (_) => WarSheet(controller: controller, initialIndex: 2),
         );
         if (context.mounted) Navigator.of(context).pop();
         return;

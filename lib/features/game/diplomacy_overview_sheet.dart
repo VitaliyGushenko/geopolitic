@@ -32,6 +32,7 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
   Widget build(BuildContext context) {
     return FractionallySizedBox(
       heightFactor: 1.0,
+      widthFactor: 1.0,
       child: Container(
         decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(

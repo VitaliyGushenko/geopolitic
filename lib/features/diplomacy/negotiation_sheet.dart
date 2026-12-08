@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/app_colors.dart';
 import '../common/country_flag.dart';
+import '../common/ui_kit.dart';
 import '../war/territory_trade_map.dart';
 
 Future<void> showNegotiationSheet(
@@ -13,13 +14,9 @@ Future<void> showNegotiationSheet(
   required GameController controller,
   required String sessionId,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) =>
-        NegotiationSheet(controller: controller, sessionId: sessionId),
+  return showFullScreenPage<void>(
+    context,
+    (_) => NegotiationSheet(controller: controller, sessionId: sessionId),
   );
 }
 
@@ -74,6 +71,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   Widget build(BuildContext context) {
     return FractionallySizedBox(
       heightFactor: 1.0,
+      widthFactor: 1.0,
       child: Material(
         color: AppColors.surface,
         clipBehavior: Clip.antiAlias,

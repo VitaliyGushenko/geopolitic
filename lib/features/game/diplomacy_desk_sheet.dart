@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/app_colors.dart';
 import '../common/country_flag.dart';
+import '../common/ui_kit.dart';
 import 'diplomacy_overview_sheet.dart';
 
 Future<void> showDiplomacyDesk(
@@ -11,12 +12,9 @@ Future<void> showDiplomacyDesk(
   required GameController controller,
   ValueChanged<String>? onOpenCountry,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => DiplomacyDeskSheet(
+  return showFullScreenPage<void>(
+    context,
+    (_) => DiplomacyDeskSheet(
       controller: controller,
       onOpenCountry: onOpenCountry,
     ),
@@ -55,6 +53,7 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
   Widget build(BuildContext context) {
     return FractionallySizedBox(
       heightFactor: 1.0,
+      widthFactor: 1.0,
       child: Material(
         color: AppColors.surface,
         clipBehavior: Clip.antiAlias,
@@ -151,12 +150,9 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                         ),
                         IconButton(
                           tooltip: 'Сводка',
-                          onPressed: () => showModalBottomSheet<void>(
-                            context: context,
-                            isScrollControlled: true,
-                            useRootNavigator: true,
-                            backgroundColor: Colors.transparent,
-                            builder: (_) =>
+                          onPressed: () => showFullScreenPage<void>(
+                            context,
+                            (_) =>
                                 DiplomacyOverviewSheet(controller: controller),
                           ),
                           icon: const Icon(Icons.summarize_outlined),

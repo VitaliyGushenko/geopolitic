@@ -59,6 +59,7 @@ class _WarSheetState extends State<WarSheet> {
   Widget build(BuildContext context) {
     return FractionallySizedBox(
       heightFactor: 1.0,
+      widthFactor: 1.0,
       child: Container(
         decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(
@@ -555,12 +556,9 @@ class _WarSheetState extends State<WarSheet> {
   }
 
   Future<void> _openWarRoom(sim.War war) async {
-    final focus = await showModalBottomSheet<MapFocusRequest>(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => WarRoomSheet(
+    final focus = await showFullScreenPage<MapFocusRequest>(
+      context,
+      (context) => WarRoomSheet(
         controller: controller,
         mapEnabled: widget.mapEnabled,
         initialWarId: war.id,

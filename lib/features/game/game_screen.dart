@@ -305,22 +305,18 @@ class _GameScreenState extends State<GameScreen> {
   void _openDiplomacy() {
     final controller = _controller;
     if (controller == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => DiplomacyOverviewSheet(controller: controller),
+    showFullScreenPage<void>(
+      context,
+      (context) => DiplomacyOverviewSheet(controller: controller),
     );
   }
 
   void _openIntel() {
     final controller = _controller;
     if (controller == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => IntelOverviewSheet(controller: controller),
+    showFullScreenPage<void>(
+      context,
+      (context) => IntelOverviewSheet(controller: controller),
     );
   }
 
@@ -328,11 +324,9 @@ class _GameScreenState extends State<GameScreen> {
     final controller = _controller;
     if (controller == null) return;
     final mapEnabled = widget.mapData != null;
-    final focus = await showModalBottomSheet<MapFocusRequest>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => controller.activeWars.isEmpty
+    final focus = await showFullScreenPage<MapFocusRequest>(
+      context,
+      (context) => controller.activeWars.isEmpty
           ? WarSheet(controller: controller, mapEnabled: mapEnabled)
           : WarRoomSheet(
               controller: controller,
@@ -349,11 +343,9 @@ class _GameScreenState extends State<GameScreen> {
   Future<void> _openWorld() async {
     final controller = _controller;
     if (controller == null) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => WarSheet(controller: controller, initialIndex: 5),
+    await showFullScreenPage<void>(
+      context,
+      (context) => WarSheet(controller: controller, initialIndex: 5),
     );
   }
 

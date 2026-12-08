@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
+import '../common/ui_kit.dart';
 import 'diplomacy_overview_sheet.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -24,26 +25,27 @@ class WorldDiplomacyTab extends StatelessWidget {
     final alliances = state.alliances
         .where((alliance) => alliance.involves(playerId))
         .toList(growable: false);
-    final relations = state.countries.values
-        .where(
-          (country) =>
-              country.id != playerId &&
-              country.sovereign &&
-              !country.collapsed,
-        )
-        .map(
-          (country) => (
-            country: country,
-            relation: sim.relationWithMemory(
-              state,
-              playerId,
-              country.id,
-              sim.relationBetween(state, playerId, country.id),
-            ),
-          ),
-        )
-        .toList(growable: false)
-      ..sort((a, b) => b.relation.abs().compareTo(a.relation.abs()));
+    final relations =
+        state.countries.values
+            .where(
+              (country) =>
+                  country.id != playerId &&
+                  country.sovereign &&
+                  !country.collapsed,
+            )
+            .map(
+              (country) => (
+                country: country,
+                relation: sim.relationWithMemory(
+                  state,
+                  playerId,
+                  country.id,
+                  sim.relationBetween(state, playerId, country.id),
+                ),
+              ),
+            )
+            .toList(growable: false)
+          ..sort((a, b) => b.relation.abs().compareTo(a.relation.abs()));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
@@ -63,13 +65,9 @@ class WorldDiplomacyTab extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         FilledButton.tonalIcon(
-          onPressed: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            backgroundColor: Colors.transparent,
-            builder: (context) => DiplomacyOverviewSheet(
-              controller: controller,
-            ),
+          onPressed: () => showFullScreenPage<void>(
+            context,
+            (context) => DiplomacyOverviewSheet(controller: controller),
           ),
           icon: const Icon(Icons.handshake_outlined, size: 18),
           label: const Text('Открыть дипломатию'),
@@ -155,7 +153,9 @@ class WorldDiplomacyTab extends StatelessWidget {
                         fontSize: 12,
                       ),
                     ),
-                  if (sim.institutionEffectLabel(alliance.institution).isNotEmpty)
+                  if (sim
+                      .institutionEffectLabel(alliance.institution)
+                      .isNotEmpty)
                     Text(
                       sim.institutionEffectLabel(alliance.institution),
                       style: const TextStyle(
