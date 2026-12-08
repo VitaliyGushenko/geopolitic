@@ -1129,7 +1129,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       case sim.DealItemType.ceasefire:
         return (label: 'Прекращение огня', tone: 0);
       case sim.DealItemType.whitePeace:
-        return (label: 'Белый мир', tone: 0);
+        return (label: 'Мир / прекращение огня', tone: 0);
       case sim.DealItemType.recognition:
         if (receives) return (label: 'Вас признают', tone: 1);
         if (gives) return (label: 'Вы признаёте $toName', tone: -1);

@@ -550,8 +550,9 @@ _ItemValue _itemValue(
       };
       return _ItemValue(sign * value);
     case DealItemType.ceasefire:
+      return const _ItemValue(18.0, 'Прекращение огня');
     case DealItemType.whitePeace:
-      return const _ItemValue(18.0);
+      return const _ItemValue(18.0, 'Мир / прекращение огня');
     case DealItemType.recognition:
       return _ItemValue(sign * 10.0);
   }
