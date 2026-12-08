@@ -2458,6 +2458,9 @@ WorldState maybeAiUltimatum(WorldState state) {
     );
     if (relation > -25) continue;
     if (sameMilitaryAlliance(state, country.id, playerId)) continue;
+    if (hasTreaty(state, country.id, playerId, TreatyType.nonAggressionPact)) {
+      continue;
+    }
     final estimatedPlayer = aiArmyEstimate(
       state,
       country.id,
@@ -2493,7 +2496,10 @@ WorldState maybeAiUltimatum(WorldState state) {
           type: DealItemType.cash,
           fromId: playerId,
           toId: country.id,
-          amount: (player.gdp * 0.02).clamp(1, 100),
+          amount: math
+              .min(player.gdp * 0.02, country.gdp * 0.10)
+              .clamp(0.5, 25.0)
+              .toDouble(),
         ),
         DealItem(
           type: DealItemType.demilitarization,
@@ -3162,11 +3168,7 @@ WorldState _applyAiPeaceTerms(
   final goal = war.goal;
   final goalType = goalOverride ?? goal?.type ?? WarGoalType.territory;
   final items = <DealItem>[
-    DealItem(
-      type: DealItemType.whitePeace,
-      fromId: loserId,
-      toId: winnerId,
-    ),
+    DealItem(type: DealItemType.whitePeace, fromId: loserId, toId: winnerId),
   ];
   var terms = '';
 
@@ -3241,8 +3243,7 @@ WorldState _applyAiPeaceTerms(
           toId: loserId,
         ),
       );
-      terms =
-          '${_countryName(state, loserId)} согласилась на демилитаризацию.';
+      terms = '${_countryName(state, loserId)} согласилась на демилитаризацию.';
     case WarGoalType.regimeChange:
       items.add(
         DealItem(

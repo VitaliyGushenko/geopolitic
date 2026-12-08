@@ -44,19 +44,15 @@ ForeignPolicyPosture? postureFor(
   return null;
 }
 
-List<ForeignPolicyPosture> posturesAgainst(
-  WorldState state,
-  String targetId,
-) => state.postures
-    .where((posture) => posture.targetId == targetId)
-    .toList(growable: false);
-
-List<AiInitiative> openInitiativesFor(WorldState state, String toId) =>
-    state.initiatives
-        .where(
-          (initiative) => initiative.isOpen && initiative.toId == toId,
-        )
+List<ForeignPolicyPosture> posturesAgainst(WorldState state, String targetId) =>
+    state.postures
+        .where((posture) => posture.targetId == targetId)
         .toList(growable: false);
+
+List<AiInitiative> openInitiativesFor(WorldState state, String toId) => state
+    .initiatives
+    .where((initiative) => initiative.isOpen && initiative.toId == toId)
+    .toList(growable: false);
 
 List<Coalition> activeCoalitionsAgainst(WorldState state, String targetId) =>
     state.coalitions
@@ -76,16 +72,17 @@ WorldState advancePostures(WorldState state) {
   final playerShare = worldGdp <= 0
       ? 0.0
       : (state.countries[playerId]?.gdp ?? 0) / worldGdp;
-  final countries = state.countries.values
-      .where(
-        (country) =>
-            country.id != playerId &&
-            country.sovereign &&
-            !country.collapsed &&
-            active.contains(country.id),
-      )
-      .toList(growable: false)
-    ..sort((a, b) => b.gdp.compareTo(a.gdp));
+  final countries =
+      state.countries.values
+          .where(
+            (country) =>
+                country.id != playerId &&
+                country.sovereign &&
+                !country.collapsed &&
+                active.contains(country.id),
+          )
+          .toList(growable: false)
+        ..sort((a, b) => b.gdp.compareTo(a.gdp));
 
   for (var index = 0; index < countries.length; index += 1) {
     if (index % 3 != state.day % 3) continue;
@@ -159,6 +156,15 @@ WorldState advancePostures(WorldState state) {
       continue;
     }
 
+    // Слабая страна не выдвигает требования более сильной, а при хороших
+    // отношениях для требования вообще нет политической причины.
+    if (targetId == playerId &&
+        (stage == ForeignPostureStage.demand ||
+            stage == ForeignPostureStage.ultimatum) &&
+        !_canPressTarget(next, country, playerId, goal)) {
+      stage = ForeignPostureStage.watch;
+    }
+
     final current = postureFor(next, country.id, targetId);
     final reviewed = current?.copyWith(
       stage: stage,
@@ -172,8 +178,7 @@ WorldState advancePostures(WorldState state) {
         if (reviewed != null) reviewed,
         ...next.postures.where(
           (posture) =>
-              posture.countryId != country.id ||
-              posture.targetId == targetId,
+              posture.countryId != country.id || posture.targetId == targetId,
         ),
       ].take(50).toList(growable: false),
     );
@@ -215,11 +220,44 @@ int _confidenceFor(CountryState country, double playerShare) {
   return value.clamp(20, 95);
 }
 
-bool _canSendInitiative(
+/// Может ли страна вообще давить на цель с учётом отношений и силы.
+///
+/// Требование от карлика гиганту выглядит абсурдно, а при хороших
+/// отношениях для него нет причины. Сила считается по ВВП и армии:
+/// милитаризованная страна с большой армией всё ещё может угрожать.
+bool _canPressTarget(
   WorldState state,
-  String fromId,
-  String toId,
+  CountryState country,
+  String targetId,
+  String goal,
 ) {
+  final target = state.countries[targetId];
+  if (target == null || target.collapsed) return false;
+  if (sameMilitaryAlliance(state, country.id, targetId)) return false;
+  if (hasTreaty(state, country.id, targetId, TreatyType.nonAggressionPact)) {
+    return false;
+  }
+
+  final relation = relationWithMemory(
+    state,
+    country.id,
+    targetId,
+    relationBetween(state, country.id, targetId),
+  );
+  final gdpRatio = country.gdp / math.max(1.0, target.gdp);
+  final armyRatio = country.army / math.max(1.0, target.army);
+  final power = math.max(gdpRatio, armyRatio * 0.8);
+
+  return switch (goal) {
+    'contain' || 'containRival' => relation <= 0 && power >= 0.12,
+    'secureResources' => relation <= 5 && power >= 0.15,
+    'recoverTerritory' =>
+      relation <= 10 && (power >= 0.12 || country.revanchism >= 45),
+    _ => false,
+  };
+}
+
+bool _canSendInitiative(WorldState state, String fromId, String toId) {
   final open = openInitiativesFor(state, toId);
   if (open.length >= 3) return false;
   if (open.any((initiative) => initiative.fromId == fromId)) {
@@ -254,14 +292,30 @@ WorldState _sendDemand(
       ),
     );
   }
+  final player = state.countries[playerId];
+  final targetGdp = player?.gdp ?? 1;
+  // Требование не может быть больше, чем страна способна «переварить»:
+  // 2% ВВП цели, но не более 10% собственного ВВП и не более 25 млрд.
+  final amount = math
+      .min(targetGdp * 0.02, country.gdp * 0.10)
+      .clamp(0.5, 25.0)
+      .toDouble();
   items.add(
     DealItem(
       type: DealItemType.cash,
       fromId: playerId,
       toId: country.id,
-      amount: (state.countries[playerId]!.gdp * 0.02).clamp(1, 100),
+      amount: amount,
     ),
   );
+  final reason = switch (goal) {
+    'contain' => 'рост вашей силы',
+    'containRival' => 'борьба за влияние',
+    'secureResources' => 'зависимость от ресурсов',
+    'recoverTerritory' => 'исторические претензии',
+    'secureBorder' => 'угроза границе',
+    _ => 'рост напряжённости',
+  };
   final deal = Deal(
     id: 'demand|${country.id}|$playerId|${state.day}',
     context: NegotiationContext.ultimatum,
@@ -277,7 +331,7 @@ WorldState _sendDemand(
     body:
         '${country.name} требует уступок: '
         '${items.map((item) => item.type.label.toLowerCase()).join(', ')}. '
-        'Срок — 14 дней.',
+        'Причина: $reason. Срок — 14 дней.',
     createdDay: state.day,
     deadlineDay: state.day + 14,
     deal: deal,
@@ -343,7 +397,8 @@ InitiativeOutcome respondToInitiative(
   if (response == InitiativeResponse.counter) {
     final session = NegotiationSession(
       id: 'neg|counter|${initiative.id}',
-      context: initiative.deal?.items.any(
+      context:
+          initiative.deal?.items.any(
                 (item) => item.type == DealItemType.treaty,
               ) ==
               true
@@ -454,16 +509,11 @@ WorldState _changeRelation({
 }
 
 WorldState _escalate(WorldState state, AiInitiative initiative) {
-  final posture = postureFor(
-    state,
-    initiative.fromId,
-    initiative.toId,
-  );
+  final posture = postureFor(state, initiative.fromId, initiative.toId);
   if (posture == null) return state;
   final index = posture.stage.index;
-  final nextStage = ForeignPostureStage.values[
-    math.min(index + 1, ForeignPostureStage.war.index)
-  ];
+  final nextStage = ForeignPostureStage
+      .values[math.min(index + 1, ForeignPostureStage.war.index)];
   return state.copyWith(
     postures: [
       for (final item in state.postures)
@@ -500,25 +550,26 @@ WorldState advanceCoalitions(WorldState state) {
       ],
     );
   }
-  final candidates = state.countries.values
-      .where(
-        (country) =>
-            country.id != target.id &&
-            country.sovereign &&
-            !country.collapsed &&
-            active.contains(country.id) &&
-            country.gdp / worldGdp >= 0.008 &&
-            !sameMilitaryAlliance(state, country.id, target.id) &&
-            relationWithMemory(
-                  state,
-                  country.id,
-                  target.id,
-                  relationBetween(state, country.id, target.id),
-                ) <=
-                -5,
-      )
-      .toList(growable: false)
-    ..sort((a, b) => b.gdp.compareTo(a.gdp));
+  final candidates =
+      state.countries.values
+          .where(
+            (country) =>
+                country.id != target.id &&
+                country.sovereign &&
+                !country.collapsed &&
+                active.contains(country.id) &&
+                country.gdp / worldGdp >= 0.008 &&
+                !sameMilitaryAlliance(state, country.id, target.id) &&
+                relationWithMemory(
+                      state,
+                      country.id,
+                      target.id,
+                      relationBetween(state, country.id, target.id),
+                    ) <=
+                    -5,
+          )
+          .toList(growable: false)
+        ..sort((a, b) => b.gdp.compareTo(a.gdp));
   final existing = activeCoalitionsAgainst(state, target.id);
   if (candidates.length < 3) {
     return next.copyWith(

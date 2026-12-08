@@ -60,10 +60,7 @@ WorldState world() => WorldState(
       ),
     ),
   },
-  regions: {
-    'AAA-1': region('AAA-1', 'AAA'),
-    'BBB-1': region('BBB-1', 'BBB'),
-  },
+  regions: {'AAA-1': region('AAA-1', 'AAA'), 'BBB-1': region('BBB-1', 'BBB')},
   news: const [],
   config: EconomyConfig.defaults,
   relations: {relationKey('BBB', 'AAA'): -60},
@@ -80,10 +77,7 @@ void main() {
       expect(posture.targetId, 'AAA');
       expect(
         posture.stage,
-        anyOf(
-          ForeignPostureStage.demand,
-          ForeignPostureStage.ultimatum,
-        ),
+        anyOf(ForeignPostureStage.demand, ForeignPostureStage.ultimatum),
       );
       expect(state.initiatives, isNotEmpty);
       expect(state.initiatives.first.toId, 'AAA');
@@ -103,14 +97,8 @@ void main() {
 
       expect(outcome.ok, isTrue);
       expect(outcome.accepted, isTrue);
-      expect(
-        outcome.state.player.treasury,
-        lessThan(beforeTreasury),
-      );
-      expect(
-        outcome.state.initiatives.first.status,
-        InitiativeStatus.accepted,
-      );
+      expect(outcome.state.player.treasury, lessThan(beforeTreasury));
+      expect(outcome.state.initiatives.first.status, InitiativeStatus.accepted);
     });
 
     test('отказ ухудшает отношения и повышает стадию', () {
@@ -130,10 +118,7 @@ void main() {
         relationBetween(outcome.state, 'BBB', 'AAA'),
         lessThan(beforeRelation),
       );
-      expect(
-        outcome.state.initiatives.first.status,
-        InitiativeStatus.refused,
-      );
+      expect(outcome.state.initiatives.first.status, InitiativeStatus.refused);
     });
 
     test('торг открывает переговорную сессию', () {
@@ -162,10 +147,75 @@ void main() {
         state.copyWith(day: initiative.deadlineDay),
       );
 
-      expect(
-        expired.initiatives.first.status,
-        InitiativeStatus.expired,
+      expect(expired.initiatives.first.status, InitiativeStatus.expired);
+    });
+
+    test('при хороших отношениях требование не отправляется', () {
+      final base = world();
+      final state = base.copyWith(relations: {relationKey('BBB', 'AAA'): 30});
+      final next = advancePostures(state);
+
+      expect(next.initiatives.where((item) => item.toId == 'AAA'), isEmpty);
+      final posture = next.postures.firstWhere(
+        (item) => item.countryId == 'BBB',
       );
+      expect(posture.stage, isNot(ForeignPostureStage.demand));
+      expect(posture.stage, isNot(ForeignPostureStage.ultimatum));
+    });
+
+    test('слабая страна не требует уступок у сильной', () {
+      final base = world();
+      final state = base.copyWith(
+        countries: {
+          'AAA': country('AAA', gdp: 9000, army: 1000),
+          'BBB': country(
+            'BBB',
+            gdp: 50,
+            army: 5,
+            profile: AiProfile.aggressor,
+            plan: const AiPlan(
+              goal: AiGoal.secureResources,
+              targetId: 'AAA',
+              reason: 'Ресурсы',
+            ),
+          ),
+        },
+        relations: {relationKey('BBB', 'AAA'): -60},
+      );
+      final next = advancePostures(state);
+
+      expect(next.initiatives.where((item) => item.toId == 'AAA'), isEmpty);
+    });
+
+    test('требование ограничено ВВП требующей страны', () {
+      final base = world();
+      final state = base.copyWith(
+        countries: {
+          'AAA': country('AAA', gdp: 10000, army: 1000),
+          'BBB': country(
+            'BBB',
+            gdp: 100,
+            army: 500,
+            profile: AiProfile.aggressor,
+            plan: const AiPlan(
+              goal: AiGoal.secureResources,
+              targetId: 'AAA',
+              reason: 'Ресурсы',
+            ),
+          ),
+        },
+        relations: {relationKey('BBB', 'AAA'): -50},
+      );
+      final next = advancePostures(state);
+      final initiative = next.initiatives.firstWhere(
+        (item) => item.toId == 'AAA',
+      );
+      final cash = initiative.deal!.items.firstWhere(
+        (item) => item.type == DealItemType.cash,
+      );
+
+      expect(cash.amount, lessThanOrEqualTo(10.0));
+      expect(cash.amount, lessThanOrEqualTo(25.0));
     });
 
     test('коалиция формируется против гегемона', () {

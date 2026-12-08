@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
@@ -14,10 +16,8 @@ Future<void> showInitiativeDialog(
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _InitiativeDialog(
-      controller: controller,
-      initiativeId: initiativeId,
-    ),
+    builder: (_) =>
+        _InitiativeDialog(controller: controller, initiativeId: initiativeId),
   );
 }
 
@@ -60,16 +60,22 @@ class _InitiativeDialogState extends State<_InitiativeDialog> {
         ],
       );
     }
+    final from = controller.state.countries[item.fromId];
+    final player = controller.state.player;
+    final relation = sim.relationWithMemory(
+      controller.state,
+      item.fromId,
+      item.toId,
+      sim.relationBetween(controller.state, item.fromId, item.toId),
+    );
+    final armyRatio = (from?.army ?? 0) / math.max(1, player.army);
     return AlertDialog(
       title: Row(
         children: [
           CountryFlag(countryId: item.fromId, width: 32, height: 20),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              item.title,
-              style: const TextStyle(fontSize: 17),
-            ),
+            child: Text(item.title, style: const TextStyle(fontSize: 17)),
           ),
         ],
       ),
@@ -88,6 +94,21 @@ class _InitiativeDialogState extends State<_InitiativeDialog> {
                 ),
               ),
               const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  _contextChip(
+                    'Отношения: ${relation >= 0 ? '+' : ''}$relation',
+                    relation >= 0 ? AppColors.positive : AppColors.danger,
+                  ),
+                  _contextChip(
+                    'Военный баланс: ${_powerLabel(armyRatio)}',
+                    AppColors.text.withValues(alpha: 0.55),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               Text(item.body, style: const TextStyle(fontSize: 13)),
               if (item.deal != null && item.deal!.items.isNotEmpty) ...[
                 const SizedBox(height: 10),
@@ -101,8 +122,7 @@ class _InitiativeDialogState extends State<_InitiativeDialog> {
                 ),
                 for (final dealItem in item.deal!.items)
                   Text(
-                    '• ${dealItem.type.label}'
-                    '${dealItem.type == sim.DealItemType.cash || dealItem.type == sim.DealItemType.reparations ? ': ${dealItem.amount.toStringAsFixed(1)} млрд' : ''}',
+                    '• ${_conditionLabel(dealItem, player)}',
                     style: const TextStyle(fontSize: 12),
                   ),
               ],
@@ -110,10 +130,7 @@ class _InitiativeDialogState extends State<_InitiativeDialog> {
                 const SizedBox(height: 10),
                 Text(
                   _message!,
-                  style: TextStyle(
-                    color: AppColors.danger,
-                    fontSize: 11,
-                  ),
+                  style: TextStyle(color: AppColors.danger, fontSize: 11),
                 ),
               ],
             ],
@@ -139,6 +156,53 @@ class _InitiativeDialogState extends State<_InitiativeDialog> {
         ),
       ],
     );
+  }
+
+  Widget _contextChip(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  String _powerLabel(double ratio) {
+    if (ratio >= 1.15) {
+      return 'сильнее вас в ${ratio.toStringAsFixed(1)}×';
+    }
+    if (ratio <= 0.01) return 'у вас подавляющий перевес';
+    if (ratio <= 0.87) {
+      return 'вы сильнее в ${(1 / ratio).toStringAsFixed(1)}×';
+    }
+    return 'примерно равны';
+  }
+
+  String _conditionLabel(sim.DealItem item, sim.CountryState player) {
+    final targetName = controller.state.countries[item.toId]?.name ?? item.toId;
+    switch (item.type) {
+      case sim.DealItemType.cash:
+      case sim.DealItemType.reparations:
+        final share = player.gdp > 0 ? item.amount / player.gdp * 100 : 0.0;
+        final shareText = share < 0.1 ? '<0.1' : share.toStringAsFixed(1);
+        return '${item.type.label}: ${item.amount.toStringAsFixed(1)} млрд '
+            '($shareText% вашего ВВП)';
+      case sim.DealItemType.demilitarization:
+        return 'Демилитаризация: $targetName';
+      case sim.DealItemType.sanctionLift:
+        return 'Снятие санкций: $targetName';
+      default:
+        return item.type.label;
+    }
   }
 
   void _respond(sim.InitiativeResponse response) {
