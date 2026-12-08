@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
@@ -130,213 +132,589 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
 
     return Column(
       children: [
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _handle(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 10, 0),
-          child: Row(
-            children: [
-              CountryFlag(countryId: enemyId, width: 34, height: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Переговоры: ${enemy.name}',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      '${session.context.label} · раунд ${session.round}/'
-                      '${session.maxRounds} · до дня ${session.deadlineDay}',
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.55),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-        ),
+        _header(session, enemyId, enemy),
+        _reactionStrip(preview),
         if (_message != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: _banner(),
           ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            children: [
-              _section('Встречное предложение'),
-              _dealCard(counter),
-              const SizedBox(height: 12),
-              if (session.round > 1)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      final outcome = controller.acceptNegotiationOffer(
-                        session.id,
-                      );
-                      _show(outcome.message, outcome.ok && outcome.accepted);
-                      if (outcome.ok && outcome.accepted) {
-                        Navigator.of(context).pop();
-                      }
-                    },
-                    icon: const Icon(Icons.check, size: 18),
-                    label: const Text('Принять встречное'),
-                  ),
-                ),
-              const SizedBox(height: 12),
-              if (session.history.isNotEmpty) ...[
-                _section('История раундов'),
-                for (var index = 0; index < session.history.length; index++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(
-                      'Раунд ${index + 1}: '
-                      '${_dealSummary(session.history[index])}',
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.55),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 8),
-              ],
-              const SizedBox(height: 16),
-              _section('Наши условия'),
-              if (isPeace) _territoryTrade(session, gainRegions, giveRegions),
-              const SizedBox(height: 6),
-              Text(
-                _cash == 0
-                    ? 'Деньги: без выплат'
-                    : _cash > 0
-                    ? 'Мы платим ${_money(_cash)}'
-                    : 'Нам платят ${_money(-_cash)}',
-                style: const TextStyle(fontSize: 12),
-              ),
-              Slider(
-                value: _cash.clamp(-maxCash, maxCash),
-                min: -maxCash,
-                max: maxCash,
-                divisions: 20,
-                onChanged: (value) => setState(() => _cash = value),
-              ),
-              SwitchListTile(
-                value: _whitePeace,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Белый мир / прекращение огня'),
-                onChanged: (value) => setState(() => _whitePeace = value),
-              ),
-              SwitchListTile(
-                value: _demilitarization,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Демилитаризация противника'),
-                onChanged: (value) => setState(() => _demilitarization = value),
-              ),
-              SwitchListTile(
-                value: _regimeChange,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Смена режима противника'),
-                onChanged: (value) => setState(() => _regimeChange = value),
-              ),
-              SwitchListTile(
-                value: _liftSanctions,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Снять наши санкции'),
-                onChanged: (value) => setState(() => _liftSanctions = value),
-              ),
-              SwitchListTile(
-                value: _powCount > 0,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Обмен пленными'),
-                onChanged: (value) => setState(() => _powCount = value ? 5 : 0),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Договор в пакете'),
-                trailing: DropdownButton<String>(
-                  value: _treatyCode,
-                  hint: const Text('нет'),
-                  items: const [
-                    DropdownMenuItem(value: '', child: Text('нет')),
-                    DropdownMenuItem(
-                      value: 'trade_agreement',
-                      child: Text('торговый'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'non_aggression_pact',
-                      child: Text('о ненападении'),
-                    ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _treatyCode = value ?? ''),
-                ),
-              ),
-              const SizedBox(height: 10),
-              _section('Реакция'),
-              Text(
-                preview.accepted
-                    ? 'Сделка приемлема: ${preview.chance}% уверенности.'
-                    : 'Сделка пока невыгодна: ${preview.chance}%.',
-                style: TextStyle(
-                  color: preview.accepted
-                      ? AppColors.positive
-                      : AppColors.danger,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              for (final factor in preview.factors.take(6))
+          child: _content(
+            session: session,
+            counter: counter,
+            isPeace: isPeace,
+            gainRegions: gainRegions,
+            giveRegions: giveRegions,
+            maxCash: maxCash,
+          ),
+        ),
+        _footer(session, deal),
+      ],
+    );
+  }
+
+  Widget _header(
+    sim.NegotiationSession session,
+    String enemyId,
+    sim.CountryState enemy,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+      child: Row(
+        children: [
+          CountryFlag(countryId: enemyId, width: 30, height: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  '${factor.label}: ${factor.weight.toStringAsFixed(0)}',
+                  'Переговоры: ${enemy.name}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '${session.context.label} · раунд ${session.round}/'
+                  '${session.maxRounds} · до дня ${session.deadlineDay}',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.55),
                     fontSize: 11,
                   ),
                 ),
-              const SizedBox(height: 12),
-              Row(
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close),
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reactionStrip(sim.NegotiationPreview preview) {
+    final redLine = preview.factors.any(
+      (factor) => factor.label == 'Красная линия',
+    );
+    final chance = redLine ? 0 : preview.chance;
+    final color = preview.accepted ? AppColors.positive : AppColors.danger;
+    final status = redLine
+        ? 'Не согласится: красная линия'
+        : preview.accepted
+        ? 'Скорее всего согласится'
+        : 'Скорее всего откажется';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                preview.accepted
+                    ? Icons.check_circle_outline
+                    : Icons.error_outline,
+                size: 18,
+                color: color,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              _pill('$chance%', color),
+            ],
+          ),
+          if (preview.factors.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
-                  TextButton(
-                    onPressed: () {
-                      final outcome = controller.rejectNegotiation(session.id);
-                      _show(outcome.message, outcome.ok);
-                    },
-                    child: const Text('Прекратить'),
-                  ),
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: () {
-                      final outcome = controller.submitNegotiationDeal(
-                        session.id,
-                        deal,
-                      );
-                      _show(outcome.message, outcome.ok && outcome.accepted);
-                      if (outcome.ok && outcome.accepted) {
-                        Navigator.of(context).pop();
-                      }
-                    },
-                    icon: const Icon(Icons.send_outlined, size: 18),
-                    label: const Text('Отправить'),
-                  ),
+                  for (final factor in preview.factors.take(8))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: _factorChip(factor),
+                    ),
                 ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: (chance / 100).clamp(0, 1),
+              minHeight: 3,
+              backgroundColor: color.withValues(alpha: 0.12),
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _factorChip(sim.DiplomaticDecisionFactor factor) {
+    final positive = factor.weight >= 0;
+    final color = positive ? AppColors.positive : AppColors.danger;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '${factor.label} ${positive ? '+' : ''}'
+        '${factor.weight.toStringAsFixed(0)}',
+        style: TextStyle(fontSize: 9, color: color),
+      ),
+    );
+  }
+
+  Widget _pill(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _content({
+    required sim.NegotiationSession session,
+    required sim.Deal counter,
+    required bool isPeace,
+    required List<sim.RegionState> gainRegions,
+    required List<sim.RegionState> giveRegions,
+    required double maxCash,
+  }) {
+    final left = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _section('Встречное предложение'),
+        _dealCard(counter),
+        if (session.history.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          _section('История раундов'),
+          _historyCard(session),
+        ],
+      ],
+    );
+    final right = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _section('Наши условия'),
+        if (isPeace) _territoryTrade(session, gainRegions, giveRegions),
+        const SizedBox(height: 10),
+        _cashCard(maxCash),
+        const SizedBox(height: 12),
+        _section('Пункты сделки'),
+        _optionsGrid(),
+        const SizedBox(height: 10),
+        _treatyCard(),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 900;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 5, child: left),
+                    const SizedBox(width: 18),
+                    Expanded(flex: 6, child: right),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [left, const SizedBox(height: 18), right],
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _historyCard(sim.NegotiationSession session) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var index = 0; index < session.history.length; index++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'Раунд ${index + 1}: ${_dealSummary(session.history[index])}',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.55),
+                  fontSize: 11,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _optionsGrid() {
+    return _responsiveGrid([
+      _optionTile(
+        title: 'Белый мир / прекращение огня',
+        icon: Icons.handshake_outlined,
+        value: _whitePeace,
+        onChanged: (value) => setState(() => _whitePeace = value),
+      ),
+      _optionTile(
+        title: 'Демилитаризация противника',
+        icon: Icons.shield_outlined,
+        value: _demilitarization,
+        onChanged: (value) => setState(() => _demilitarization = value),
+      ),
+      _optionTile(
+        title: 'Смена режима противника',
+        icon: Icons.swap_vert,
+        value: _regimeChange,
+        onChanged: (value) => setState(() => _regimeChange = value),
+      ),
+      _optionTile(
+        title: 'Снять наши санкции',
+        icon: Icons.gavel_outlined,
+        value: _liftSanctions,
+        onChanged: (value) => setState(() => _liftSanctions = value),
+      ),
+      _optionTile(
+        title: 'Обмен пленными',
+        subtitle: _powCount > 0 ? '${_powCount.toStringAsFixed(0)} тыс.' : null,
+        icon: Icons.groups_outlined,
+        value: _powCount > 0,
+        onChanged: (value) => setState(() => _powCount = value ? 5 : 0),
+      ),
+    ], minItemWidth: 220);
+  }
+
+  Widget _optionTile({
+    required String title,
+    String? subtitle,
+    IconData? icon,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final color = value
+        ? AppColors.primary
+        : AppColors.text.withValues(alpha: 0.45);
+    return Material(
+      color: value
+          ? AppColors.primary.withValues(alpha: 0.07)
+          : AppColors.text.withValues(alpha: 0.03),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: value
+                  ? AppColors.primary.withValues(alpha: 0.45)
+                  : AppColors.text.withValues(alpha: 0.07),
+            ),
+          ),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 17, color: color),
+                const SizedBox(width: 9),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: value
+                            ? AppColors.text
+                            : AppColors.text.withValues(alpha: 0.8),
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: AppColors.text.withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: value ? AppColors.primary : Colors.transparent,
+                  border: Border.all(
+                    color: value
+                        ? AppColors.primary
+                        : AppColors.text.withValues(alpha: 0.25),
+                    width: 1.5,
+                  ),
+                ),
+                child: value
+                    ? const Icon(Icons.check, size: 14, color: Colors.white)
+                    : null,
               ),
             ],
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _cashCard(double maxCash) {
+    final label = _cash == 0
+        ? 'Без выплат'
+        : _cash > 0
+        ? 'Мы платим ${_money(_cash)}'
+        : 'Нам платят ${_money(-_cash)}';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      decoration: _cardDecoration(),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.payments_outlined,
+                size: 17,
+                color: AppColors.text.withValues(alpha: 0.45),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Деньги',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+              Text(
+                label,
+                style: TextStyle(
+                  color: _cash == 0
+                      ? AppColors.text.withValues(alpha: 0.55)
+                      : AppColors.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: _cash.clamp(-maxCash, maxCash),
+            min: -maxCash,
+            max: maxCash,
+            divisions: 20,
+            onChanged: (value) => setState(() => _cash = value),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _treatyCard() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: _cardDecoration(),
+      child: Row(
+        children: [
+          Icon(
+            Icons.description_outlined,
+            size: 17,
+            color: AppColors.text.withValues(alpha: 0.45),
+          ),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Договор в пакете',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+          DropdownButton<String>(
+            value: _treatyCode.isEmpty ? null : _treatyCode,
+            hint: const Text('нет', style: TextStyle(fontSize: 11)),
+            underline: const SizedBox.shrink(),
+            items: const [
+              DropdownMenuItem(value: '', child: Text('нет')),
+              DropdownMenuItem(
+                value: 'trade_agreement',
+                child: Text('торговый'),
+              ),
+              DropdownMenuItem(
+                value: 'non_aggression_pact',
+                child: Text('о ненападении'),
+              ),
+            ],
+            onChanged: (value) => setState(() => _treatyCode = value ?? ''),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _footer(sim.NegotiationSession session, sim.Deal deal) {
+    final actions = <Widget>[
+      TextButton(
+        onPressed: () {
+          final outcome = controller.rejectNegotiation(session.id);
+          _show(outcome.message, outcome.ok);
+        },
+        child: const Text('Прекратить'),
+      ),
+      if (session.round > 1)
+        OutlinedButton.icon(
+          onPressed: () {
+            final outcome = controller.acceptNegotiationOffer(session.id);
+            _show(outcome.message, outcome.ok && outcome.accepted);
+            if (outcome.ok && outcome.accepted) {
+              Navigator.of(context).pop();
+            }
+          },
+          icon: const Icon(Icons.check, size: 18),
+          label: const Text('Принять встречное'),
+        ),
+      FilledButton.icon(
+        onPressed: () {
+          final outcome = controller.submitNegotiationDeal(session.id, deal);
+          _show(outcome.message, outcome.ok && outcome.accepted);
+          if (outcome.ok && outcome.accepted) {
+            Navigator.of(context).pop();
+          }
+        },
+        icon: const Icon(Icons.send_outlined, size: 18),
+        label: const Text('Отправить'),
+      ),
+    ];
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border(
+          top: BorderSide(color: AppColors.border.withValues(alpha: 0.8)),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 560) {
+            return Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: actions,
+            );
+          }
+          return Row(
+            children: [
+              actions.first,
+              const Spacer(),
+              for (final action in actions.skip(1)) ...[
+                action,
+                const SizedBox(width: 8),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _responsiveGrid(
+    List<Widget> children, {
+    double minItemWidth = 220,
+    double spacing = 8,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.maxWidth;
+        if (!available.isFinite || available <= 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < children.length; index++) ...[
+                children[index],
+                if (index != children.length - 1) SizedBox(height: spacing),
+              ],
+            ],
+          );
+        }
+        if (children.isEmpty) return const SizedBox.shrink();
+        final maxColumns = math.max(
+          1,
+          ((available + spacing) / (minItemWidth + spacing)).floor(),
+        );
+        final columns = math.min(children.length, maxColumns);
+        final itemWidth = (available - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final child in children)
+              SizedBox(width: itemWidth, child: child),
+          ],
+        );
+      },
+    );
+  }
+
+  BoxDecoration _cardDecoration() {
+    return BoxDecoration(
+      color: AppColors.text.withValues(alpha: 0.035),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: AppColors.text.withValues(alpha: 0.07)),
     );
   }
 
@@ -463,8 +841,8 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           ),
         ),
         const SizedBox(height: 6),
-        SizedBox(
-          width: double.infinity,
+        Align(
+          alignment: Alignment.centerLeft,
           child: FilledButton.tonalIcon(
             onPressed: session.warId.isEmpty
                 ? null

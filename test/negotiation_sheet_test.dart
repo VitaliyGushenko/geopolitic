@@ -45,69 +45,92 @@ sim.RegionState region(
   isCapital: capital,
 );
 
+sim.WorldState buildNegotiationState() {
+  final war = sim.War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+  final base = sim.WorldState(
+    seed: 42,
+    day: 3,
+    playerCountryId: 'AAA',
+    countries: {
+      'AAA': country('AAA', gdp: 5000),
+      'BBB': country('BBB', gdp: 500),
+    },
+    regions: {
+      'AAA-1': region('AAA-1', owner: 'AAA', capital: true),
+      'BBB-1': region(
+        'BBB-1',
+        owner: 'BBB',
+        occupier: 'AAA',
+        neighbors: ['AAA-1'],
+      ),
+      'BBB-2': region('BBB-2', owner: 'BBB', capital: true),
+    },
+    news: const [],
+    config: sim.EconomyConfig.defaults,
+    influence: 10,
+    wars: [war],
+  );
+  return sim.openPeaceNegotiation(base, war.id);
+}
+
+Future<void> pumpNegotiation(
+  WidgetTester tester,
+  GameController controller,
+  sim.NegotiationSession session,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF6C8CFF),
+          brightness: Brightness.dark,
+        ),
+      ),
+      home: Scaffold(
+        body: NegotiationSheet(controller: controller, sessionId: session.id),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('экран переговоров показывает условия и реакцию', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1100, 1500));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final war = sim.War.start(
-      attackerId: 'AAA',
-      defenderId: 'BBB',
-      startDay: 0,
-    );
-    final base = sim.WorldState(
-      seed: 42,
-      day: 3,
-      playerCountryId: 'AAA',
-      countries: {
-        'AAA': country('AAA', gdp: 5000),
-        'BBB': country('BBB', gdp: 500),
-      },
-      regions: {
-        'AAA-1': region('AAA-1', owner: 'AAA', capital: true),
-        'BBB-1': region(
-          'BBB-1',
-          owner: 'BBB',
-          occupier: 'AAA',
-          neighbors: ['AAA-1'],
-        ),
-        'BBB-2': region('BBB-2', owner: 'BBB', capital: true),
-      },
-      news: const [],
-      config: sim.EconomyConfig.defaults,
-      influence: 10,
-      wars: [war],
-    );
-    final state = sim.openPeaceNegotiation(base, war.id);
+    final state = buildNegotiationState();
     final session = state.negotiations.single;
     final controller = GameController(state);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF6C8CFF),
-            brightness: Brightness.dark,
-          ),
-        ),
-        home: Scaffold(
-          body: NegotiationSheet(controller: controller, sessionId: session.id),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpNegotiation(tester, controller, session);
 
     expect(find.textContaining('Переговоры: BBB'), findsOneWidget);
     expect(find.text('НАШИ УСЛОВИЯ'), findsOneWidget);
-    expect(find.text('РЕАКЦИЯ'), findsOneWidget);
+    expect(find.textContaining('Скорее всего'), findsOneWidget);
     expect(find.text('Отправить'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('Отправить'), 300);
     await tester.tap(find.text('Отправить'));
     await tester.pumpAndSettle();
 
     expect(controller.state.wars, isEmpty);
+  });
+
+  testWidgets('реакция и кнопки остаются на экране в узком окне', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final state = buildNegotiationState();
+    final session = state.negotiations.single;
+    final controller = GameController(state);
+    await pumpNegotiation(tester, controller, session);
+
+    expect(find.textContaining('Переговоры: BBB'), findsOneWidget);
+    expect(find.textContaining('Скорее всего'), findsOneWidget);
+    expect(find.text('Отправить'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
