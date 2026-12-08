@@ -7,6 +7,7 @@ import '../../services/game/game_controller.dart';
 import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
+import '../common/labels.dart';
 import '../common/ui_kit.dart';
 import '../diplomacy/official_letter_dialog.dart';
 import '../diplomacy/negotiation_dialog.dart';
@@ -49,20 +50,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
   WorldMapData get data => widget.data;
   String get countryId => widget.countryId;
 
-  String _decisionLabel(String action) {
-    return switch (action) {
-      'war' => 'война',
-      'peace' => 'мир',
-      'intel' => 'разведка',
-      'treaty' => 'договор',
-      'alliance' => 'союз',
-      'event' => 'событие',
-      'condemn' => 'осуждение',
-      'embargo' => 'эмбарго',
-      'crisis' => 'кризис',
-      _ => action,
-    };
-  }
+  String _decisionLabel(String action) => aiActionLabel(action);
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +71,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               }
 
               final relation = game.relationWith(countryId);
+              final continent = continentLabel(meta?.continent ?? '');
               final influence = game.influence;
               final revealed = game.isIntelRevealed(countryId);
               final crisis = game.politicalCrisisOf(country.id);
@@ -129,7 +118,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${country.id} · ${meta?.continent ?? ''}',
+                            [
+                              if (continent.isNotEmpty) continent,
+                              country.government.label,
+                            ].join(' · '),
                             style: TextStyle(
                               color: AppColors.text.withValues(alpha: 0.5),
                               fontSize: 11,
@@ -663,7 +655,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${posture.stage.label} · ${posture.goal}',
+            '${posture.stage.label} · ${postureGoalLabel(posture.goal)}',
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),

@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/labels.dart';
 import '../common/ui_kit.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -178,7 +179,8 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                     const SizedBox(height: 6),
                     for (final decision in filteredDecisions) ...[
                       Text(
-                        'День ${decision.day + 1} · ${decision.action}',
+                        'День ${decision.day + 1} · '
+                        '${aiActionLabel(decision.action)}',
                         style: TextStyle(
                           color: AppColors.text.withValues(alpha: 0.45),
                           fontSize: 10,

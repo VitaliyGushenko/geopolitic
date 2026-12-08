@@ -4194,7 +4194,7 @@ class _CountryPickerState extends State<_CountryPicker> {
                             title: Text(country.nameRu),
                             subtitle: Text(
                               '${_difficultyLabel(_countryDifficultyFor(country))} · '
-                              '${country.id} · ВВП ${formatMoney(country.gdp)} · '
+                              'ВВП ${formatMoney(country.gdp)} · '
                               '${(country.population / 1000000).toStringAsFixed(0)} млн',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

@@ -1146,7 +1146,7 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                             ),
                             title: Text(country.name),
                             subtitle: Text(
-                              '${country.id} · отношения +$relation'
+                              'Отношения +$relation'
                               '${block == null ? '' : ' · $block'}',
                               style: const TextStyle(fontSize: 10),
                             ),
@@ -1334,7 +1334,7 @@ class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
                           ),
                           title: Text(country.name),
                           subtitle: Text(
-                            '${country.id} · отношения +$relation'
+                            'Отношения +$relation'
                             '${block == null ? '' : ' · ${block.toLowerCase()}'}',
                             style: const TextStyle(fontSize: 10),
                           ),
