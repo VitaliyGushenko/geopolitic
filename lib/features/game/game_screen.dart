@@ -10,6 +10,7 @@ import '../../services/game/world_factory.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../common/game_hud.dart';
+import '../common/ui_kit.dart';
 import '../map/map_focus.dart';
 import '../map/map_data.dart';
 import '../settings/settings_dialog.dart';
@@ -60,6 +61,7 @@ class _GameScreenState extends State<GameScreen> {
   bool _overlayScheduled = false;
   String _newsFilter = 'all';
   GameSection _section = GameSection.economy;
+  int _economyTab = 0;
 
   @override
   void initState() {
@@ -741,225 +743,230 @@ class _GameScreenState extends State<GameScreen> {
     final score = ranking.scoreOf(country.id);
     final ambition = sim.evaluateAmbition(controller.state, ranking);
 
-    return _Panel(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            const Text(
-              'Экономика',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            const Expanded(
+              child: Text(
+                'Экономика',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 18,
-              runSpacing: 10,
+          ],
+        ),
+        const SizedBox(height: 6),
+        SegmentedTabs(
+          tabs: const [UiTab('Сводка'), UiTab('Бюджет'), UiTab('Отрасли')],
+          selectedIndex: _economyTab,
+          onSelected: (index) => setState(() => _economyTab = index),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_economyTab == 0) ...[
+          Wrap(
+            spacing: 18,
+            runSpacing: 10,
+            children: [
+              _Metric(
+                label: 'ВВП на душу',
+                value: '${_num(country.gdpPerCapita, 0)} \$',
+              ),
+              _Metric(
+                label: 'Население',
+                value: '${_num(country.population, 1)} млн',
+              ),
+              _Metric(
+                label: 'Недовольство',
+                value:
+                    '${_averageUnrest(controller.state, country.id).toStringAsFixed(0)}%',
+              ),
+              _Metric(
+                label: 'Легитимность',
+                value: country.legitimacy.toStringAsFixed(0),
+              ),
+              _Metric(
+                label: 'Коррупция',
+                value: country.corruption.toStringAsFixed(0),
+              ),
+              _Metric(label: 'Власть', value: country.government.label),
+              _Metric(
+                label: 'Элиты',
+                value: country.eliteSupport.toStringAsFixed(0),
+              ),
+              _Metric(
+                label: 'Реваншизм',
+                value: country.revanchism.toStringAsFixed(0),
+              ),
+              _Metric(label: 'Долг', value: _money(country.debt)),
+              _Metric(label: 'Долг / ВВП', value: _pct(country.debtRatio)),
+              _Metric(
+                label: 'Инфраструктура',
+                value: country.infrastructure.toStringAsFixed(0),
+              ),
+              _Metric(
+                label: 'Технологии',
+                value: country.tech.toStringAsFixed(1),
+              ),
+              _Metric(label: 'Армия', value: '${_num(country.army, 0)} тыс.'),
+              _Metric(
+                label: 'Резерв',
+                value: '${_num(controller.armyReserve, 0)} тыс.',
+              ),
+              _Metric(
+                label: 'Пополнение',
+                value: '+${_num(preview.armyRecruited, 1)} тыс./день',
+              ),
+              _Metric(
+                label: 'Людские ресурсы',
+                value: '${_num(country.manpower * 1000, 0)} тыс.',
+              ),
+              _Metric(
+                label: 'Место в мире',
+                value: score == null
+                    ? '—'
+                    : '#${score.rank} из ${ranking.total}',
+              ),
+              _Metric(
+                label: 'Влияние',
+                value:
+                    '${controller.state.influence}/${sim.WorldState.maxInfluence}',
+              ),
+            ],
+          ),
+          if (controller.armyRecruitPlan.maxThousands > 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _openRecruitDialog(controller),
+                icon: const Icon(Icons.groups_outlined, size: 16),
+                label: const Text('Пополнить армию'),
+              ),
+            ),
+          const SizedBox(height: 6),
+          Text(
+            'Цель: ${controller.state.ambition.label} · '
+            '${ambition.success ? 'выполнена' : 'в процессе'}',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.45),
+              fontSize: 11,
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => showPoliticsDialog(context, controller),
+              icon: const Icon(Icons.account_balance_outlined, size: 16),
+              label: const Text('Политика'),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => showResourcesDialog(context, controller),
+              icon: const Icon(Icons.inventory_2_outlined, size: 16),
+              label: const Text('Ресурсы и снабжение'),
+            ),
+          ),
+          if (controller.state.history.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showHistoryDialog(context, controller),
+                icon: const Icon(Icons.show_chart, size: 16),
+                label: const Text('Динамика'),
+              ),
+            ),
+          if (controller.canFinishEarly)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _finishGame,
+                icon: const Icon(Icons.flag_outlined, size: 16),
+                label: const Text('Подвести итоги'),
+              ),
+            ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
               children: [
-                _Metric(
-                  label: 'ВВП на душу',
-                  value: '${_num(country.gdpPerCapita, 0)} \$',
+                _InfoRow(
+                  label: 'Доходы в день',
+                  value: _money(preview.revenue),
                 ),
-                _Metric(
-                  label: 'Население',
-                  value: '${_num(country.population, 1)} млн',
+                _InfoRow(
+                  label: 'Из них торговля',
+                  value: _money(sim.tradeIncome(controller.state, country.id)),
                 ),
-                _Metric(
-                  label: 'Недовольство',
+                _InfoRow(
+                  label: 'Снабжение ресурсами',
                   value:
-                      '${_averageUnrest(controller.state, country.id).toStringAsFixed(0)}%',
+                      '${(controller.resourceSecurityOf(country.id) * 100).round()}%',
+                  accent: controller.resourceSecurityOf(country.id) >= 0.75,
                 ),
-                _Metric(
-                  label: 'Легитимность',
-                  value: country.legitimacy.toStringAsFixed(0),
+                _InfoRow(
+                  label: 'Расходы в день',
+                  value: _money(preview.spending),
                 ),
-                _Metric(
-                  label: 'Коррупция',
-                  value: country.corruption.toStringAsFixed(0),
+                _InfoRow(
+                  label: 'Проценты по долгу',
+                  value: _money(preview.interest),
                 ),
-                _Metric(label: 'Власть', value: country.government.label),
-                _Metric(
-                  label: 'Элиты',
-                  value: country.eliteSupport.toStringAsFixed(0),
-                ),
-                _Metric(
-                  label: 'Реваншизм',
-                  value: country.revanchism.toStringAsFixed(0),
-                ),
-                _Metric(label: 'Долг', value: _money(country.debt)),
-                _Metric(label: 'Долг / ВВП', value: _pct(country.debtRatio)),
-                _Metric(
-                  label: 'Инфраструктура',
-                  value: country.infrastructure.toStringAsFixed(0),
-                ),
-                _Metric(
-                  label: 'Технологии',
-                  value: country.tech.toStringAsFixed(1),
-                ),
-                _Metric(label: 'Армия', value: '${_num(country.army, 0)} тыс.'),
-                _Metric(
-                  label: 'Резерв',
-                  value: '${_num(controller.armyReserve, 0)} тыс.',
-                ),
-                _Metric(
-                  label: 'Пополнение',
-                  value: '+${_num(preview.armyRecruited, 1)} тыс./день',
-                ),
-                _Metric(
-                  label: 'Людские ресурсы',
-                  value: '${_num(country.manpower * 1000, 0)} тыс.',
-                ),
-                _Metric(
-                  label: 'Место в мире',
-                  value: score == null
-                      ? '—'
-                      : '#${score.rank} из ${ranking.total}',
-                ),
-                _Metric(
-                  label: 'Влияние',
+                _InfoRow(
+                  label: 'Баланс',
                   value:
-                      '${controller.state.influence}/${sim.WorldState.maxInfluence}',
+                      '${preview.balance >= 0 ? '+' : ''}${_money(preview.balance)}',
+                  accent: preview.balance >= 0,
+                ),
+                _InfoRow(
+                  label: 'Рост ВВП',
+                  value:
+                      '${(preview.growthAnnual * 100).toStringAsFixed(1)}% в год',
                 ),
               ],
             ),
-            if (controller.armyRecruitPlan.maxThousands > 0)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => _openRecruitDialog(controller),
-                  icon: const Icon(Icons.groups_outlined, size: 16),
-                  label: const Text('Пополнить армию'),
+          ),
+          if (preview.balance > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Половина профицита остаётся в казне, половина идёт '
+                'на погашение долга.',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.38),
+                  fontSize: 10,
+                  height: 1.35,
                 ),
               ),
-            const SizedBox(height: 6),
-            Text(
-              'Цель: ${controller.state.ambition.label} · '
-              '${ambition.success ? 'выполнена' : 'в процессе'}',
-              style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.45),
-                fontSize: 11,
-              ),
             ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => showPoliticsDialog(context, controller),
-                icon: const Icon(Icons.account_balance_outlined, size: 16),
-                label: const Text('Политика'),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => showResourcesDialog(context, controller),
-                icon: const Icon(Icons.inventory_2_outlined, size: 16),
-                label: const Text('Ресурсы и снабжение'),
-              ),
-            ),
-            if (controller.state.history.isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => showHistoryDialog(context, controller),
-                  icon: const Icon(Icons.show_chart, size: 16),
-                  label: const Text('Динамика'),
-                ),
-              ),
-            if (controller.canFinishEarly)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _finishGame,
-                  icon: const Icon(Icons.flag_outlined, size: 16),
-                  label: const Text('Подвести итоги'),
-                ),
-              ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  _InfoRow(
-                    label: 'Доходы в день',
-                    value: _money(preview.revenue),
-                  ),
-                  _InfoRow(
-                    label: 'Из них торговля',
-                    value: _money(
-                      sim.tradeIncome(controller.state, country.id),
-                    ),
-                  ),
-                  _InfoRow(
-                    label: 'Снабжение ресурсами',
-                    value:
-                        '${(controller.resourceSecurityOf(country.id) * 100).round()}%',
-                    accent: controller.resourceSecurityOf(country.id) >= 0.75,
-                  ),
-                  _InfoRow(
-                    label: 'Расходы в день',
-                    value: _money(preview.spending),
-                  ),
-                  _InfoRow(
-                    label: 'Проценты по долгу',
-                    value: _money(preview.interest),
-                  ),
-                  _InfoRow(
-                    label: 'Баланс',
-                    value:
-                        '${preview.balance >= 0 ? '+' : ''}${_money(preview.balance)}',
-                    accent: preview.balance >= 0,
-                  ),
-                  _InfoRow(
-                    label: 'Рост ВВП',
-                    value:
-                        '${(preview.growthAnnual * 100).toStringAsFixed(1)}% в год',
-                  ),
-                ],
-              ),
-            ),
-            if (preview.balance > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Половина профицита остаётся в казне, половина идёт '
-                  'на погашение долга.',
-                  style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.38),
-                    fontSize: 10,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-            const SizedBox(height: 12),
-            _buildForecastCard(controller),
-            const SizedBox(height: 12),
-            _buildEconomyStructure(controller),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final preset in BudgetPreset.values)
-                  OutlinedButton(
-                    onPressed: () => controller.applyBudgetPreset(preset),
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                    ),
-                    child: Text(
-                      preset.label,
-                      style: const TextStyle(fontSize: 10),
-                    ),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: () => showBudgetDraftDialog(context, controller),
+        ],
+        if (_economyTab == 1) ...[
+          const SizedBox(height: 12),
+          _buildForecastCard(controller),
+        ],
+        if (_economyTab == 2) ...[
+          const SizedBox(height: 12),
+          _buildEconomyStructure(controller),
+        ],
+        if (_economyTab == 1) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final preset in BudgetPreset.values)
+                OutlinedButton(
+                  onPressed: () => controller.applyBudgetPreset(preset),
                   style: OutlinedButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(
@@ -967,142 +974,181 @@ class _GameScreenState extends State<GameScreen> {
                       vertical: 4,
                     ),
                   ),
-                  icon: const Icon(Icons.edit_note, size: 16),
-                  label: const Text('Черновик', style: TextStyle(fontSize: 10)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Бюджет',
-              style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.6),
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            _SliderRow(
-              title: 'Налоги',
-              valueLabel: _pct(country.taxRate),
-              value: country.taxRate,
-              min: 0.15,
-              max: 0.45,
-              divisions: 30,
-              onChanged: controller.setTaxRate,
-              hint: 'Доходы растут, но высокая ставка бьёт по стабильности.',
-              impact: _budgetImpact(
-                controller,
-                country.copyWith(
-                  taxRate: (country.taxRate + 0.01).clamp(0.15, 0.45),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            _SliderRow(
-              title: 'Армия',
-              valueLabel: _pct(country.militaryShare),
-              value: country.militaryShare,
-              min: 0.01,
-              max: 0.10,
-              divisions: 18,
-              onChanged: controller.setMilitaryShare,
-              hint: 'Больше армии — больше содержания и меньше социальных расходов.',
-              impact: _budgetImpact(
-                controller,
-                country.copyWith(
-                  militaryShare: (country.militaryShare + 0.005).clamp(
-                    0.01,
-                    0.10,
+                  child: Text(
+                    preset.label,
+                    style: const TextStyle(fontSize: 10),
                   ),
                 ),
-              ),
-            ),
-            _SliderRow(
-              title: 'Социальная сфера',
-              valueLabel: _pct(country.socialShare),
-              value: country.socialShare,
-              min: 0.05,
-              max: 0.25,
-              divisions: 40,
-              onChanged: controller.setSocialShare,
-              hint: 'Снижает недовольство и поддерживает легитимность.',
-              impact: _budgetImpact(
-                controller,
-                country.copyWith(
-                  socialShare: (country.socialShare + 0.005).clamp(0.05, 0.25),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Развитие и безопасность',
-              style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.6),
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            _SliderRow(
-              title: 'Разведка',
-              valueLabel: _pct(country.intelShare),
-              value: country.intelShare,
-              min: 0.002,
-              max: 0.02,
-              divisions: 18,
-              onChanged: controller.setIntelShare,
-              hint: 'Повышает шансы разведки и контрразведки.',
-              impact: _budgetImpact(
-                controller,
-                country.copyWith(
-                  intelShare: (country.intelShare + 0.001).clamp(0.002, 0.02),
-                ),
-              ),
-            ),
-            _SliderRow(
-              title: 'Инфраструктура',
-              valueLabel: _pct(country.infraShare),
-              value: country.infraShare,
-              min: 0.01,
-              max: 0.08,
-              divisions: 14,
-              onChanged: controller.setInfraShare,
-              hint: 'Долгосрочный рост ВВП и развитие регионов.',
-              impact: _budgetImpact(
-                controller,
-                country.copyWith(
-                  infraShare: (country.infraShare + 0.005).clamp(0.01, 0.08),
-                ),
-              ),
-            ),
-            _SliderRow(
-              title: 'Наука',
-              valueLabel: _pct(country.researchShare),
-              value: country.researchShare,
-              min: 0.002,
-              max: 0.03,
-              divisions: 28,
-              onChanged: controller.setResearchShare,
-              hint: 'Технологии усиливают экономику и армию.',
-              impact: _budgetImpact(
-                controller,
-                country.copyWith(
-                  researchShare: (country.researchShare + 0.001).clamp(
-                    0.002,
-                    0.03,
+              OutlinedButton.icon(
+                onPressed: () => showBudgetDraftDialog(context, controller),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
                 ),
+                icon: const Icon(Icons.edit_note, size: 16),
+                label: const Text('Черновик', style: TextStyle(fontSize: 10)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Бюджет',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.6),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          _SliderRow(
+            title: 'Налоги',
+            valueLabel: _pct(country.taxRate),
+            value: country.taxRate,
+            min: 0.15,
+            max: 0.45,
+            divisions: 30,
+            onChanged: controller.setTaxRate,
+            hint: 'Доходы растут, но высокая ставка бьёт по стабильности.',
+            impact: _budgetImpact(
+              controller,
+              country.copyWith(
+                taxRate: (country.taxRate + 0.01).clamp(0.15, 0.45),
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Всего расходов: ${_pct(country.totalSpendingShare)} ВВП',
-              style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.5),
-                fontSize: 11,
+          ),
+          const SizedBox(height: 10),
+          _SliderRow(
+            title: 'Армия',
+            valueLabel: _pct(country.militaryShare),
+            value: country.militaryShare,
+            min: 0.01,
+            max: 0.10,
+            divisions: 18,
+            onChanged: controller.setMilitaryShare,
+            hint: 'Больше армии — больше содержания и меньше социальных расходов.',
+            impact: _budgetImpact(
+              controller,
+              country.copyWith(
+                militaryShare: (country.militaryShare + 0.005).clamp(
+                  0.01,
+                  0.10,
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+          _SliderRow(
+            title: 'Социальная сфера',
+            valueLabel: _pct(country.socialShare),
+            value: country.socialShare,
+            min: 0.05,
+            max: 0.25,
+            divisions: 40,
+            onChanged: controller.setSocialShare,
+            hint: 'Снижает недовольство и поддерживает легитимность.',
+            impact: _budgetImpact(
+              controller,
+              country.copyWith(
+                socialShare: (country.socialShare + 0.005).clamp(0.05, 0.25),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Развитие и безопасность',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.6),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          _SliderRow(
+            title: 'Разведка',
+            valueLabel: _pct(country.intelShare),
+            value: country.intelShare,
+            min: 0.002,
+            max: 0.02,
+            divisions: 18,
+            onChanged: controller.setIntelShare,
+            hint: 'Повышает шансы разведки и контрразведки.',
+            impact: _budgetImpact(
+              controller,
+              country.copyWith(
+                intelShare: (country.intelShare + 0.001).clamp(0.002, 0.02),
+              ),
+            ),
+          ),
+          _SliderRow(
+            title: 'Инфраструктура',
+            valueLabel: _pct(country.infraShare),
+            value: country.infraShare,
+            min: 0.01,
+            max: 0.08,
+            divisions: 14,
+            onChanged: controller.setInfraShare,
+            hint: 'Долгосрочный рост ВВП и развитие регионов.',
+            impact: _budgetImpact(
+              controller,
+              country.copyWith(
+                infraShare: (country.infraShare + 0.005).clamp(0.01, 0.08),
+              ),
+            ),
+          ),
+          _SliderRow(
+            title: 'Наука',
+            valueLabel: _pct(country.researchShare),
+            value: country.researchShare,
+            min: 0.002,
+            max: 0.03,
+            divisions: 28,
+            onChanged: controller.setResearchShare,
+            hint: 'Технологии усиливают экономику и армию.',
+            impact: _budgetImpact(
+              controller,
+              country.copyWith(
+                researchShare: (country.researchShare + 0.001).clamp(
+                  0.002,
+                  0.03,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Всего расходов: ${_pct(country.totalSpendingShare)} ВВП',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.5),
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ],
+    );
+    return _Panel(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxHeight < 220) {
+            return SingleChildScrollView(
+              key: ValueKey('economy-compact-$_economyTab'),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(children: [header, content]),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              header,
+              Expanded(
+                child: SingleChildScrollView(
+                  key: ValueKey('economy-tab-$_economyTab'),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: content,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

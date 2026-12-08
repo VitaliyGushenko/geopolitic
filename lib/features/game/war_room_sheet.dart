@@ -1,11 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/app_colors.dart';
 import '../common/country_flag.dart';
+import '../common/ui_kit.dart';
 import '../map/map_focus.dart';
 import '../war/pow_exchange_dialog.dart';
 import '../war/region_exchange_dialog.dart';
@@ -388,11 +387,17 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
             const SizedBox(height: 12),
           ],
           _railSummary(war),
-          const SizedBox(height: 16),
-          for (final tab in _WarRoomTab.values) ...[
-            _navTile(tab),
-            const SizedBox(height: 4),
-          ],
+          const SizedBox(height: 12),
+          SegmentedTabs(
+            vertical: true,
+            tabs: [
+              for (final tab in _WarRoomTab.values)
+                UiTab(tab.label, icon: tab.icon),
+            ],
+            selectedIndex: _WarRoomTab.values.indexOf(_tab),
+            onSelected: (index) =>
+                setState(() => _tab = _WarRoomTab.values[index]),
+          ),
         ],
       ),
     );
@@ -461,100 +466,17 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
     );
   }
 
-  Widget _navTile(_WarRoomTab tab) {
-    final selected = _tab == tab;
-    return Material(
-      color: selected
-          ? AppColors.primary.withValues(alpha: 0.10)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: () => setState(() => _tab = tab),
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          child: Row(
-            children: [
-              Icon(
-                tab.icon,
-                size: 17,
-                color: selected
-                    ? AppColors.primary
-                    : AppColors.text.withValues(alpha: 0.55),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  tab.label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? AppColors.primary : AppColors.text,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _narrowTabStrip() {
-    return Container(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: AppColors.border.withValues(alpha: 0.7)),
-        ),
-      ),
-      child: Row(
-        children: [
+      child: SegmentedTabs(
+        dense: true,
+        tabs: [
           for (final tab in _WarRoomTab.values)
-            Expanded(child: _narrowTabButton(tab)),
+            UiTab(tab.label, icon: tab.icon),
         ],
-      ),
-    );
-  }
-
-  Widget _narrowTabButton(_WarRoomTab tab) {
-    final selected = _tab == tab;
-    return InkWell(
-      onTap: () => setState(() => _tab = tab),
-      borderRadius: BorderRadius.circular(8),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primary.withValues(alpha: 0.10)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              tab.icon,
-              size: 16,
-              color: selected
-                  ? AppColors.primary
-                  : AppColors.text.withValues(alpha: 0.5),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              tab.label,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected
-                    ? AppColors.primary
-                    : AppColors.text.withValues(alpha: 0.65),
-              ),
-            ),
-          ],
-        ),
+        selectedIndex: _WarRoomTab.values.indexOf(_tab),
+        onSelected: (index) => setState(() => _tab = _WarRoomTab.values[index]),
       ),
     );
   }
@@ -591,36 +513,10 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
     double minItemWidth = 260,
     double spacing = 10,
   }) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final available = constraints.maxWidth;
-        if (!available.isFinite || available <= 0) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var index = 0; index < children.length; index++) ...[
-                children[index],
-                if (index != children.length - 1) SizedBox(height: spacing),
-              ],
-            ],
-          );
-        }
-        if (children.isEmpty) return const SizedBox.shrink();
-        final maxColumns = math.max(
-          1,
-          ((available + spacing) / (minItemWidth + spacing)).floor(),
-        );
-        final columns = math.min(children.length, maxColumns);
-        final itemWidth = (available - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final child in children)
-              SizedBox(width: itemWidth, child: child),
-          ],
-        );
-      },
+    return UiResponsiveGrid(
+      minItemWidth: minItemWidth,
+      spacing: spacing,
+      children: children,
     );
   }
 
@@ -1639,15 +1535,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
   Widget _sectionTitle(String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          color: AppColors.text.withValues(alpha: 0.45),
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-        ),
-      ),
+      child: UiSectionTitle(text.toUpperCase()),
     );
   }
 
@@ -1733,32 +1621,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
   }
 
   Widget _emptyCard(String title, String body, {Widget? action}) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.text.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            body,
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.55),
-              fontSize: 11,
-              height: 1.35,
-            ),
-          ),
-          if (action != null) ...[const SizedBox(height: 8), action],
-        ],
-      ),
-    );
+    return UiEmptyState(title: title, body: body, action: action);
   }
 }
 

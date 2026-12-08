@@ -219,6 +219,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Соседия'), findsOneWidget);
+    await tester.tap(find.text('Действия'));
+    await tester.pumpAndSettle();
     expect(find.text('Торговое соглашение'), findsOneWidget);
     expect(find.text('Договоры'), findsOneWidget);
 

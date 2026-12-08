@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
+import '../common/ui_kit.dart';
 import '../diplomacy/official_letter_dialog.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -1399,17 +1400,7 @@ class _SectionTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        color: AppColors.text.withValues(alpha: 0.65),
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.4,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => UiSectionTitle(text);
 }
 
 DateTime _dateForDay(int day) =>

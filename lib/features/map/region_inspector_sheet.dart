@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
+import '../common/ui_kit.dart';
 import 'map_data.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -131,114 +132,115 @@ class _RegionInspectorSheet extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 22,
-                    runSpacing: 10,
-                    children: [
-                      _Metric(label: 'ВВП', value: formatMoney(region.gdp)),
-                      _Metric(
-                        label: 'Население',
-                        value:
-                            '${formatNumber(region.population, digits: 1)} млн',
-                      ),
-                      _Metric(
-                        label: 'Развитие',
-                        value: region.development.toStringAsFixed(0),
-                      ),
-                      _Metric(
-                        label: 'Недовольство',
-                        value: intelKnown
-                            ? '${region.unrest.toStringAsFixed(0)}%'
-                            : 'скрыто',
-                        danger: intelKnown && region.unrest > 60,
-                      ),
-                      _Metric(
-                        label: 'Укрепления',
-                        value: intelKnown
-                            ? region.fortification.toStringAsFixed(0)
-                            : 'скрыто',
-                      ),
-                      _Metric(
-                        label: 'Разрушения',
-                        value: '${region.destruction.toStringAsFixed(0)}%',
-                        danger: region.destruction > 50,
-                      ),
-                      _Metric(
-                        label: 'Беженцы',
-                        value:
-                            '${formatNumber(region.refugees, digits: 2)} млн',
-                        danger: region.refugees > region.population * 0.1,
-                      ),
-                      _Metric(
-                        label: 'Сепаратизм',
-                        value: intelKnown
-                            ? '${region.separatism.toStringAsFixed(0)}%'
-                            : 'скрыто',
-                        danger: intelKnown && region.separatism > 60,
-                      ),
-                      _Metric(
-                        label: 'Лояльность',
-                        value: intelKnown
-                            ? '${region.loyalty.toStringAsFixed(0)}%'
-                            : 'скрыто',
-                        danger: intelKnown && region.loyalty < 35,
-                      ),
-                      if (region.rebelControl)
-                        _Metric(
-                          label: 'Повстанцы',
-                          value: '${region.rebelStrength.toStringAsFixed(0)}%',
-                          danger: true,
-                        ),
-                      _Metric(
-                        label: 'Гарнизон',
-                        value: intelKnown
-                            ? '${formatNumber(region.troops, digits: 1)} тыс.'
-                            : region.troops <= 0
-                            ? '≈0'
-                            : '≈${(region.troops / 10).round() * 10} тыс.',
-                      ),
-                      _Metric(
-                        label: 'Ресурс',
-                        value: region.resource?.label ?? 'нет',
-                        accent: region.resource != null,
-                      ),
-                      _Metric(label: 'Рельеф', value: region.terrain.label),
-                      if (region.cityName.isNotEmpty)
-                        _Metric(
-                          label: 'Город',
-                          value: region.cityPopulation > 0
-                              ? '${region.cityName} · ${formatNumber(region.cityPopulation / 1000000, digits: 2)} млн'
-                              : region.cityName,
-                          accent: true,
-                        ),
-                      if (region.isCapital)
-                        const _Metric(
-                          label: 'Столица',
-                          value: 'да',
-                          accent: true,
-                        ),
-                      if (region.isPort)
-                        const _Metric(
-                          label: 'Морской порт',
-                          value: 'да',
-                          accent: true,
-                        ),
-                      if (region.isCoastal)
-                        const _Metric(label: 'Берег', value: 'да'),
-                      _Metric(
-                        label: 'Контроль',
-                        value: controllerCountry?.name ?? region.controllerId,
-                        danger: !isPlayer && region.isOccupied,
-                      ),
-                      if (region.isOccupied)
-                        _Metric(
-                          label: 'Закрепление',
+                  UiCard(
+                    child: UiMetricGrid(
+                      metrics: [
+                        UiMetric(label: 'ВВП', value: formatMoney(region.gdp)),
+                        UiMetric(
+                          label: 'Население',
                           value:
-                              '${region.control.toStringAsFixed(0)}%'
-                              '${region.isConsolidated ? '' : ' · не закреплён'}',
-                          danger: !region.isConsolidated,
+                              '${formatNumber(region.population, digits: 1)} млн',
                         ),
-                    ],
+                        UiMetric(
+                          label: 'Развитие',
+                          value: region.development.toStringAsFixed(0),
+                        ),
+                        UiMetric(
+                          label: 'Недовольство',
+                          value: intelKnown
+                              ? '${region.unrest.toStringAsFixed(0)}%'
+                              : 'скрыто',
+                          danger: intelKnown && region.unrest > 60,
+                        ),
+                        UiMetric(
+                          label: 'Укрепления',
+                          value: intelKnown
+                              ? region.fortification.toStringAsFixed(0)
+                              : 'скрыто',
+                        ),
+                        UiMetric(
+                          label: 'Разрушения',
+                          value: '${region.destruction.toStringAsFixed(0)}%',
+                          danger: region.destruction > 50,
+                        ),
+                        UiMetric(
+                          label: 'Беженцы',
+                          value:
+                              '${formatNumber(region.refugees, digits: 2)} млн',
+                          danger: region.refugees > region.population * 0.1,
+                        ),
+                        UiMetric(
+                          label: 'Сепаратизм',
+                          value: intelKnown
+                              ? '${region.separatism.toStringAsFixed(0)}%'
+                              : 'скрыто',
+                          danger: intelKnown && region.separatism > 60,
+                        ),
+                        UiMetric(
+                          label: 'Лояльность',
+                          value: intelKnown
+                              ? '${region.loyalty.toStringAsFixed(0)}%'
+                              : 'скрыто',
+                          danger: intelKnown && region.loyalty < 35,
+                        ),
+                        if (region.rebelControl)
+                          UiMetric(
+                            label: 'Повстанцы',
+                            value:
+                                '${region.rebelStrength.toStringAsFixed(0)}%',
+                            danger: true,
+                          ),
+                        UiMetric(
+                          label: 'Гарнизон',
+                          value: intelKnown
+                              ? '${formatNumber(region.troops, digits: 1)} тыс.'
+                              : region.troops <= 0
+                              ? '≈0'
+                              : '≈${(region.troops / 10).round() * 10} тыс.',
+                        ),
+                        UiMetric(
+                          label: 'Ресурс',
+                          value: region.resource?.label ?? 'нет',
+                          accent: region.resource != null,
+                        ),
+                        UiMetric(label: 'Рельеф', value: region.terrain.label),
+                        if (region.cityName.isNotEmpty)
+                          UiMetric(
+                            label: 'Город',
+                            value: region.cityPopulation > 0
+                                ? '${region.cityName} · ${formatNumber(region.cityPopulation / 1000000, digits: 2)} млн'
+                                : region.cityName,
+                            accent: true,
+                          ),
+                        if (region.isCapital)
+                          const UiMetric(
+                            label: 'Столица',
+                            value: 'да',
+                            accent: true,
+                          ),
+                        if (region.isPort)
+                          const UiMetric(
+                            label: 'Морской порт',
+                            value: 'да',
+                            accent: true,
+                          ),
+                        if (region.isCoastal)
+                          const UiMetric(label: 'Берег', value: 'да'),
+                        UiMetric(
+                          label: 'Контроль',
+                          value: controllerCountry?.name ?? region.controllerId,
+                          danger: !isPlayer && region.isOccupied,
+                        ),
+                        if (region.isOccupied)
+                          UiMetric(
+                            label: 'Закрепление',
+                            value:
+                                '${region.control.toStringAsFixed(0)}%'
+                                '${region.isConsolidated ? '' : ' · не закреплён'}',
+                            danger: !region.isConsolidated,
+                          ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 14),
                   if (isPlayer) ...[
@@ -326,13 +328,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                     ),
                   if (localNews.isNotEmpty) ...[
                     const SizedBox(height: 18),
-                    const Text(
-                      'Последние события',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    const UiSectionTitle('Последние события'),
                     const SizedBox(height: 6),
                     for (final item in localNews)
                       Padding(
@@ -359,54 +355,5 @@ class _RegionInspectorSheet extends StatelessWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
-  }
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({
-    required this.label,
-    required this.value,
-    this.danger = false,
-    this.accent = false,
-  });
-
-  final String label;
-  final String value;
-  final bool danger;
-  final bool accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = danger
-        ? const Color(0xFFC0392B)
-        : accent
-        ? const Color(0xFF3D5AFE)
-        : AppColors.text;
-    return SizedBox(
-      width: 130,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.6),
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

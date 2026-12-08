@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
+import '../common/ui_kit.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
 
 /// Сводка действующих договоров и санкций игрока.
-class DiplomacyOverviewSheet extends StatelessWidget {
+class DiplomacyOverviewSheet extends StatefulWidget {
   const DiplomacyOverviewSheet({
     super.key,
     required this.controller,
@@ -16,6 +17,16 @@ class DiplomacyOverviewSheet extends StatelessWidget {
 
   final GameController controller;
   final ValueChanged<String>? onCountryTap;
+
+  @override
+  State<DiplomacyOverviewSheet> createState() => _DiplomacyOverviewSheetState();
+}
+
+class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
+  int _tab = 0;
+
+  GameController get controller => widget.controller;
+  ValueChanged<String>? get onCountryTap => widget.onCountryTap;
 
   @override
   Widget build(BuildContext context) {
@@ -39,151 +50,198 @@ class DiplomacyOverviewSheet extends StatelessWidget {
               final myEmbargoes = controller.myEmbargoes;
               final embargoesAgainst = controller.embargoesAgainstPlayer;
 
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+              return Column(
                 children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.text.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(999),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 44,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: AppColors.text.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Дипломатия',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'Влияние: ${state.influence} / ${sim.WorldState.maxInfluence}',
+                              style: TextStyle(
+                                color: AppColors.text.withValues(alpha: 0.55),
+                                fontSize: 12,
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SegmentedTabs(
+                      tabs: const [
+                        UiTab('Отношения'),
+                        UiTab('Договоры'),
+                        UiTab('Санкции'),
+                      ],
+                      selectedIndex: _tab,
+                      onSelected: (index) => setState(() => _tab = index),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: ValueKey('diplomacy-overview-tab-$_tab'),
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _tab == 0
+                            ? [
+                                _SectionTitle('Матрица отношений'),
+                                const SizedBox(height: 8),
+                                _buildRelationsMatrix(state, playerId),
+                                const SizedBox(height: 18),
+                              ]
+                            : _tab == 1
+                            ? [
+                                _SectionTitle('Договоры'),
+                                const SizedBox(height: 8),
+                                if (treaties.isEmpty)
+                                  const _EmptyRow(
+                                    'Договоров пока нет. Предложи их в карточке страны.',
+                                  )
+                                else
+                                  for (final treaty in treaties) ...[
+                                    _DiplomacyRow(
+                                      icon: _treatyIcon(treaty.type),
+                                      flagCountryId: treaty.other(playerId),
+                                      title: treaty.type.label,
+                                      subtitle:
+                                          '${state.countries[treaty.other(playerId)]?.name ?? treaty.other(playerId)} · '
+                                          '${_expiry(treaty.expiresDay)}',
+                                      color: const Color(0xFF1E8E5A),
+                                      onTap: onCountryTap == null
+                                          ? null
+                                          : () => onCountryTap!(
+                                              treaty.other(playerId),
+                                            ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                const SizedBox(height: 8),
+                              ]
+                            : [
+                                _SectionTitle('Ваши санкции'),
+                                const SizedBox(height: 8),
+                                if (mySanctions.isEmpty)
+                                  const _EmptyRow('Вы не вводили санкции.')
+                                else
+                                  for (final sanction in mySanctions) ...[
+                                    _DiplomacyRow(
+                                      icon: Icons.gavel,
+                                      flagCountryId: sanction.targetId,
+                                      title:
+                                          'Против ${state.countries[sanction.targetId]?.name ?? sanction.targetId}',
+                                      subtitle:
+                                          '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
+                                      color: const Color(0xFFB26A00),
+                                      onTap: onCountryTap == null
+                                          ? null
+                                          : () => onCountryTap!(
+                                              sanction.targetId,
+                                            ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                const SizedBox(height: 8),
+                                _SectionTitle('Санкции против вас'),
+                                const SizedBox(height: 8),
+                                if (against.isEmpty)
+                                  const _EmptyRow(
+                                    'Вас не ограничивают санкциями.',
+                                  )
+                                else
+                                  for (final sanction in against) ...[
+                                    _DiplomacyRow(
+                                      icon: Icons.report_gmailerrorred,
+                                      flagCountryId: sanction.senderId,
+                                      title:
+                                          'От ${state.countries[sanction.senderId]?.name ?? sanction.senderId}',
+                                      subtitle:
+                                          '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
+                                      color: const Color(0xFFC0392B),
+                                      onTap: onCountryTap == null
+                                          ? null
+                                          : () => onCountryTap!(
+                                              sanction.senderId,
+                                            ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                const SizedBox(height: 8),
+                                _SectionTitle('Ваши эмбарго'),
+                                const SizedBox(height: 8),
+                                if (myEmbargoes.isEmpty)
+                                  const _EmptyRow('Вы не вводили эмбарго.')
+                                else
+                                  for (final embargo in myEmbargoes) ...[
+                                    _DiplomacyRow(
+                                      icon: Icons.block,
+                                      flagCountryId: embargo.targetId,
+                                      title:
+                                          'Против ${state.countries[embargo.targetId]?.name ?? embargo.targetId}',
+                                      subtitle:
+                                          '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
+                                          '${_expiry(embargo.expiresDay)}',
+                                      color: const Color(0xFFB26A00),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                const SizedBox(height: 8),
+                                _SectionTitle('Эмбарго против вас'),
+                                const SizedBox(height: 8),
+                                if (embargoesAgainst.isEmpty)
+                                  const _EmptyRow(
+                                    'Вас не ограничивают эмбарго.',
+                                  )
+                                else
+                                  for (final embargo in embargoesAgainst) ...[
+                                    _DiplomacyRow(
+                                      icon: Icons.report_gmailerrorred,
+                                      flagCountryId: embargo.senderId,
+                                      title:
+                                          'От ${state.countries[embargo.senderId]?.name ?? embargo.senderId}',
+                                      subtitle:
+                                          '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
+                                          '${_expiry(embargo.expiresDay)}',
+                                      color: const Color(0xFFC0392B),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                              ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Дипломатия',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        'Влияние: ${state.influence} / ${sim.WorldState.maxInfluence}',
-                        style: TextStyle(
-                          color: AppColors.text.withValues(alpha: 0.55),
-                          fontSize: 12,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  _SectionTitle('Матрица отношений'),
-                  const SizedBox(height: 8),
-                  _buildRelationsMatrix(state, playerId),
-                  const SizedBox(height: 18),
-                  _SectionTitle('Договоры'),
-                  const SizedBox(height: 8),
-                  if (treaties.isEmpty)
-                    const _EmptyRow(
-                      'Договоров пока нет. Предложи их в карточке страны.',
-                    )
-                  else
-                    for (final treaty in treaties) ...[
-                      _DiplomacyRow(
-                        icon: _treatyIcon(treaty.type),
-                        flagCountryId: treaty.other(playerId),
-                        title: treaty.type.label,
-                        subtitle:
-                            '${state.countries[treaty.other(playerId)]?.name ?? treaty.other(playerId)} · '
-                            '${_expiry(treaty.expiresDay)}',
-                        color: const Color(0xFF1E8E5A),
-                        onTap: onCountryTap == null
-                            ? null
-                            : () => onCountryTap!(treaty.other(playerId)),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  const SizedBox(height: 8),
-                  _SectionTitle('Ваши санкции'),
-                  const SizedBox(height: 8),
-                  if (mySanctions.isEmpty)
-                    const _EmptyRow('Вы не вводили санкции.')
-                  else
-                    for (final sanction in mySanctions) ...[
-                      _DiplomacyRow(
-                        icon: Icons.gavel,
-                        flagCountryId: sanction.targetId,
-                        title:
-                            'Против ${state.countries[sanction.targetId]?.name ?? sanction.targetId}',
-                        subtitle:
-                            '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
-                        color: const Color(0xFFB26A00),
-                        onTap: onCountryTap == null
-                            ? null
-                            : () => onCountryTap!(sanction.targetId),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  const SizedBox(height: 8),
-                  _SectionTitle('Санкции против вас'),
-                  const SizedBox(height: 8),
-                  if (against.isEmpty)
-                    const _EmptyRow('Вас не ограничивают санкциями.')
-                  else
-                    for (final sanction in against) ...[
-                      _DiplomacyRow(
-                        icon: Icons.report_gmailerrorred,
-                        flagCountryId: sanction.senderId,
-                        title:
-                            'От ${state.countries[sanction.senderId]?.name ?? sanction.senderId}',
-                        subtitle:
-                            '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
-                        color: const Color(0xFFC0392B),
-                        onTap: onCountryTap == null
-                            ? null
-                            : () => onCountryTap!(sanction.senderId),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  const SizedBox(height: 8),
-                  _SectionTitle('Ваши эмбарго'),
-                  const SizedBox(height: 8),
-                  if (myEmbargoes.isEmpty)
-                    const _EmptyRow('Вы не вводили эмбарго.')
-                  else
-                    for (final embargo in myEmbargoes) ...[
-                      _DiplomacyRow(
-                        icon: Icons.block,
-                        flagCountryId: embargo.targetId,
-                        title:
-                            'Против ${state.countries[embargo.targetId]?.name ?? embargo.targetId}',
-                        subtitle:
-                            '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
-                            '${_expiry(embargo.expiresDay)}',
-                        color: const Color(0xFFB26A00),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  const SizedBox(height: 8),
-                  _SectionTitle('Эмбарго против вас'),
-                  const SizedBox(height: 8),
-                  if (embargoesAgainst.isEmpty)
-                    const _EmptyRow('Вас не ограничивают эмбарго.')
-                  else
-                    for (final embargo in embargoesAgainst) ...[
-                      _DiplomacyRow(
-                        icon: Icons.report_gmailerrorred,
-                        flagCountryId: embargo.senderId,
-                        title:
-                            'От ${state.countries[embargo.senderId]?.name ?? embargo.senderId}',
-                        subtitle:
-                            '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
-                            '${_expiry(embargo.expiresDay)}',
-                        color: const Color(0xFFC0392B),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
                 ],
               );
             },
@@ -384,17 +442,7 @@ class _SectionTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        color: AppColors.text.withValues(alpha: 0.65),
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.4,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => UiSectionTitle(text);
 }
 
 IconData _treatyIcon(sim.TreatyType type) {

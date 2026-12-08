@@ -7,6 +7,7 @@ import '../../services/game/game_controller.dart';
 import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
+import '../common/ui_kit.dart';
 import '../diplomacy/official_letter_dialog.dart';
 import '../diplomacy/negotiation_dialog.dart';
 import '../diplomacy/negotiation_sheet.dart';
@@ -36,6 +37,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
   final ScrollController _scroll = ScrollController();
   String? _message;
   bool _messageOk = true;
+  int _tab = 0;
 
   @override
   void dispose() {
@@ -535,8 +537,54 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               return LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 900;
-                  final content = wide
-                      ? Row(
+                  if (!wide) {
+                    return Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: top,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: SegmentedTabs(
+                            tabs: const [
+                              UiTab('Обзор', icon: Icons.analytics_outlined),
+                              UiTab('Действия', icon: Icons.tune),
+                            ],
+                            selectedIndex: _tab,
+                            onSelected: (index) {
+                              setState(() => _tab = index);
+                              if (_scroll.hasClients) _scroll.jumpTo(0);
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            key: ValueKey('country-tab-$_tab'),
+                            controller: _scroll,
+                            padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: _tab == 0 ? overview : actions,
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return SingleChildScrollView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...top,
+                        const SizedBox(height: 14),
+                        Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
@@ -555,24 +603,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                               ),
                             ),
                           ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ...overview,
-                            const SizedBox(height: 18),
-                            ...actions,
-                          ],
-                        );
-                  return SingleChildScrollView(
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ...top,
-                        if (wide) const SizedBox(height: 14),
-                        content,
+                        ),
                       ],
                     ),
                   );

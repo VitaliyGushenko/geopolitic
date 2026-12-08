@@ -5,6 +5,7 @@ import '../../services/game/game_controller.dart';
 import '../../services/settings/feedback_service.dart';
 import '../common/format.dart';
 import '../common/country_flag.dart';
+import '../common/ui_kit.dart';
 import '../diplomacy/official_letter_dialog.dart';
 import '../diplomacy/negotiation_sheet.dart';
 import '../map/map_focus.dart';
@@ -1566,19 +1567,8 @@ class _SectionTitle extends StatelessWidget {
   final TextOverflow? overflow;
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      maxLines: 1,
-      overflow: overflow,
-      style: TextStyle(
-        color: AppColors.text.withValues(alpha: 0.65),
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.4,
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      UiSectionTitle(text, overflow: overflow);
 }
 
 class _MessageBanner extends StatelessWidget {

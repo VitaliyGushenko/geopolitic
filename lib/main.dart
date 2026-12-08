@@ -40,46 +40,156 @@ class GeopoliticaApp extends StatelessWidget {
           brightness: dark ? Brightness.dark : Brightness.light,
         );
         return MaterialApp(
-        title: 'Геополитика',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          brightness: dark ? Brightness.dark : Brightness.light,
-          colorScheme: scheme,
-          scaffoldBackgroundColor: AppColors.background,
-          canvasColor: AppColors.surface,
-          dividerColor: AppColors.border,
-          dialogTheme: DialogThemeData(
-            backgroundColor: AppColors.surface,
-            surfaceTintColor: Colors.transparent,
-          ),
-          bottomSheetTheme: BottomSheetThemeData(
-            backgroundColor: AppColors.surface,
-            surfaceTintColor: Colors.transparent,
-          ),
-          cardTheme: CardThemeData(
-            color: AppColors.surface,
-            surfaceTintColor: Colors.transparent,
-          ),
-          textTheme: (dark ? ThemeData.dark() : ThemeData.light()).textTheme
-              .apply(
-                bodyColor: AppColors.text,
-                displayColor: AppColors.text,
-              ),
-        ),
-        builder: (context, child) {
-          final media = MediaQuery.of(context);
-          final systemScale = media.textScaler.scale(1);
-          return MediaQuery(
-            data: media.copyWith(
-              textScaler: TextScaler.linear(
-                (systemScale * AppSettings.instance.textScale).clamp(1.0, 2.0),
+          title: 'Геополитика',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            brightness: dark ? Brightness.dark : Brightness.light,
+            colorScheme: scheme,
+            scaffoldBackgroundColor: AppColors.background,
+            canvasColor: AppColors.surface,
+            dividerColor: AppColors.border,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            dialogTheme: DialogThemeData(
+              backgroundColor: AppColors.surface,
+              surfaceTintColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 20,
               ),
             ),
-            child: child!,
-          );
-        },
-        home: const HomePage(),
+            bottomSheetTheme: BottomSheetThemeData(
+              backgroundColor: AppColors.surface,
+              surfaceTintColor: Colors.transparent,
+            ),
+            cardTheme: CardThemeData(
+              color: AppColors.surface,
+              surfaceTintColor: Colors.transparent,
+              margin: EdgeInsets.zero,
+            ),
+            textTheme: (dark ? ThemeData.dark() : ThemeData.light()).textTheme
+                .apply(bodyColor: AppColors.text, displayColor: AppColors.text),
+            filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            outlinedButtonTheme: OutlinedButtonThemeData(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 30),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            iconButtonTheme: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                minimumSize: const Size(34, 34),
+                padding: const EdgeInsets.all(6),
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+            chipTheme: const ChipThemeData(
+              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              labelStyle: TextStyle(fontSize: 11),
+            ),
+            listTileTheme: const ListTileThemeData(
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              minLeadingWidth: 24,
+            ),
+            inputDecorationTheme: InputDecorationThemeData(
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 8,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            dividerTheme: DividerThemeData(
+              space: 1,
+              thickness: 1,
+              color: AppColors.border.withValues(alpha: 0.7),
+            ),
+            tabBarTheme: TabBarThemeData(
+              labelColor: AppColors.text,
+              unselectedLabelColor: AppColors.text.withValues(alpha: 0.54),
+              indicatorColor: AppColors.primary,
+              indicatorSize: TabBarIndicatorSize.tab,
+              dividerColor: Colors.transparent,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              labelStyle: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            tooltipTheme: TooltipThemeData(
+              waitDuration: const Duration(milliseconds: 600),
+              textStyle: const TextStyle(fontSize: 11),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.border),
+              ),
+            ),
+          ),
+          builder: (context, child) {
+            final media = MediaQuery.of(context);
+            final systemScale = media.textScaler.scale(1);
+            return MediaQuery(
+              data: media.copyWith(
+                textScaler: TextScaler.linear(
+                  (systemScale * AppSettings.instance.textScale).clamp(
+                    1.0,
+                    2.0,
+                  ),
+                ),
+              ),
+              child: child!,
+            );
+          },
+          home: const HomePage(),
         );
       },
     );
