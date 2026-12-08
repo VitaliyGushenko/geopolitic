@@ -4084,6 +4084,11 @@ WorldState maybeAiPeaceOffer(WorldState state) {
 
   for (final war in state.wars) {
     if (!war.involves(playerId)) continue;
+    if (state.negotiations.any(
+      (session) => session.isOpen && session.warId == war.id,
+    )) {
+      continue;
+    }
     final aiLeader = war.opponentLeaderOf(playerId);
     if (aiLeader.isEmpty || !state.countries.containsKey(aiLeader)) {
       continue;

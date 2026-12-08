@@ -512,12 +512,7 @@ DiplomaticDecision ceasefireDecision(
   }
   final crisis = politicalCrisisSeverity(state, targetId);
   if (crisis > 0) {
-    factors.add(
-      DecisionFactor(
-        'Политический кризис',
-        (crisis * 0.3).round(),
-      ),
-    );
+    factors.add(DecisionFactor('Политический кризис', (crisis * 0.3).round()));
   }
   factors.add(
     DecisionFactor(
@@ -835,6 +830,13 @@ WorldState maybeAiMediation(WorldState state) {
 
   for (final war in state.wars) {
     if (!war.involves(playerId)) continue;
+    // Пока игрок уже ведёт переговоры по этой войне, посредник не
+    // открывает второй параллельный диалог.
+    if (state.negotiations.any(
+      (session) => session.isOpen && session.warId == war.id,
+    )) {
+      continue;
+    }
     if (state.day - war.startDay < mediationMinWarDays) continue;
     final since = state.day - war.lastMediationDay;
     if (war.lastMediationDay >= 0 && since < mediationCooldownDays) continue;
@@ -930,8 +932,7 @@ WorldState aiMediateWars(WorldState state) {
     final defenderScore = warScoreFor(next, war, war.defenderId);
     final attackerExhaustion = warExhaustion(next, war, war.attackerId);
     final defenderExhaustion = warExhaustion(next, war, war.defenderId);
-    final exhausted =
-        attackerExhaustion >= 0.45 && defenderExhaustion >= 0.45;
+    final exhausted = attackerExhaustion >= 0.45 && defenderExhaustion >= 0.45;
     final stalemate =
         state.day - war.startDay >= 120 &&
         attackerScore.abs() < 15 &&
