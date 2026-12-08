@@ -82,14 +82,11 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
   @override
   Widget build(BuildContext context) {
     return FractionallySizedBox(
-      heightFactor: 0.92,
+      heightFactor: 1.0,
       child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+        decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(
-          top: false,
+          top: true,
           child: ListenableBuilder(
             listenable: controller,
             builder: (context, _) {

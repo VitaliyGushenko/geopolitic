@@ -23,9 +23,7 @@ Future<void> showRegionInspector(
     backgroundColor: AppColors.surface,
     barrierColor: Colors.black.withValues(alpha: 0.25),
     clipBehavior: Clip.antiAlias,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
+    shape: const RoundedRectangleBorder(),
     builder: (context) => _RegionInspectorSheet(
       controller: controller,
       data: data,
@@ -51,14 +49,11 @@ class _RegionInspectorSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FractionallySizedBox(
-      heightFactor: 0.82,
+      heightFactor: 1.0,
       child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+        decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(
-          top: false,
+          top: true,
           child: ListenableBuilder(
             listenable: controller,
             builder: (context, _) {

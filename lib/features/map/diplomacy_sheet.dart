@@ -67,14 +67,11 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
   @override
   Widget build(BuildContext context) {
     return FractionallySizedBox(
-      heightFactor: 0.9,
+      heightFactor: 1.0,
       child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+        decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(
-          top: false,
+          top: true,
           child: ListenableBuilder(
             listenable: game,
             builder: (context, _) {

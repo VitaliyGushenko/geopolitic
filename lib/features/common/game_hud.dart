@@ -40,8 +40,6 @@ class GameStatChips extends StatelessWidget {
             label: 'Влияние',
             value: '${controller.state.influence}/${controller.maxInfluence}',
           ),
-        if (controller.hasUnsavedChanges)
-          const GameStatChip(label: 'Сохранение', value: 'не сохранено'),
       ],
     );
   }

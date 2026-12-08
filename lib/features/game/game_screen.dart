@@ -580,8 +580,33 @@ class _GameScreenState extends State<GameScreen> {
               ),
               IconButton(
                 onPressed: _save,
-                icon: const Icon(Icons.save_outlined),
-                tooltip: 'Сохранить',
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      controller.hasUnsavedChanges
+                          ? Icons.save
+                          : Icons.save_outlined,
+                    ),
+                    if (controller.hasUnsavedChanges)
+                      Positioned(
+                        right: -1,
+                        top: -1,
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: AppColors.warning,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                color: controller.hasUnsavedChanges ? AppColors.warning : null,
+                tooltip: controller.hasUnsavedChanges
+                    ? 'Сохранить — есть несохранённые изменения'
+                    : 'Сохранить',
               ),
               IconButton(
                 onPressed: _load,

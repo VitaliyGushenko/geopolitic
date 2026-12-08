@@ -73,13 +73,12 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   @override
   Widget build(BuildContext context) {
     return FractionallySizedBox(
-      heightFactor: 0.92,
+      heightFactor: 1.0,
       child: Material(
         color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
-          top: false,
+          top: true,
           child: ListenableBuilder(
             listenable: controller,
             builder: (context, _) {

@@ -58,14 +58,11 @@ class _WarSheetState extends State<WarSheet> {
   @override
   Widget build(BuildContext context) {
     return FractionallySizedBox(
-      heightFactor: 0.9,
+      heightFactor: 1.0,
       child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+        decoration: BoxDecoration(color: AppColors.surface),
         child: SafeArea(
-          top: false,
+          top: true,
           child: DefaultTabController(
             length: 6,
             initialIndex: widget.initialIndex.clamp(0, 5),

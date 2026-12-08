@@ -54,65 +54,67 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
   @override
   Widget build(BuildContext context) {
     return FractionallySizedBox(
-      heightFactor: 0.92,
+      heightFactor: 1.0,
       child: Material(
         color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
-          top: false,
+          top: true,
           child: ListenableBuilder(
             listenable: controller,
             builder: (context, _) {
               final state = controller.state;
               final playerId = state.playerCountryId;
               final query = _search.text.trim().toLowerCase();
-              final countries = state.countries.values
-                  .where(
-                    (country) =>
-                        country.id != playerId &&
-                        country.sovereign &&
-                        !country.collapsed,
-                  )
-                  .where((country) {
-                    if (query.isNotEmpty &&
-                        !country.name.toLowerCase().contains(query) &&
-                        !country.id.toLowerCase().contains(query)) {
-                      return false;
-                    }
-                    return switch (_filter) {
-                      _DeskFilter.all => true,
-                      _DeskFilter.neighbors => sim.sharesBorder(
-                        state,
-                        playerId,
-                        country.id,
-                      ),
-                      _DeskFilter.allies => state.alliances.any(
-                        (alliance) =>
-                            alliance.involves(playerId) &&
-                            alliance.involves(country.id),
-                      ),
-                      _DeskFilter.wars =>
-                        sim.warBetween(state, playerId, country.id) != null,
-                      _DeskFilter.sanctions =>
-                        sim.hasSanctionsBy(state, playerId, country.id) ||
-                            sim.hasSanctionsBy(state, country.id, playerId),
-                      _DeskFilter.trade => sim.hasTreaty(
-                        state,
-                        playerId,
-                        country.id,
-                        sim.TreatyType.tradeAgreement,
-                      ),
-                    };
-                  })
-                  .toList(growable: false)
-                ..sort((a, b) {
-                  final byRelation = sim
-                      .relationBetween(state, playerId, b.id)
-                      .compareTo(sim.relationBetween(state, playerId, a.id));
-                  if (byRelation != 0) return byRelation;
-                  return a.name.compareTo(b.name);
-                });
+              final countries =
+                  state.countries.values
+                      .where(
+                        (country) =>
+                            country.id != playerId &&
+                            country.sovereign &&
+                            !country.collapsed,
+                      )
+                      .where((country) {
+                        if (query.isNotEmpty &&
+                            !country.name.toLowerCase().contains(query) &&
+                            !country.id.toLowerCase().contains(query)) {
+                          return false;
+                        }
+                        return switch (_filter) {
+                          _DeskFilter.all => true,
+                          _DeskFilter.neighbors => sim.sharesBorder(
+                            state,
+                            playerId,
+                            country.id,
+                          ),
+                          _DeskFilter.allies => state.alliances.any(
+                            (alliance) =>
+                                alliance.involves(playerId) &&
+                                alliance.involves(country.id),
+                          ),
+                          _DeskFilter.wars =>
+                            sim.warBetween(state, playerId, country.id) != null,
+                          _DeskFilter.sanctions =>
+                            sim.hasSanctionsBy(state, playerId, country.id) ||
+                                sim.hasSanctionsBy(state, country.id, playerId),
+                          _DeskFilter.trade => sim.hasTreaty(
+                            state,
+                            playerId,
+                            country.id,
+                            sim.TreatyType.tradeAgreement,
+                          ),
+                        };
+                      })
+                      .toList(growable: false)
+                    ..sort((a, b) {
+                      final byRelation = sim
+                          .relationBetween(state, playerId, b.id)
+                          .compareTo(
+                            sim.relationBetween(state, playerId, a.id),
+                          );
+                      if (byRelation != 0) return byRelation;
+                      return a.name.compareTo(b.name);
+                    });
 
               return Column(
                 children: [
@@ -253,7 +255,8 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
   ) {
     final relation = sim.relationBetween(state, playerId, country.id);
     final atWar = sim.warBetween(state, playerId, country.id) != null;
-    final sanctioned = sim.hasSanctionsBy(state, playerId, country.id) ||
+    final sanctioned =
+        sim.hasSanctionsBy(state, playerId, country.id) ||
         sim.hasSanctionsBy(state, country.id, playerId);
     final trade = sim.hasTreaty(
       state,
@@ -305,10 +308,8 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                             fontSize: 11,
                           ),
                         ),
-                        if (atWar)
-                          _StatusTag('война', AppColors.danger),
-                        if (allied)
-                          _StatusTag('союз', AppColors.positive),
+                        if (atWar) _StatusTag('война', AppColors.danger),
+                        if (allied) _StatusTag('союз', AppColors.positive),
                         if (sanctioned)
                           const _StatusTag('санкции', Color(0xFFB26A00)),
                         if (trade)
@@ -345,10 +346,7 @@ class _StatusTag extends StatelessWidget {
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: 9, color: color),
-      ),
+      child: Text(label, style: TextStyle(fontSize: 9, color: color)),
     );
   }
 }

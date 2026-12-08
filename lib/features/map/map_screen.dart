@@ -1259,9 +1259,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         backgroundColor: AppColors.surface,
         barrierColor: Colors.black.withValues(alpha: 0.25),
         clipBehavior: Clip.antiAlias,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+        shape: const RoundedRectangleBorder(),
         builder: (context) =>
             ForeignCountrySheet(game: game, data: data, countryId: countryId),
       );
@@ -2395,6 +2393,36 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     ),
                   ),
                   const SizedBox(width: 4),
+                  IconButton(
+                    onPressed: _quickSave,
+                    icon: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Icon(
+                          game.hasUnsavedChanges
+                              ? Icons.save
+                              : Icons.save_outlined,
+                        ),
+                        if (game.hasUnsavedChanges)
+                          Positioned(
+                            right: -1,
+                            top: -1,
+                            child: Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: AppColors.warning,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    color: game.hasUnsavedChanges ? AppColors.warning : null,
+                    tooltip: game.hasUnsavedChanges
+                        ? 'Сохранить — есть несохранённые изменения'
+                        : 'Сохранить',
+                  ),
                   IconButton(
                     onPressed: _openWar,
                     icon: const Icon(Icons.military_tech_outlined),
@@ -3697,11 +3725,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 onPressed: _fitWorld,
                 icon: const Icon(Icons.center_focus_strong),
                 tooltip: 'Весь мир',
-              ),
-              IconButton(
-                onPressed: _game == null ? null : _quickSave,
-                icon: const Icon(Icons.save_outlined),
-                tooltip: 'Сохранить',
               ),
             ],
           ),
