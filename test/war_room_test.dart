@@ -47,65 +47,56 @@ sim.RegionState region(
   );
 }
 
+sim.WorldState buildState() {
+  final war = sim.War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+  return sim.WorldState(
+    seed: 42,
+    day: 5,
+    playerCountryId: 'AAA',
+    countries: {
+      'AAA': country('AAA', gdp: 5000),
+      'BBB': country('BBB', gdp: 300),
+    },
+    regions: {
+      'AAA-1': region('AAA-1', owner: 'AAA', neighbors: ['BBB-1'], troops: 100),
+      'BBB-1': region('BBB-1', owner: 'BBB', neighbors: ['AAA-1'], troops: 10),
+    },
+    news: const [],
+    config: sim.EconomyConfig.defaults,
+    influence: 10,
+    wars: [war],
+    fronts: [
+      sim.Front(
+        id: 'front-1',
+        countryId: 'AAA',
+        warId: war.id,
+        name: 'Тестовый фронт',
+        regionIds: const ['AAA-1'],
+        createdDay: 0,
+      ),
+    ],
+    warCouncils: [
+      sim.WarCouncil(
+        id: 'council-1',
+        warId: war.id,
+        leaderId: 'AAA',
+        members: const ['AAA'],
+        createdDay: 0,
+        goalType: sim.WarGoalType.reparations,
+        goalText: 'Репарации',
+        goalApproved: true,
+      ),
+    ],
+  );
+}
+
 void main() {
   testWidgets('War Room открывает четыре вкладки', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1100, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final war = sim.War.start(
-      attackerId: 'AAA',
-      defenderId: 'BBB',
-      startDay: 0,
-    );
-    final state = sim.WorldState(
-      seed: 42,
-      day: 5,
-      playerCountryId: 'AAA',
-      countries: {
-        'AAA': country('AAA', gdp: 5000),
-        'BBB': country('BBB', gdp: 300),
-      },
-      regions: {
-        'AAA-1': region(
-          'AAA-1',
-          owner: 'AAA',
-          neighbors: ['BBB-1'],
-          troops: 100,
-        ),
-        'BBB-1': region(
-          'BBB-1',
-          owner: 'BBB',
-          neighbors: ['AAA-1'],
-          troops: 10,
-        ),
-      },
-      news: const [],
-      config: sim.EconomyConfig.defaults,
-      influence: 10,
-      wars: [war],
-      fronts: [
-        sim.Front(
-          id: 'front-1',
-          countryId: 'AAA',
-          warId: war.id,
-          name: 'Тестовый фронт',
-          regionIds: const ['AAA-1'],
-          createdDay: 0,
-        ),
-      ],
-      warCouncils: [
-        sim.WarCouncil(
-          id: 'council-1',
-          warId: war.id,
-          leaderId: 'AAA',
-          members: const ['AAA'],
-          createdDay: 0,
-          goalType: sim.WarGoalType.reparations,
-          goalText: 'Репарации',
-          goalApproved: true,
-        ),
-      ],
-    );
+    final state = buildState();
+    final war = state.wars.single;
     final controller = GameController(state);
 
     await tester.pumpWidget(
@@ -147,6 +138,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ИТОГИ'), findsOneWidget);
     expect(find.text('ПОСЛЕДНИЕ БОИ'), findsOneWidget);
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('War Room помещается в узкое окно', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final state = buildState();
+    final war = state.wars.single;
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: WarRoomSheet(controller: controller, initialWarId: war.id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Штаб войны'), findsOneWidget);
+    expect(find.text('Фронты'), findsOneWidget);
+    expect(find.text('Мир'), findsOneWidget);
+    expect(find.text('Союзники'), findsOneWidget);
+    expect(find.text('Хроника'), findsOneWidget);
+    expect(find.text('Тестовый фронт'), findsOneWidget);
+
+    await tester.tap(find.text('Мир'));
+    await tester.pumpAndSettle();
+    expect(find.text('ОЖИДАЕМЫЙ МИР'), findsOneWidget);
+
+    await tester.tap(find.text('Союзники'));
+    await tester.pumpAndSettle();
+    expect(find.text('ВАША СТОРОНА'), findsOneWidget);
+
+    await tester.tap(find.text('Хроника'));
+    await tester.pumpAndSettle();
+    expect(find.text('ИТОГИ'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
   });
