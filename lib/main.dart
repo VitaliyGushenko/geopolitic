@@ -123,9 +123,16 @@ class GeopoliticaApp extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ),
-            chipTheme: const ChipThemeData(
-              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              labelStyle: TextStyle(fontSize: 11),
+            chipTheme: ChipThemeData(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              labelStyle: TextStyle(fontSize: 11, color: AppColors.text),
+              secondaryLabelStyle: TextStyle(
+                fontSize: 11,
+                color: AppColors.text,
+              ),
+              backgroundColor: AppColors.text.withValues(alpha: 0.05),
+              selectedColor: AppColors.primary.withValues(alpha: 0.14),
+              side: BorderSide(color: AppColors.text.withValues(alpha: 0.12)),
             ),
             listTileTheme: const ListTileThemeData(
               dense: true,
@@ -166,7 +173,7 @@ class GeopoliticaApp extends StatelessWidget {
             ),
             tooltipTheme: TooltipThemeData(
               waitDuration: const Duration(milliseconds: 600),
-              textStyle: const TextStyle(fontSize: 11),
+              textStyle: TextStyle(fontSize: 11, color: AppColors.text),
               decoration: BoxDecoration(
                 color: AppColors.surfaceAlt,
                 borderRadius: BorderRadius.circular(8),
