@@ -325,15 +325,73 @@ void main() {
       expect(state.negotiations.first.responderId, 'AAA');
     });
 
+    test('предложение мира ИИ открывается в общем протоколе', () {
+      final base = world();
+      final war = base.wars.single;
+      final pending = PendingPeace(
+        warId: war.id,
+        fromCountryId: 'BBB',
+        day: 0,
+        offer: PeaceOffer.whitePeace,
+        cededRegionIds: const ['BBB-1'],
+        cededToId: 'AAA',
+        text: 'Мы готовы признать ваши права на занятые регионы.',
+      );
+      final state = openPeaceNegotiationFromPending(
+        base.copyWith(pendingPeace: pending),
+      );
+
+      expect(state.pendingPeace, isNull);
+      final session = state.negotiations.single;
+      expect(session.aiInitiated, isTrue);
+      expect(
+        session.deal.items.any((item) => item.type == DealItemType.whitePeace),
+        isTrue,
+      );
+      expect(
+        session.deal.items.any(
+          (item) =>
+              item.type == DealItemType.regionTransfer &&
+              item.regionId == 'BBB-1' &&
+              item.toId == 'AAA',
+        ),
+        isTrue,
+      );
+
+      final decoded = SaveCodec.decode(SaveCodec.encode(state));
+      expect(decoded.negotiations.single.aiInitiated, isTrue);
+
+      final accepted = acceptNegotiationOffer(state, session.id);
+      expect(accepted.accepted, isTrue);
+      expect(accepted.state.wars, isEmpty);
+      expect(accepted.state.regions['BBB-1']!.ownerId, 'AAA');
+    });
+
+    test('обмен пленными не переводится в мирную конференцию', () {
+      final base = world();
+      final war = base.wars.single;
+      final pending = PendingPeace(
+        warId: war.id,
+        fromCountryId: 'BBB',
+        day: 0,
+        offer: PeaceOffer.prisonerExchange,
+        powFromEnemy: 5,
+        powFromUs: 4,
+      );
+      final state = openPeaceNegotiationFromPending(
+        base.copyWith(pendingPeace: pending),
+      );
+
+      expect(state.pendingPeace, isNotNull);
+      expect(state.negotiations, isEmpty);
+    });
+
     test('AI-AI мир идёт через переговорный протокол', () {
       final war = War.start(
         attackerId: 'BBB',
         defenderId: 'CCC',
         startDay: 0,
-        goal: const WarGoal(
-          type: WarGoalType.reparations,
-          text: 'Репарации',
-        ),
+        goal: const WarGoal(type: WarGoalType.reparations, text: 'Репарации'),
       ).copyWith(fullOccupationSince: 0);
       final state = WorldState(
         seed: 42,
@@ -346,11 +404,7 @@ void main() {
         },
         regions: {
           'AAA-1': region('AAA-1', owner: 'AAA'),
-          'BBB-1': region(
-            'BBB-1',
-            owner: 'BBB',
-            neighbors: ['CCC-1'],
-          ),
+          'BBB-1': region('BBB-1', owner: 'BBB', neighbors: ['CCC-1']),
           'CCC-1': region(
             'CCC-1',
             owner: 'CCC',
@@ -368,8 +422,7 @@ void main() {
       expect(next.wars, isEmpty);
       final session = next.negotiations.firstWhere(
         (item) =>
-            item.context == NegotiationContext.peace &&
-            item.warId == war.id,
+            item.context == NegotiationContext.peace && item.warId == war.id,
       );
       expect(session.status, NegotiationStatus.accepted);
       expect(session.deal.items, isNotEmpty);

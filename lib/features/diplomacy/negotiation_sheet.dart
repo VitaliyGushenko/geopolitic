@@ -135,7 +135,10 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         const SizedBox(height: 8),
         _handle(),
         _header(session, enemyId, enemy),
-        _reactionStrip(preview),
+        if (session.aiInitiated && session.round == 1)
+          _aiOfferStrip(enemy.name)
+        else
+          _reactionStrip(preview),
         if (_message != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -195,6 +198,36 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(Icons.close),
             visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _aiOfferStrip(String enemyName) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.24)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.handshake_outlined, size: 18, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '$enemyName предлагает мирные условия. Примите их или '
+              'измените условия и отправьте встречное.',
+              style: TextStyle(
+                color: AppColors.primary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+              ),
+            ),
           ),
         ],
       ),
@@ -322,7 +355,11 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     final left = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _section('Встречное предложение'),
+        _section(
+          session.aiInitiated && session.round == 1
+              ? 'Предложение противника'
+              : 'Встречное предложение',
+        ),
         _dealCard(counter),
         if (session.history.isNotEmpty) ...[
           const SizedBox(height: 18),
@@ -606,15 +643,17 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   }
 
   Widget _footer(sim.NegotiationSession session, sim.Deal deal) {
+    final aiInitial = session.aiInitiated && session.round == 1;
     final actions = <Widget>[
       TextButton(
         onPressed: () {
           final outcome = controller.rejectNegotiation(session.id);
           _show(outcome.message, outcome.ok);
+          if (outcome.ok) Navigator.of(context).pop();
         },
-        child: const Text('Прекратить'),
+        child: Text(aiInitial ? 'Продолжить войну' : 'Прекратить'),
       ),
-      if (session.round > 1)
+      if (session.round > 1 || session.aiInitiated)
         OutlinedButton.icon(
           onPressed: () {
             final outcome = controller.acceptNegotiationOffer(session.id);
@@ -624,7 +663,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             }
           },
           icon: const Icon(Icons.check, size: 18),
-          label: const Text('Принять встречное'),
+          label: Text(aiInitial ? 'Принять условия' : 'Принять встречное'),
         ),
       FilledButton.icon(
         onPressed: () {
@@ -635,7 +674,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           }
         },
         icon: const Icon(Icons.send_outlined, size: 18),
-        label: const Text('Отправить'),
+        label: Text(aiInitial ? 'Отправить встречное' : 'Отправить'),
       ),
     ];
     return Container(
@@ -648,7 +687,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth < 560) {
+          if (constraints.maxWidth < 720) {
             return Wrap(
               spacing: 8,
               runSpacing: 6,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/country_flag.dart';
+import '../diplomacy/negotiation_sheet.dart';
 import 'territory_trade_map.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -21,6 +22,21 @@ Future<String?> showPendingPeaceDialog(
   if (war == null) {
     controller.rejectPeaceOffer();
     return null;
+  }
+
+  // Обычное мирное предложение ИИ открываем в том же интерфейсе, что и
+  // переговоры игрока. Старый диалог остаётся только для обмена пленными.
+  if (pending.offer != sim.PeaceOffer.prisonerExchange) {
+    final session = controller.convertPendingPeaceToNegotiation();
+    if (session != null) {
+      if (!context.mounted) return null;
+      await showNegotiationSheet(
+        context,
+        controller: controller,
+        sessionId: session.id,
+      );
+      return null;
+    }
   }
 
   _peaceDialogShowing = true;

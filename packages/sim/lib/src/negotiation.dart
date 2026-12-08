@@ -106,6 +106,204 @@ WorldState openPeaceNegotiation(WorldState state, String warId) {
   );
 }
 
+/// Открывает современную мирную конференцию из входящего предложения ИИ.
+///
+/// Старый [PendingPeace] конвертируется в обычную сделку, чтобы игрок видел
+/// те же условия, что и в переговорах, начатых им самим.
+WorldState openPeaceNegotiationFromPending(WorldState state) {
+  final pending = state.pendingPeace;
+  if (pending == null) return state;
+  if (pending.offer == PeaceOffer.prisonerExchange) return state;
+  // Планы посредника пока оставляем в старом диалоге: у них есть бонус
+  // посредника и дополнительная реакция на отказ.
+  if (pending.mediatorId.isNotEmpty || pending.sweetener.isNotEmpty) {
+    return state;
+  }
+  final war = warById(state, pending.warId);
+  if (war == null) return state;
+  final playerId = state.playerCountryId;
+  final enemyId = pending.fromCountryId;
+  final enemy = state.countries[enemyId];
+  if (enemy == null || enemyId == playerId) return state;
+  for (final session in state.negotiations) {
+    if (session.isOpen && session.warId == pending.warId) {
+      // По этой войне уже идут переговоры: новое предложение не плодит
+      // вторую сессию, а открывает существующую.
+      return state.copyWith(clearPendingPeace: true);
+    }
+  }
+
+  final deal = _dealFromPendingPeace(state, war, pending);
+  if (deal.items.isEmpty) return state;
+  final score = warScoreFor(state, war, playerId);
+  final leverage = (1 + score / 100).clamp(0.3, 2.0).toDouble();
+  final session = NegotiationSession(
+    id: 'neg|ai-peace|${pending.warId}|${state.day}',
+    context: NegotiationContext.peace,
+    initiatorId: playerId,
+    responderId: enemyId,
+    deal: deal,
+    createdDay: state.day,
+    deadlineDay: state.day + 14,
+    warId: pending.warId,
+    maxRounds: pending.maxRounds,
+    leverage: leverage,
+    style: _styleFor(enemy),
+    redLines: _redLinesFor(state, enemyId),
+    seed: state.seed ^ state.day,
+    aiInitiated: true,
+  );
+  return state.copyWith(
+    clearPendingPeace: true,
+    negotiations: [session, ...state.negotiations].take(50).toList(),
+  );
+}
+
+Deal _dealFromPendingPeace(WorldState state, War war, PendingPeace pending) {
+  final playerId = state.playerCountryId;
+  final aiId = pending.fromCountryId;
+  final items = <DealItem>[];
+
+  void addPeace() {
+    if (items.any((item) => item.type == DealItemType.whitePeace)) return;
+    items.add(
+      DealItem(type: DealItemType.whitePeace, fromId: aiId, toId: playerId),
+    );
+  }
+
+  final score = warScoreFor(state, war, playerId);
+  final fallbackTarget = score >= 0 ? aiId : playerId;
+
+  switch (pending.offer) {
+    case PeaceOffer.prisonerExchange:
+      break;
+    case PeaceOffer.capitulate:
+      addPeace();
+      final ai = state.countries[aiId];
+      if (ai != null) {
+        final amount = math.min(ai.gdp * 0.05, ai.treasury);
+        if (amount > 0) {
+          items.add(
+            DealItem(
+              type: DealItemType.reparations,
+              fromId: aiId,
+              toId: playerId,
+              amount: amount,
+            ),
+          );
+        }
+      }
+    case PeaceOffer.reparations:
+      addPeace();
+      final payerId = pending.affectedCountryId.isEmpty
+          ? fallbackTarget
+          : pending.affectedCountryId;
+      final payer = state.countries[payerId];
+      if (payer != null) {
+        final receiverId = payerId == playerId ? aiId : playerId;
+        final amount = math.min(payer.gdp * 0.05, payer.treasury);
+        if (amount > 0) {
+          items.add(
+            DealItem(
+              type: DealItemType.reparations,
+              fromId: payerId,
+              toId: receiverId,
+              amount: amount,
+            ),
+          );
+        }
+      }
+    case PeaceOffer.demilitarization:
+    case PeaceOffer.regimeChange:
+      addPeace();
+      final targetId = pending.affectedCountryId.isEmpty
+          ? fallbackTarget
+          : pending.affectedCountryId;
+      final fromId = targetId == playerId ? aiId : playerId;
+      items.add(
+        DealItem(
+          type: pending.offer == PeaceOffer.demilitarization
+              ? DealItemType.demilitarization
+              : DealItemType.regimeChange,
+          fromId: fromId,
+          toId: targetId,
+        ),
+      );
+    case PeaceOffer.annexOccupied:
+    case PeaceOffer.regionExchange:
+    case PeaceOffer.whitePeace:
+      addPeace();
+  }
+
+  final cededTo = pending.cededToId.isEmpty ? playerId : pending.cededToId;
+  for (final regionId in pending.cededRegionIds) {
+    final region = state.regions[regionId];
+    if (region == null || cededTo.isEmpty || region.ownerId == cededTo) {
+      continue;
+    }
+    if (items.any(
+      (item) =>
+          item.type == DealItemType.regionTransfer && item.regionId == regionId,
+    )) {
+      continue;
+    }
+    items.add(
+      DealItem(
+        type: DealItemType.regionTransfer,
+        fromId: region.ownerId,
+        toId: cededTo,
+        regionId: regionId,
+      ),
+    );
+  }
+
+  if (pending.mediatorId.isNotEmpty) {
+    final mediatorId = pending.mediatorId;
+    final mediator = state.countries[mediatorId];
+    switch (pending.sweetener) {
+      case 'trade':
+        items.add(
+          DealItem(
+            type: DealItemType.treaty,
+            fromId: playerId,
+            toId: mediatorId,
+            treatyCode: TreatyType.tradeAgreement.code,
+          ),
+        );
+      case 'aid':
+        if (mediator != null) {
+          final amount = math.min(mediator.gdp * 0.005, mediator.treasury);
+          if (amount > 0) {
+            items.add(
+              DealItem(
+                type: DealItemType.cash,
+                fromId: mediatorId,
+                toId: playerId,
+                amount: amount,
+              ),
+            );
+          }
+        }
+      case 'sanctions':
+        items.add(
+          DealItem(
+            type: DealItemType.sanctionLift,
+            fromId: mediatorId,
+            toId: playerId,
+          ),
+        );
+    }
+  }
+
+  return Deal(
+    id: 'ai-peace|${pending.warId}|${state.day}',
+    context: NegotiationContext.peace,
+    warId: pending.warId,
+    items: items,
+    createdDay: state.day,
+  );
+}
+
 /// Открывает переговоры по договору.
 WorldState openTreatyNegotiation(
   WorldState state,
@@ -399,10 +597,26 @@ NegotiationOutcome rejectNegotiation(WorldState state, String sessionId) {
       message: 'Переговоры не найдены',
     );
   }
-  final updated = _replaceSession(
+  var updated = _replaceSession(
     state,
     session.copyWith(status: NegotiationStatus.rejected),
   );
+  if (session.aiInitiated && session.context == NegotiationContext.peace) {
+    updated = updated.copyWith(
+      news: [
+        NewsItem(
+          day: state.day,
+          title: 'Мир отклонён',
+          body:
+              '${_name(state, session.responderId)} получила отказ. '
+              'Война продолжается.',
+          type: 'war',
+          importance: NewsImportance.major,
+        ),
+        ...updated.news,
+      ].take(80).toList(growable: false),
+    );
+  }
   return NegotiationOutcome(
     state: updated,
     ok: true,

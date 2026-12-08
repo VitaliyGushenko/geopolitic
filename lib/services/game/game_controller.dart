@@ -567,9 +567,18 @@ class GameController extends ChangeNotifier {
       );
     }
     for (final session in state.negotiations) {
-      if (!session.isOpen || session.responderId != playerId) continue;
-      final other =
-          state.countries[session.initiatorId]?.name ?? session.initiatorId;
+      if (!session.isOpen) continue;
+      final playerIsResponder = session.responderId == playerId;
+      if (!playerIsResponder && !session.aiInitiated) continue;
+      final otherId = session.aiInitiated
+          ? session.responderId
+          : session.initiatorId;
+      final other = state.countries[otherId]?.name ?? otherId;
+      final title = session.aiInitiated
+          ? 'Мирное предложение от $other'
+          : session.context == sim.NegotiationContext.ultimatum
+          ? 'Ультиматум от $other'
+          : 'Переговоры с $other';
       items.add(
         InboxItem(
           id: 'negotiation-${session.id}',
@@ -577,9 +586,7 @@ class GameController extends ChangeNotifier {
           priority: session.context == sim.NegotiationContext.ultimatum
               ? InboxPriority.critical
               : InboxPriority.high,
-          title: session.context == sim.NegotiationContext.ultimatum
-              ? 'Ультиматум от $other'
-              : 'Переговоры с $other',
+          title: title,
           body:
               '${session.context.label} · раунд ${session.round}/${session.maxRounds} · '
               'до дня ${session.deadlineDay}.',
@@ -1395,6 +1402,20 @@ class GameController extends ChangeNotifier {
   void openPeaceNegotiation(String warId) {
     _state = sim.openPeaceNegotiation(_state, warId);
     notifyListeners();
+  }
+
+  /// Превращает входящее предложение мира ИИ в обычную переговорную сессию.
+  sim.NegotiationSession? convertPendingPeaceToNegotiation() {
+    final pending = _state.pendingPeace;
+    if (pending == null) return null;
+    _state = sim.openPeaceNegotiationFromPending(_state);
+    notifyListeners();
+    for (final session in _state.negotiations) {
+      if (session.isOpen && session.warId == pending.warId) {
+        return session;
+      }
+    }
+    return null;
   }
 
   void openTreatyNegotiation(String otherId, sim.TreatyType type) {

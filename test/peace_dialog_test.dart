@@ -186,9 +186,11 @@ void main() {
     await tester.tap(find.text('Открыть предложение'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Условие прекращения огня'), findsOneWidget);
-    expect(find.text('К вам отходят'), findsOneWidget);
-    expect(find.text('BBB-1'), findsWidgets);
+    expect(controller.state.pendingPeace, isNull);
+    expect(controller.state.negotiations.single.aiInitiated, isTrue);
+    expect(find.textContaining('Переговоры: BBB'), findsOneWidget);
+    expect(find.text('ПРЕДЛОЖЕНИЕ ПРОТИВНИКА'), findsOneWidget);
+    expect(find.textContaining('Вам переходит BBB-1'), findsOneWidget);
     expect(find.text('Принять условия'), findsOneWidget);
 
     await tester.tap(find.text('Принять условия'));

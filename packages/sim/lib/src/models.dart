@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'initial_relations.dart';
 
-const int currentSaveSchemaVersion = 32;
+const int currentSaveSchemaVersion = 33;
 
 /// Значение по умолчанию для дня мобилизации: мобилизации ещё не было.
 const int neverMobilizedDay = -1000;
@@ -2949,6 +2949,7 @@ class NegotiationSession {
     this.history = const [],
     this.status = NegotiationStatus.open,
     this.seed = 0,
+    this.aiInitiated = false,
   });
 
   final String id;
@@ -2967,6 +2968,9 @@ class NegotiationSession {
   final List<Deal> history;
   final NegotiationStatus status;
   final int seed;
+
+  /// Переговоры начал ИИ: текущая сделка — его предложение, а не ход игрока.
+  final bool aiInitiated;
 
   bool get isOpen => status == NegotiationStatus.open;
 
@@ -2997,6 +3001,7 @@ class NegotiationSession {
       history: history ?? this.history,
       status: status ?? this.status,
       seed: seed,
+      aiInitiated: aiInitiated,
     );
   }
 
@@ -3017,6 +3022,7 @@ class NegotiationSession {
     'history': [for (final item in history) item.toJson()],
     'status': status.code,
     'seed': seed,
+    'aiInitiated': aiInitiated,
   };
 
   factory NegotiationSession.fromJson(Map<String, dynamic> json) {
@@ -3055,6 +3061,7 @@ class NegotiationSession {
           : const [],
       status: NegotiationStatus.fromCode(json['status']?.toString()),
       seed: _asInt(json['seed']),
+      aiInitiated: json['aiInitiated'] == true,
     );
   }
 }
