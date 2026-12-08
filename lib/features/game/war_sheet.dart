@@ -316,7 +316,9 @@ class _WarSheetState extends State<WarSheet> {
                   : () => _openFrontAttack(front, targets),
               icon: const Icon(Icons.gps_fixed, size: 16),
               label: Text(
-                targets.isEmpty ? 'Нет целей' : 'Атаковать · ${targets.length}',
+                targets.isEmpty
+                    ? 'Нет целей'
+                    : 'Атаковать · целей: ${targets.length}',
               ),
             ),
           ],

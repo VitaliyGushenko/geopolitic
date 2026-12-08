@@ -118,7 +118,7 @@ void main() {
     expect(find.text('Договоры'), findsOneWidget);
     expect(find.text('Пленные'), findsOneWidget);
 
-    await tester.tap(find.text('Предложить · 1').first);
+    await tester.tap(find.textContaining('Предложить').first);
     await tester.pumpAndSettle();
 
     expect(game.state.treaties, hasLength(1));
@@ -129,7 +129,7 @@ void main() {
     expect(find.textContaining('Подписан договор'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    final sanctions = find.text('Ввести · 1');
+    final sanctions = find.text('Ввести · 1 влияние');
     await tester.scrollUntilVisible(sanctions, 200);
     await tester.tap(sanctions);
     await tester.pumpAndSettle();

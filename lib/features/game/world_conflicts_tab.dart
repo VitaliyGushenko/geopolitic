@@ -551,13 +551,13 @@ class _ConflictDetailsDialog extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: () => _condemn(context, war, sim.WarSide.attacker),
             icon: const Icon(Icons.gavel, size: 18),
-            label: const Text('Осудить нападение · 1'),
+            label: const Text('Осудить нападение · 1 влияние'),
           ),
         if (canCondemnDefender)
           OutlinedButton.icon(
             onPressed: () => _condemn(context, war, sim.WarSide.defender),
             icon: const Icon(Icons.gavel, size: 18),
-            label: const Text('Осудить оборону · 1'),
+            label: const Text('Осудить оборону · 1 влияние'),
           ),
         if (!playerInvolved)
           FilledButton.tonalIcon(

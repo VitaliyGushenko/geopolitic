@@ -414,28 +414,29 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                 _run(context, game.improveRelations(countryId))
                           : null,
                       icon: const Icon(Icons.handshake_outlined, size: 18),
-                      label: const Text('Улучшить +8 · 1'),
+                      label: const Text('Улучшить +8 · 1 влияние'),
                     ),
                     FilledButton.tonalIcon(
                       onPressed: influence > 0
                           ? () => _run(context, game.sendAid(countryId))
                           : null,
                       icon: const Icon(Icons.volunteer_activism, size: 18),
-                      label: const Text('Помощь +15 · 1'),
+                      label: const Text('Помощь +15 · 1 влияние'),
                     ),
                     OutlinedButton.icon(
                       onPressed: influence > 0
                           ? () => _run(context, game.condemn(countryId))
                           : null,
                       icon: const Icon(Icons.thumb_down_alt_outlined, size: 18),
-                      label: const Text('Осудить −15 · 1'),
+                      label: const Text('Осудить −15 · 1 влияние'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Делегация: ${_money(game.improveRelationsCost)} · '
-                  'помощь: ${_money(game.aidCost)} · 1 влияние.',
+                  'помощь: ${_money(game.aidCost)} · '
+                  'стоимость: 1 влияние.',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.5),
                     fontSize: 10,
@@ -749,8 +750,8 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Сейчас вероятнее всего: ${bestType.label} '
-            '(${bestDecision.confidence}%)',
+            'Сейчас вероятнее всего: ${bestType.label} · '
+            'шанс ${bestDecision.confidence}%',
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),
@@ -907,7 +908,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                 )
               else
                 Text(
-                  '${game.treatyChance(countryId, type)}%',
+                  'шанс ${game.treatyChance(countryId, type)}%',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.45),
                     fontSize: 10,
@@ -945,7 +946,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                       minimumSize: const Size(0, 32),
                       textStyle: const TextStyle(fontSize: 11),
                     ),
-                    child: Text('Предложить · ${type.influenceCost}'),
+                    child: Text('Предложить · ${type.influenceCost} влияние'),
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -988,7 +989,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
             onPressed: influence > 0
                 ? () => _run(context, game.liftSanctions(countryId))
                 : null,
-            child: const Text('Снять · 1'),
+            child: const Text('Снять · 1 влияние'),
           ),
         ),
       );
@@ -1025,7 +1026,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         _run(context, game.imposeSanctions(countryId)),
                   )
                 : null,
-            child: const Text('Ввести · 1'),
+            child: const Text('Ввести · 1 влияние'),
           ),
         ),
       );
@@ -1052,7 +1053,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
             onPressed: influence > 0
                 ? () => _run(context, game.liftEmbargo(countryId))
                 : null,
-            child: const Text('Снять · 1'),
+            child: const Text('Снять · 1 влияние'),
           ),
         ),
       );
@@ -1078,7 +1079,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                     action: () => _run(context, game.imposeEmbargo(countryId)),
                   )
                 : null,
-            child: const Text('Эмбарго · 1'),
+            child: const Text('Эмбарго · 1 влияние'),
           ),
         ),
       );
@@ -1290,8 +1291,10 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  block ?? 'Есть общая граница. Война ударит по отношениям и стабильности.',
-                  maxLines: 2,
+                  block ??
+                      'Есть общая граница. Война ударит по отношениям '
+                          'и стабильности. Стоимость: 1 влияние.',
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: block != null
@@ -1309,7 +1312,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
             onPressed: block == null && influence > 0
                 ? () => _confirmWar(context)
                 : null,
-            child: const Text('Объявить · 1'),
+            child: const Text('Объявить войну'),
           ),
         ],
       ),

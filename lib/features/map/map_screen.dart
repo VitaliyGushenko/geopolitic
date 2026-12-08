@@ -3579,7 +3579,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     },
               icon: const Icon(Icons.shield_outlined, size: 15),
               label: Text(
-                '+2 · ${_money(game.fortificationCost(source.id))}',
+                'Укрепить +2 · ${_money(game.fortificationCost(source.id))}',
                 style: const TextStyle(fontSize: 10),
               ),
             ),
@@ -3608,7 +3608,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     },
               icon: const Icon(Icons.trending_up, size: 15),
               label: Text(
-                '+5 · ${_money(game.regionalInvestmentCost(source.id))}',
+                'Развитие +5 · ${_money(game.regionalInvestmentCost(source.id))}',
                 style: const TextStyle(fontSize: 10),
               ),
             ),

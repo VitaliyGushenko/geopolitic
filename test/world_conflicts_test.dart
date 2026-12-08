@@ -150,7 +150,7 @@ void main() {
     expect(find.text('Последние бои'), findsOneWidget);
     expect(find.textContaining('заняла Штат Б'), findsOneWidget);
     expect(find.text('Международная реакция'), findsOneWidget);
-    expect(find.text('Осудить нападение · 1'), findsOneWidget);
+    expect(find.text('Осудить нападение · 1 влияние'), findsOneWidget);
     expect(find.textContaining('Потребовать мира'), findsOneWidget);
     expect(find.text('Вступить в войну'), findsOneWidget);
     expect(find.text('Показать на карте'), findsOneWidget);
@@ -244,14 +244,14 @@ void main() {
     await tester.tap(find.text('Подробнее'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Осудить нападение · 1'));
+    await tester.tap(find.text('Осудить нападение · 1 влияние'));
     await tester.pumpAndSettle();
 
     final war = controller.state.wars.first;
     expect(war.condemnedBy, contains('CCC'));
     expect(sim.relationBetween(controller.state, 'CCC', 'AAA'), -15);
     expect(sim.relationBetween(controller.state, 'CCC', 'BBB'), 8);
-    expect(find.text('Осудить нападение · 1'), findsNothing);
+    expect(find.text('Осудить нападение · 1 влияние'), findsNothing);
     expect(find.textContaining('Нападение осудили'), findsOneWidget);
 
     await tester.tap(find.textContaining('Потребовать мира'));

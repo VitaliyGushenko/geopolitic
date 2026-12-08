@@ -764,7 +764,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
                 label: Text(
                   targets.isEmpty
                       ? 'Нет целей'
-                      : 'Атаковать · ${targets.length}',
+                      : 'Атаковать · целей: ${targets.length}',
                 ),
               ),
             ],
