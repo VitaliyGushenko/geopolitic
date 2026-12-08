@@ -942,7 +942,26 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   }
 
   Widget _dealCard(sim.Deal deal) {
-    if (deal.items.isEmpty) {
+    final playerId = controller.state.playerCountryId;
+    final gains = <({String label, int tone})>[];
+    final losses = <({String label, int tone})>[];
+    final terms = <({String label, int tone})>[];
+    final seenRegions = <String>{};
+    for (final item in deal.items) {
+      if (item.type == sim.DealItemType.regionTransfer &&
+          !seenRegions.add(item.regionId)) {
+        continue;
+      }
+      final view = _dealItemForPlayer(item, playerId);
+      if (view.tone > 0) {
+        gains.add(view);
+      } else if (view.tone < 0) {
+        losses.add(view);
+      } else {
+        terms.add(view);
+      }
+    }
+    if (gains.isEmpty && losses.isEmpty && terms.isEmpty) {
       return Text(
         'Пустая сделка.',
         style: TextStyle(
@@ -952,47 +971,187 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       );
     }
     return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.text.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      padding: const EdgeInsets.all(12),
+      decoration: _cardDecoration(),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final item in deal.items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Text(
-                _itemLabel(item),
-                style: const TextStyle(fontSize: 11),
-              ),
+          if (gains.isNotEmpty)
+            _dealGroup('Вы получаете', AppColors.positive, gains),
+          if (losses.isNotEmpty) ...[
+            if (gains.isNotEmpty) const SizedBox(height: 10),
+            _dealGroup('Вы уступаете', AppColors.warning, losses),
+          ],
+          if (terms.isNotEmpty) ...[
+            if (gains.isNotEmpty || losses.isNotEmpty)
+              const SizedBox(height: 10),
+            _dealGroup(
+              'Условия',
+              AppColors.text.withValues(alpha: 0.55),
+              terms,
             ),
+          ],
         ],
       ),
     );
   }
 
-  String _dealSummary(sim.Deal deal) {
-    if (deal.items.isEmpty) return 'пусто';
-    return deal.items.map((item) => item.type.label).join(', ');
+  Widget _dealGroup(
+    String title,
+    Color color,
+    List<({String label, int tone})> lines,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            color: color,
+            fontSize: 9,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: 5),
+        for (final line in lines)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  line.tone > 0
+                      ? Icons.add_circle_outline
+                      : line.tone < 0
+                      ? Icons.remove_circle_outline
+                      : Icons.info_outline,
+                  size: 13,
+                  color: color,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    line.label,
+                    style: const TextStyle(fontSize: 12, height: 1.25),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
-  String _itemLabel(sim.DealItem item) {
-    final from = controller.state.countries[item.fromId]?.name ?? item.fromId;
-    final to = controller.state.countries[item.toId]?.name ?? item.toId;
-    return switch (item.type) {
-      sim.DealItemType.regionTransfer =>
-        '${item.type.label}: ${controller.regionName(item.regionId)} '
-            '($from → $to)',
-      sim.DealItemType.cash || sim.DealItemType.reparations =>
-        '${item.type.label}: ${_money(item.amount)} ($from → $to)',
-      sim.DealItemType.prisonerExchange =>
-        '${item.type.label}: ${item.count.toStringAsFixed(1)} тыс.',
-      sim.DealItemType.treaty =>
-        '${item.type.label}: ${sim.TreatyType.fromCode(item.treatyCode)?.label ?? item.treatyCode}',
-      _ => '${item.type.label} ($from → $to)',
-    };
+  ({String label, int tone}) _dealItemForPlayer(
+    sim.DealItem item,
+    String playerId,
+  ) {
+    final fromName =
+        controller.state.countries[item.fromId]?.name ?? item.fromId;
+    final toName = controller.state.countries[item.toId]?.name ?? item.toId;
+    final receives = item.toId == playerId;
+    final gives = item.fromId == playerId;
+    switch (item.type) {
+      case sim.DealItemType.regionTransfer:
+        final name = controller.regionName(item.regionId);
+        if (receives) return (label: 'Вам переходит $name', tone: 1);
+        if (gives) return (label: 'Вы передаёте $name', tone: -1);
+        return (label: '$fromName передаёт $name → $toName', tone: 0);
+      case sim.DealItemType.cash:
+        if (receives) {
+          return (label: 'Вы получаете ${_money(item.amount)}', tone: 1);
+        }
+        if (gives) {
+          return (label: 'Вы платите ${_money(item.amount)}', tone: -1);
+        }
+        return (label: '${_money(item.amount)}: $fromName → $toName', tone: 0);
+      case sim.DealItemType.reparations:
+        if (receives) {
+          return (
+            label: 'Вам выплачивают репарации ${_money(item.amount)}',
+            tone: 1,
+          );
+        }
+        if (gives) {
+          return (
+            label: 'Вы платите репарации ${_money(item.amount)}',
+            tone: -1,
+          );
+        }
+        return (
+          label: 'Репарации ${_money(item.amount)}: $fromName → $toName',
+          tone: 0,
+        );
+      case sim.DealItemType.demilitarization:
+        if (item.toId == playerId) {
+          return (label: 'Вы демилитаризуетесь', tone: -1);
+        }
+        return (label: '$toName демилитаризуется', tone: 1);
+      case sim.DealItemType.regimeChange:
+        if (item.toId == playerId) {
+          return (label: 'Смена вашего режима', tone: -1);
+        }
+        return (label: 'Смена режима: $toName', tone: 1);
+      case sim.DealItemType.prisonerExchange:
+        final count = item.count > 0
+            ? ' · ${item.count.toStringAsFixed(1)} тыс.'
+            : '';
+        return (label: 'Обмен пленными$count', tone: 0);
+      case sim.DealItemType.prisonerRelease:
+        final count = item.count > 0
+            ? ' · ${item.count.toStringAsFixed(1)} тыс.'
+            : '';
+        if (receives) {
+          return (label: 'Вам возвращают пленных$count', tone: 1);
+        }
+        if (gives) {
+          return (label: 'Вы освобождаете пленных$count', tone: -1);
+        }
+        return (label: 'Освобождение пленных$count', tone: 0);
+      case sim.DealItemType.sanctionLift:
+        if (receives) return (label: 'С вас снимают санкции', tone: 1);
+        if (gives) {
+          return (label: 'Вы снимаете санкции с $toName', tone: -1);
+        }
+        return (label: 'Снятие санкций', tone: 0);
+      case sim.DealItemType.sanctionImpose:
+        if (gives) {
+          return (label: 'Вы вводите санкции против $toName', tone: 1);
+        }
+        if (receives) {
+          return (label: 'Против вас вводят санкции', tone: -1);
+        }
+        return (label: 'Санкции', tone: 0);
+      case sim.DealItemType.treaty:
+        final type = sim.TreatyType.fromCode(item.treatyCode);
+        return (label: 'Договор: ${type?.label ?? item.treatyCode}', tone: 0);
+      case sim.DealItemType.ceasefire:
+        return (label: 'Прекращение огня', tone: 0);
+      case sim.DealItemType.whitePeace:
+        return (label: 'Белый мир', tone: 0);
+      case sim.DealItemType.recognition:
+        if (receives) return (label: 'Вас признают', tone: 1);
+        if (gives) return (label: 'Вы признаёте $toName', tone: -1);
+        return (label: 'Признание', tone: 0);
+    }
+  }
+
+  String _dealSummary(sim.Deal deal) {
+    if (deal.items.isEmpty) return 'пусто';
+    final playerId = controller.state.playerCountryId;
+    final seenRegions = <String>{};
+    final parts = <String>[];
+    for (final item in deal.items) {
+      if (item.type == sim.DealItemType.regionTransfer &&
+          !seenRegions.add(item.regionId)) {
+        continue;
+      }
+      parts.add(_dealItemForPlayer(item, playerId).label);
+      if (parts.length == 4) break;
+    }
+    final suffix = deal.items.length > parts.length ? ' …' : '';
+    return parts.join(' · ') + suffix;
   }
 
   Widget _banner() {

@@ -117,6 +117,59 @@ void main() {
     expect(controller.state.wars, isEmpty);
   });
 
+  testWidgets('встречное предложение группирует условия без дублей', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final base = buildNegotiationState();
+    final session = base.negotiations.single;
+    final counter = sim.Deal(
+      id: 'counter',
+      context: sim.NegotiationContext.peace,
+      warId: session.warId,
+      createdDay: base.day,
+      items: [
+        sim.DealItem(
+          type: sim.DealItemType.whitePeace,
+          fromId: 'BBB',
+          toId: 'AAA',
+        ),
+        sim.DealItem(
+          type: sim.DealItemType.regionTransfer,
+          fromId: 'BBB',
+          toId: 'AAA',
+          regionId: 'BBB-1',
+        ),
+        sim.DealItem(
+          type: sim.DealItemType.regionTransfer,
+          fromId: 'AAA',
+          toId: 'BBB',
+          regionId: 'BBB-1',
+        ),
+        sim.DealItem(
+          type: sim.DealItemType.cash,
+          fromId: 'AAA',
+          toId: 'BBB',
+          amount: 10,
+        ),
+      ],
+    );
+    final state = base.copyWith(
+      negotiations: [session.copyWith(deal: counter)],
+    );
+    final controller = GameController(state);
+    await pumpNegotiation(tester, controller, state.negotiations.single);
+
+    expect(find.text('ВЫ ПОЛУЧАЕТЕ'), findsOneWidget);
+    expect(find.text('ВЫ УСТУПАЕТЕ'), findsOneWidget);
+    expect(find.text('УСЛОВИЯ'), findsOneWidget);
+    expect(find.textContaining('Вам переходит BBB-1'), findsOneWidget);
+    expect(find.textContaining('Вы передаёте BBB-1'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('реакция и кнопки остаются на экране в узком окне', (
     tester,
   ) async {

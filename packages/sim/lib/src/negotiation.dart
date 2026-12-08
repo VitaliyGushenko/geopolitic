@@ -233,16 +233,34 @@ NegotiationSession? openNegotiationWith(WorldState state, String countryId) {
   return null;
 }
 
+/// Убирает повторные передачи одного и того же региона.
+///
+/// Встречное предложение могло собрать требование игрока и ответный запрос
+/// ИИ на тот же регион. В договоре регион должен передаваться только один раз.
+Deal _normalizeDeal(Deal deal) {
+  final items = <DealItem>[];
+  final regions = <String>{};
+  for (final item in deal.items) {
+    if (item.type == DealItemType.regionTransfer) {
+      if (!regions.add(item.regionId)) continue;
+    }
+    items.add(item);
+  }
+  if (items.length == deal.items.length) return deal;
+  return deal.copyWith(items: items);
+}
+
 /// Оценка сделки глазами получателя.
 NegotiationPreview previewDeal(
   WorldState state,
   NegotiationSession session,
   Deal deal,
 ) {
+  final normalized = _normalizeDeal(deal);
   final responder = session.responderId;
   final factors = <DiplomaticDecisionFactor>[];
   var score = 0.0;
-  for (final item in deal.items) {
+  for (final item in normalized.items) {
     final itemValue = _itemValue(state, session, item, responder);
     score += itemValue.value;
     if (itemValue.value != 0) {
@@ -255,9 +273,9 @@ NegotiationPreview previewDeal(
     }
   }
   final threshold = _thresholdFor(state, session, responder);
-  final accepted =
-      score >= threshold && !_violatesRedLines(state, session, deal);
-  if (_violatesRedLines(state, session, deal)) {
+  final redLine = _violatesRedLines(state, session, normalized);
+  final accepted = score >= threshold && !redLine;
+  if (redLine) {
     factors.add(const DiplomaticDecisionFactor('Красная линия', -100));
   }
   return NegotiationPreview(
@@ -283,16 +301,17 @@ NegotiationOutcome submitNegotiationDeal(
       message: 'Переговоры уже закрыты',
     );
   }
-  final preview = previewDeal(state, session, deal);
+  final normalized = _normalizeDeal(deal);
+  final preview = previewDeal(state, session, normalized);
   if (preview.accepted) {
-    final applied = _applyDeal(state, session, deal);
+    final applied = _applyDeal(state, session, normalized);
     if (!applied.ok) return applied;
     final updated = _replaceSession(
       applied.state,
       session.copyWith(
-        deal: deal,
+        deal: normalized,
         status: NegotiationStatus.accepted,
-        history: [deal, ...session.history].take(10).toList(),
+        history: [normalized, ...session.history].take(10).toList(),
       ),
     );
     return NegotiationOutcome(
@@ -318,13 +337,13 @@ NegotiationOutcome submitNegotiationDeal(
       factors: preview.factors,
     );
   }
-  final counter = _counterDeal(state, session, deal, preview);
+  final counter = _counterDeal(state, session, normalized, preview);
   final updated = _replaceSession(
     state,
     session.copyWith(
       deal: counter,
       round: session.round + 1,
-      history: [deal, ...session.history].take(10).toList(),
+      history: [normalized, ...session.history].take(10).toList(),
     ),
   );
   return NegotiationOutcome(
@@ -350,13 +369,15 @@ NegotiationOutcome acceptNegotiationOffer(WorldState state, String sessionId) {
       message: 'Переговоры уже закрыты',
     );
   }
-  final applied = _applyDeal(state, session, session.deal);
+  final acceptedDeal = _normalizeDeal(session.deal);
+  final applied = _applyDeal(state, session, acceptedDeal);
   if (!applied.ok) return applied;
   final updated = _replaceSession(
     applied.state,
     session.copyWith(
+      deal: acceptedDeal,
       status: NegotiationStatus.accepted,
-      history: [session.deal, ...session.history].take(10).toList(),
+      history: [acceptedDeal, ...session.history].take(10).toList(),
     ),
   );
   return NegotiationOutcome(
@@ -581,7 +602,12 @@ Deal _counterDeal(
 ) {
   final responder = session.responderId;
   final initiator = session.initiatorId;
-  final items = <DealItem>[...offered.items];
+  final normalized = _normalizeDeal(offered);
+  final items = <DealItem>[...normalized.items];
+  final offeredRegions = normalized.items
+      .where((item) => item.type == DealItemType.regionTransfer)
+      .map((item) => item.regionId)
+      .toSet();
   final missing = (preview.threshold - preview.score).clamp(0, 150).toDouble();
   final cashIndex = items.indexWhere(
     (item) => item.type == DealItemType.cash && item.toId == responder,
@@ -613,7 +639,8 @@ Deal _counterDeal(
               (region) =>
                   region.ownerId == responder &&
                   region.controllerId == initiator &&
-                  region.isConsolidated,
+                  region.isConsolidated &&
+                  !offeredRegions.contains(region.id),
             )
             .toList(growable: false)
           ..sort((a, b) => b.gdp.compareTo(a.gdp));
@@ -644,7 +671,7 @@ NegotiationOutcome _applyDeal(
 ) {
   var next = state;
   final war = session.warId.isEmpty ? null : warById(state, session.warId);
-  final items = [...deal.items];
+  final items = _normalizeDeal(deal).items;
   // Сначала исполняем всё, что не заканчивает войну.
   for (final item in items) {
     switch (item.type) {

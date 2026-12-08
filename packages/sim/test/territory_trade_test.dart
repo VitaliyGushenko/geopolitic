@@ -178,6 +178,74 @@ void main() {
       expect(occupiedChance, greaterThan(heldChance));
     });
 
+    test('встречное предложение не передаёт регион в обе стороны', () {
+      final war = War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0);
+      final base = WorldState(
+        seed: 42,
+        day: 10,
+        playerCountryId: 'AAA',
+        countries: {
+          'AAA': country('AAA', gdp: 5000, army: 200),
+          'BBB': country('BBB', gdp: 500, army: 40),
+        },
+        regions: {
+          'AAA-1': region(
+            'AAA-1',
+            owner: 'AAA',
+            capital: true,
+            troops: 100,
+            gdp: 50,
+            neighbors: ['BBB-1'],
+          ),
+          'BBB-1': region(
+            'BBB-1',
+            owner: 'BBB',
+            occupier: 'AAA',
+            control: 100,
+            troops: 50,
+            gdp: 1000,
+            population: 100,
+            neighbors: ['AAA-1'],
+          ),
+          'BBB-2': region('BBB-2', owner: 'BBB', capital: true, gdp: 10),
+        },
+        news: const [],
+        config: EconomyConfig.defaults,
+        influence: 10,
+        wars: [war],
+      );
+      final state = openPeaceNegotiation(base, war.id);
+      final session = state.negotiations.single;
+      final deal = Deal(
+        id: 'demand',
+        context: NegotiationContext.peace,
+        warId: session.warId,
+        createdDay: state.day,
+        items: [
+          DealItem(
+            type: DealItemType.regionTransfer,
+            fromId: 'BBB',
+            toId: 'AAA',
+            regionId: 'BBB-1',
+          ),
+        ],
+      );
+
+      final outcome = submitNegotiationDeal(state, session.id, deal);
+      expect(outcome.accepted, isFalse);
+      final transfers = outcome.counter!.items
+          .where(
+            (item) =>
+                item.type == DealItemType.regionTransfer &&
+                item.regionId == 'BBB-1',
+          )
+          .toList(growable: false);
+
+      expect(transfers, hasLength(1));
+      expect(transfers.single.fromId, 'BBB');
+      expect(transfers.single.toId, 'AAA');
+    });
+
     test('незакреплённая оккупация показывается, но не торгуется', () {
       final base = world();
       final state = base.copyWith(
