@@ -35,6 +35,8 @@ class NegotiationSheet extends StatefulWidget {
   State<NegotiationSheet> createState() => _NegotiationSheetState();
 }
 
+enum _NegotiationTab { peace, treaties, sanctions }
+
 class _NegotiationSheetState extends State<NegotiationSheet> {
   final Set<String> _demandRegions = {};
   final Set<String> _giveRegions = {};
@@ -42,11 +44,13 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   bool _demilitarization = false;
   bool _regimeChange = false;
   bool _liftSanctions = false;
+  bool _demandLiftSanctions = false;
   bool _whitePeace = true;
   double _powCount = 0;
   String _treatyCode = '';
   String? _message;
   bool _messageOk = true;
+  _NegotiationTab _tab = _NegotiationTab.treaties;
 
   GameController get controller => widget.controller;
 
@@ -55,6 +59,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     super.initState();
     final current = widget.controller.negotiationById(widget.sessionId);
     _whitePeace = current?.context == sim.NegotiationContext.peace;
+    if (_whitePeace) _tab = _NegotiationTab.peace;
     if (current != null) {
       for (final item in current.deal.items) {
         if (item.type == sim.DealItemType.treaty) {
@@ -127,6 +132,14 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         : const <sim.RegionState>[];
     final maxCash = (player.gdp * 0.08).clamp(1.0, 500.0);
     final counter = session.deal;
+    final availableTabs = [
+      if (isPeace) _NegotiationTab.peace,
+      _NegotiationTab.treaties,
+      _NegotiationTab.sanctions,
+    ];
+    final selectedTab = availableTabs.contains(_tab)
+        ? _tab
+        : availableTabs.first;
 
     return Column(
       children: [
@@ -142,6 +155,21 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: _banner(),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+          child: SegmentedTabs(
+            tabs: [
+              for (final tab in availableTabs)
+                UiTab(switch (tab) {
+                  _NegotiationTab.peace => 'Мир',
+                  _NegotiationTab.treaties => 'Договоры',
+                  _NegotiationTab.sanctions => 'Санкции',
+                }),
+            ],
+            selectedIndex: availableTabs.indexOf(selectedTab),
+            onSelected: (index) => setState(() => _tab = availableTabs[index]),
+          ),
+        ),
         Expanded(
           child: _content(
             session: session,
@@ -150,6 +178,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             gainRegions: gainRegions,
             giveRegions: giveRegions,
             maxCash: maxCash,
+            tab: selectedTab,
           ),
         ),
         _footer(session, deal),
@@ -292,6 +321,17 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               ),
             ),
           ],
+          if (chance <= 10) ...[
+            const SizedBox(height: 6),
+            Text(
+              'УЛЬТИМАТУМ · условия заведомо невыгодны противоположной стороне.',
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
@@ -349,6 +389,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     required List<sim.RegionState> gainRegions,
     required List<sim.RegionState> giveRegions,
     required double maxCash,
+    required _NegotiationTab tab,
   }) {
     final left = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -370,14 +411,23 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _section('Наши условия'),
-        if (isPeace) _territoryTrade(session, gainRegions, giveRegions),
-        const SizedBox(height: 10),
-        _cashCard(maxCash),
-        const SizedBox(height: 12),
-        _section('Пункты сделки'),
-        _optionsGrid(),
-        const SizedBox(height: 10),
-        _treatyCard(),
+        if (tab == _NegotiationTab.peace) ...[
+          if (isPeace) _territoryTrade(session, gainRegions, giveRegions),
+          const SizedBox(height: 10),
+          _cashCard(maxCash),
+          const SizedBox(height: 12),
+          _section('Мирные пункты'),
+          _peaceOptions(),
+        ] else if (tab == _NegotiationTab.treaties) ...[
+          const SizedBox(height: 4),
+          _treatyCard(),
+          const SizedBox(height: 12),
+          _section('Деньги'),
+          _cashCard(maxCash),
+        ] else ...[
+          const SizedBox(height: 4),
+          _sanctionOptions(session),
+        ],
       ],
     );
     return LayoutBuilder(
@@ -426,7 +476,8 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     );
   }
 
-  Widget _optionsGrid() {
+  Widget _peaceOptions() {
+    final pows = _availablePowCount;
     return _responsiveGrid([
       _optionTile(
         title: 'Белый мир / прекращение огня',
@@ -446,20 +497,56 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         value: _regimeChange,
         onChanged: (value) => setState(() => _regimeChange = value),
       ),
-      _optionTile(
-        title: 'Снять наши санкции',
-        icon: Icons.gavel_outlined,
-        value: _liftSanctions,
-        onChanged: (value) => setState(() => _liftSanctions = value),
-      ),
-      _optionTile(
-        title: 'Обмен пленными',
-        subtitle: _powCount > 0 ? '${_powCount.toStringAsFixed(0)} тыс.' : null,
-        icon: Icons.groups_outlined,
-        value: _powCount > 0,
-        onChanged: (value) => setState(() => _powCount = value ? 5 : 0),
-      ),
+      if (pows > 0.01)
+        _optionTile(
+          title: 'Обмен пленными',
+          subtitle: '${pows.toStringAsFixed(0)} тыс.',
+          icon: Icons.groups_outlined,
+          value: _powCount > 0,
+          onChanged: (value) => setState(() => _powCount = value ? 5 : 0),
+        ),
     ], minItemWidth: 220);
+  }
+
+  Widget _sanctionOptions(sim.NegotiationSession session) {
+    final enemyId = session.responderId;
+    final canLiftOurs = controller.hasSanctionsOn(enemyId);
+    final canDemandTheirs = controller.isSanctionedBy(enemyId);
+    if (!canLiftOurs && !canDemandTheirs) {
+      return Text(
+        'Санкций между вами и этой страной нет.',
+        style: TextStyle(
+          color: AppColors.text.withValues(alpha: 0.6),
+          fontSize: 12,
+        ),
+      );
+    }
+    return _responsiveGrid([
+      if (canLiftOurs)
+        _optionTile(
+          title: 'Снять наши санкции',
+          icon: Icons.gavel_outlined,
+          value: _liftSanctions,
+          onChanged: (value) => setState(() => _liftSanctions = value),
+        ),
+      if (canDemandTheirs)
+        _optionTile(
+          title: 'Потребовать снять их санкции',
+          icon: Icons.report_gmailerrorred,
+          value: _demandLiftSanctions,
+          onChanged: (value) => setState(() => _demandLiftSanctions = value),
+        ),
+    ], minItemWidth: 240);
+  }
+
+  double get _availablePowCount {
+    final session = this.session;
+    if (session == null) return 0;
+    final state = controller.state;
+    final playerId = state.playerCountryId;
+    final enemyId = session.responderId;
+    return sim.powsHeldBy(state, playerId, origins: {enemyId}) +
+        sim.powsHeldBy(state, enemyId, origins: {playerId});
   }
 
   Widget _optionTile({
@@ -603,6 +690,9 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   }
 
   Widget _treatyCard() {
+    final treatyValue = sim.TreatyType.fromCode(_treatyCode) == null
+        ? ''
+        : _treatyCode;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: _cardDecoration(),
@@ -621,19 +711,16 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             ),
           ),
           DropdownButton<String>(
-            value: _treatyCode.isEmpty ? null : _treatyCode,
+            value: treatyValue.isEmpty ? null : treatyValue,
             hint: const Text('нет', style: TextStyle(fontSize: 11)),
             underline: const SizedBox.shrink(),
-            items: const [
-              DropdownMenuItem(value: '', child: Text('нет')),
-              DropdownMenuItem(
-                value: 'trade_agreement',
-                child: Text('торговый'),
-              ),
-              DropdownMenuItem(
-                value: 'non_aggression_pact',
-                child: Text('о ненападении'),
-              ),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('нет')),
+              for (final type in sim.TreatyType.values)
+                DropdownMenuItem(
+                  value: type.code,
+                  child: Text(type.label, style: const TextStyle(fontSize: 11)),
+                ),
             ],
             onChanged: (value) => setState(() => _treatyCode = value ?? ''),
           ),
@@ -824,6 +911,15 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           type: sim.DealItemType.sanctionLift,
           fromId: playerId,
           toId: enemyId,
+        ),
+      );
+    }
+    if (_demandLiftSanctions) {
+      items.add(
+        sim.DealItem(
+          type: sim.DealItemType.sanctionLift,
+          fromId: enemyId,
+          toId: playerId,
         ),
       );
     }

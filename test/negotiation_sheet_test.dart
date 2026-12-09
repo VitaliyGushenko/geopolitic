@@ -186,4 +186,56 @@ void main() {
     expect(find.text('Отправить'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('переговоры без войны не показывают мир и лишние пленные', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final base = sim.WorldState(
+      seed: 42,
+      day: 3,
+      playerCountryId: 'AAA',
+      countries: {
+        'AAA': country('AAA', gdp: 5000),
+        'BBB': country('BBB', gdp: 500),
+      },
+      regions: {
+        'AAA-1': region('AAA-1', owner: 'AAA', capital: true),
+        'BBB-1': region('BBB-1', owner: 'BBB', capital: true),
+      },
+      news: const [],
+      config: sim.EconomyConfig.defaults,
+      influence: 10,
+      sanctions: const [
+        sim.Sanction(
+          senderId: 'BBB',
+          targetId: 'AAA',
+          startDay: 0,
+          expiresDay: 100,
+          severity: 2,
+        ),
+      ],
+    );
+    final state = sim.openTreatyNegotiation(
+      base,
+      'BBB',
+      sim.TreatyType.tradeAgreement,
+    );
+    final session = state.negotiations.single;
+    final controller = GameController(state);
+    await pumpNegotiation(tester, controller, session);
+
+    expect(find.text('Договоры'), findsWidgets);
+    expect(find.text('Мир'), findsNothing);
+    expect(find.text('Белый мир / прекращение огня'), findsNothing);
+    expect(find.text('Обмен пленными'), findsNothing);
+
+    await tester.tap(find.text('Санкции'));
+    await tester.pumpAndSettle();
+    expect(find.text('Потребовать снять их санкции'), findsOneWidget);
+    expect(find.text('Белый мир / прекращение огня'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

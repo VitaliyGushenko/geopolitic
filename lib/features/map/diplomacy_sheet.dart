@@ -12,7 +12,6 @@ import '../common/leader_monogram.dart';
 import '../common/labels.dart';
 import '../common/ui_kit.dart';
 import '../diplomacy/official_letter_dialog.dart';
-import '../diplomacy/negotiation_dialog.dart';
 import '../diplomacy/negotiation_sheet.dart';
 import 'intel_section.dart';
 import 'map_data.dart';
@@ -459,24 +458,11 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    if (game.warWith(countryId) != null)
-                      FilledButton.icon(
-                        onPressed: () => _openPeaceConference(context),
-                        icon: const Icon(Icons.handshake_outlined, size: 18),
-                        label: const Text('Мирная конференция'),
-                      ),
-                    if (game.warWith(countryId) == null)
-                      OutlinedButton.icon(
-                        onPressed: () => _openUltimatum(context),
-                        icon: const Icon(Icons.gavel_outlined, size: 18),
-                        label: const Text('Ультиматум'),
-                      ),
-                    if (game.warWith(countryId) == null)
-                      OutlinedButton.icon(
-                        onPressed: () => _openTreatySession(context),
-                        icon: const Icon(Icons.description_outlined, size: 18),
-                        label: const Text('Сделка по договору'),
-                      ),
+                    FilledButton.icon(
+                      onPressed: () => _openUnifiedNegotiation(context),
+                      icon: const Icon(Icons.handshake_outlined, size: 18),
+                      label: const Text('Переговоры'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -485,14 +471,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                 _buildWantsCard(),
                 const SizedBox(height: 18),
                 Row(
-                  children: [
-                    const Expanded(child: _SectionTitle('Договоры')),
-                    TextButton.icon(
-                      onPressed: () => _openNegotiation(context),
-                      icon: const Icon(Icons.tune, size: 16),
-                      label: const Text('Конструктор сделки'),
-                    ),
-                  ],
+                  children: [const Expanded(child: _SectionTitle('Договоры'))],
                 ),
                 const SizedBox(height: 8),
                 _actionGrid([
@@ -641,16 +620,6 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
       ),
     );
     if (confirmed == true && context.mounted) await action();
-  }
-
-  Future<void> _openNegotiation(BuildContext context) async {
-    final outcome = await showNegotiationDialog(
-      context,
-      controller: game,
-      countryId: countryId,
-    );
-    if (outcome == null || !context.mounted) return;
-    await _run(context, outcome);
   }
 
   Widget _buildPostureCard(sim.ForeignPolicyPosture posture) {
@@ -1341,62 +1310,27 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
     );
   }
 
-  Future<void> _openPeaceConference(BuildContext context) async {
+  Future<void> _openUnifiedNegotiation(BuildContext context) async {
     final war = game.warWith(countryId);
-    if (war == null) return;
-    game.openPeaceNegotiation(war.id);
-    sim.NegotiationSession? session;
-    for (final item in game.negotiations) {
-      if (item.isOpen && item.warId == war.id) {
-        session = item;
-        break;
-      }
-    }
-    if (session == null || !mounted) return;
-    await showNegotiationSheet(
-      context,
-      controller: game,
-      sessionId: session.id,
-    );
-  }
-
-  Future<void> _openTreatySession(BuildContext context) async {
     var session = game.openNegotiationWith(countryId);
     if (session == null) {
-      game.openTreatyNegotiation(countryId, sim.TreatyType.tradeAgreement);
-      for (final item in game.negotiations) {
-        if (item.isOpen &&
-            item.context == sim.NegotiationContext.treaty &&
-            item.responderId == countryId) {
-          session = item;
-          break;
+      if (war != null) {
+        game.openPeaceNegotiation(war.id);
+        for (final item in game.negotiations) {
+          if (item.isOpen && item.warId == war.id) {
+            session = item;
+            break;
+          }
         }
-      }
-    }
-    if (session == null || !mounted) return;
-    await showNegotiationSheet(
-      context,
-      controller: game,
-      sessionId: session.id,
-    );
-  }
-
-  Future<void> _openUltimatum(BuildContext context) async {
-    var session = game.openNegotiationWith(countryId);
-    if (session == null) {
-      final deal = sim.Deal(
-        id: 'ultimatum|$countryId|${game.state.day}',
-        context: sim.NegotiationContext.ultimatum,
-        items: const [],
-        createdDay: game.state.day,
-      );
-      game.openUltimatum(countryId, deal);
-      for (final item in game.negotiations) {
-        if (item.isOpen &&
-            item.context == sim.NegotiationContext.ultimatum &&
-            item.responderId == countryId) {
-          session = item;
-          break;
+      } else {
+        game.openTreatyNegotiation(countryId, sim.TreatyType.tradeAgreement);
+        for (final item in game.negotiations) {
+          if (item.isOpen &&
+              item.context == sim.NegotiationContext.treaty &&
+              item.responderId == countryId) {
+            session = item;
+            break;
+          }
         }
       }
     }
