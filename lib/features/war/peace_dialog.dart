@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
 import '../diplomacy/negotiation_sheet.dart';
 import 'territory_trade_map.dart';
@@ -40,6 +41,7 @@ Future<String?> showPendingPeaceDialog(
   }
 
   _peaceDialogShowing = true;
+  FeedbackService.peace();
   try {
     return await showDialog<String>(
       context: context,

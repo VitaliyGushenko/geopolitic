@@ -4,6 +4,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/settings/app_settings.dart';
 import '../common/app_colors.dart';
 import '../common/country_flag.dart';
 import '../common/ui_kit.dart';
@@ -318,7 +319,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       child: Text(
         '${factor.label} ${positive ? '+' : ''}'
         '${factor.weight.toStringAsFixed(0)}',
-        style: TextStyle(fontSize: 9, color: color),
+        style: TextStyle(fontSize: 11, color: color),
       ),
     );
   }
@@ -334,7 +335,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         text,
         style: TextStyle(
           color: color,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -516,7 +517,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
                       Text(
                         subtitle,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 11,
                           color: AppColors.text.withValues(alpha: 0.5),
                         ),
                       ),
@@ -526,7 +527,9 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               ),
               const SizedBox(width: 8),
               AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
+                duration: AppSettings.instance.reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
@@ -939,7 +942,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
                     children: [
                       Text(
                         controller.regionName(id),
-                        style: TextStyle(color: color, fontSize: 10),
+                        style: TextStyle(color: color, fontSize: 11),
                       ),
                       const SizedBox(width: 2),
                       InkWell(
@@ -1044,7 +1047,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           title.toUpperCase(),
           style: TextStyle(
             color: color,
-            fontSize: 9,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.6,
           ),
@@ -1231,7 +1234,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         text.toUpperCase(),
         style: TextStyle(
           color: AppColors.text.withValues(alpha: 0.45),
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.6,
         ),

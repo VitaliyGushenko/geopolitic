@@ -112,7 +112,7 @@ class _PowExchangeDialogState extends State<_PowExchangeDialog> {
                 'своих, придётся отдать больше чужих.',
                 style: TextStyle(
                   color: AppColors.text.withValues(alpha: 0.5),
-                  fontSize: 10,
+                  fontSize: 11,
                   height: 1.35,
                 ),
               ),

@@ -225,7 +225,7 @@ class _ExchangeColumn extends StatelessWidget {
                       ),
                       subtitle: Text(
                         '${region.gdp.toStringAsFixed(1)} млрд',
-                        style: const TextStyle(fontSize: 10),
+                        style: const TextStyle(fontSize: 11),
                       ),
                       dense: true,
                       contentPadding: EdgeInsets.zero,

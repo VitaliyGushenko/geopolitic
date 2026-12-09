@@ -149,7 +149,7 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                         'гарнизон ${_num(target.region.troops)} тыс.',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10),
+                        style: const TextStyle(fontSize: 11),
                       ),
                       onTap: () => setState(() {
                         _targetId = target.region.id;
@@ -236,7 +236,7 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                             'как плацдарм и не требует вашей общей границы.',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.4),
-                    fontSize: 10,
+                    fontSize: 11,
                     height: 1.35,
                   ),
                 ),

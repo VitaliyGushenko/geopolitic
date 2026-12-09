@@ -34,6 +34,26 @@ class FeedbackService {
     _vibrate(HapticFeedback.lightImpact);
   }
 
+  static void event() {
+    _sound(SystemSoundType.click);
+    _vibrate(HapticFeedback.selectionClick);
+  }
+
+  static void peace() {
+    _sound(SystemSoundType.alert);
+    _vibrate(HapticFeedback.mediumImpact);
+  }
+
+  static void victory() {
+    _sound(SystemSoundType.alert);
+    _vibrate(HapticFeedback.mediumImpact);
+  }
+
+  static void defeat() {
+    _sound(SystemSoundType.alert);
+    _vibrate(HapticFeedback.heavyImpact);
+  }
+
   static void _sound(SystemSoundType type) {
     if (!AppSettings.instance.soundEnabled) return;
     unawaited(_guard(() => SystemSound.play(type)));

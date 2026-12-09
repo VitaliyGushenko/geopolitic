@@ -83,6 +83,67 @@ enum NationalAmbition {
   }
 }
 
+/// Испытание партии: правила поверх сценария мира.
+enum GameChallenge {
+  none('none', 'Без испытания', 'Стандартные правила партии.'),
+  smallPower(
+    'smallPower',
+    'Малая держава',
+    'Доступны только страны с ВВП меньше 100 млрд.',
+  ),
+  debtLoop(
+    'debtLoop',
+    'Долговая петля',
+    'Старт с долгом 120% ВВП: придётся выбираться из ямы.',
+  ),
+  isolation(
+    'isolation',
+    'Изоляция',
+    'Крупные державы относятся к тебе хуже, союзов на старте нет.',
+  ),
+  pacifist(
+    'pacifist',
+    'Пацифист',
+    'Нельзя объявлять войны: только защита и дипломатия.',
+  ),
+  armsRace(
+    'armsRace',
+    'Гонка вооружений',
+    'Армии и военные расходы выше, напряжение в мире растёт.',
+  ),
+  underSanctions(
+    'sanctions',
+    'Под санкциями',
+    'Старт под санкциями крупных экономик.',
+  ),
+  shortShift(
+    'shortShift',
+    'Короткая смена',
+    'Партия длится один год: 365 дней.',
+  ),
+  marathon('marathon', 'Марафон', 'Партия длится десять лет: 3650 дней.');
+
+  const GameChallenge(this.code, this.label, this.description);
+
+  final String code;
+  final String label;
+  final String description;
+
+  /// Длина партии по умолчанию для испытания.
+  int get horizonDays => switch (this) {
+    GameChallenge.shortShift => 365,
+    GameChallenge.marathon => 3650,
+    _ => 1825,
+  };
+
+  static GameChallenge? fromCode(String? code) {
+    for (final challenge in values) {
+      if (challenge.code == code) return challenge;
+    }
+    return null;
+  }
+}
+
 enum GameEndReason {
   timeLimit('time', 'Пятилетка завершена'),
   collapsed('collapsed', 'Государство потеряно'),
@@ -316,6 +377,20 @@ enum AiDifficulty {
   final String label;
   final double aggression;
 
+  /// Множитель срока подготовки к войне: лёгкому ИИ нужно больше времени.
+  double get preparationScale => switch (this) {
+    AiDifficulty.easy => 1.5,
+    AiDifficulty.normal => 1.0,
+    AiDifficulty.hard => 0.75,
+  };
+
+  /// Насколько легко ИИ соглашается на мир с игроком.
+  double get peaceFlexibility => switch (this) {
+    AiDifficulty.easy => 1.15,
+    AiDifficulty.normal => 1.0,
+    AiDifficulty.hard => 0.85,
+  };
+
   static AiDifficulty? fromCode(String? code) {
     for (final level in values) {
       if (level.code == code) return level;
@@ -473,9 +548,9 @@ List<AiDecisionRecord> _readDecisions(dynamic value) {
 class EconomyConfig {
   const EconomyConfig({
     this.interestRate = 0.04,
-    this.baseGrowth = 0.015,
+    this.baseGrowth = 0.012,
     this.infraGrowthFactor = 0.5,
-    this.maxGrowth = 0.08,
+    this.maxGrowth = 0.07,
     this.minGrowth = -0.10,
     this.maxDebtRatioForPenalty = 1.0,
   });
@@ -4513,13 +4588,16 @@ class WorldState {
     this.tutorialDone = true,
     this.seenHints = const [],
     this.ambition = NationalAmbition.survival,
+    this.challenge = GameChallenge.none,
+    this.horizonDays = 1825,
+    this.scenarioCode = 'standard',
     this.lowStabilityDays = 0,
     this.gameEnd,
     this.gameEndAcknowledged = false,
     this.schemaVersion = currentSaveSchemaVersion,
   });
 
-  static const int maxInfluence = 10;
+  static const int maxInfluence = 12;
   static const int influencePerDay = 3;
 
   final int seed;
@@ -4640,6 +4718,15 @@ class WorldState {
   /// Национальная цель партии.
   final NationalAmbition ambition;
 
+  /// Испытание партии.
+  final GameChallenge challenge;
+
+  /// Сколько дней длится партия.
+  final int horizonDays;
+
+  /// Код сценария мира для истории и повтора.
+  final String scenarioCode;
+
   /// Сколько дней подряд стабильность на нуле.
   final int lowStabilityDays;
 
@@ -4709,6 +4796,9 @@ class WorldState {
     bool? tutorialDone,
     List<String>? seenHints,
     NationalAmbition? ambition,
+    GameChallenge? challenge,
+    int? horizonDays,
+    String? scenarioCode,
     int? lowStabilityDays,
     GameEnd? gameEnd,
     bool clearGameEnd = false,
@@ -4771,6 +4861,9 @@ class WorldState {
       tutorialDone: tutorialDone ?? this.tutorialDone,
       seenHints: seenHints ?? this.seenHints,
       ambition: ambition ?? this.ambition,
+      challenge: challenge ?? this.challenge,
+      horizonDays: horizonDays ?? this.horizonDays,
+      scenarioCode: scenarioCode ?? this.scenarioCode,
       lowStabilityDays: lowStabilityDays ?? this.lowStabilityDays,
       gameEnd: clearGameEnd ? null : gameEnd ?? this.gameEnd,
       gameEndAcknowledged: gameEndAcknowledged ?? this.gameEndAcknowledged,
@@ -4827,6 +4920,9 @@ class WorldState {
     'tutorialDone': tutorialDone,
     'seenHints': seenHints,
     'ambition': ambition.code,
+    'challenge': challenge.code,
+    'horizonDays': horizonDays,
+    'scenarioCode': scenarioCode,
     'lowStabilityDays': lowStabilityDays,
     'gameEnd': gameEnd?.toJson(),
     'gameEndAcknowledged': gameEndAcknowledged,
@@ -5331,6 +5427,11 @@ class WorldState {
       ambition:
           NationalAmbition.fromCode(json['ambition']?.toString()) ??
           NationalAmbition.survival,
+      challenge:
+          GameChallenge.fromCode(json['challenge']?.toString()) ??
+          GameChallenge.none,
+      horizonDays: _asInt(json['horizonDays'], 1825).clamp(365, 3650).toInt(),
+      scenarioCode: json['scenarioCode']?.toString() ?? 'standard',
       lowStabilityDays: _asInt(json['lowStabilityDays']),
       gameEnd: gameEnd,
       gameEndAcknowledged: json['gameEndAcknowledged'] == true,

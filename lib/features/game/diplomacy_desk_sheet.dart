@@ -11,12 +11,14 @@ Future<void> showDiplomacyDesk(
   BuildContext context, {
   required GameController controller,
   ValueChanged<String>? onOpenCountry,
+  VoidCallback? onOpenIntel,
 }) {
   return showFullScreenPage<void>(
     context,
     (_) => DiplomacyDeskSheet(
       controller: controller,
       onOpenCountry: onOpenCountry,
+      onOpenIntel: onOpenIntel,
     ),
   );
 }
@@ -28,10 +30,12 @@ class DiplomacyDeskSheet extends StatefulWidget {
     super.key,
     required this.controller,
     this.onOpenCountry,
+    this.onOpenIntel,
   });
 
   final GameController controller;
   final ValueChanged<String>? onOpenCountry;
+  final VoidCallback? onOpenIntel;
 
   @override
   State<DiplomacyDeskSheet> createState() => _DiplomacyDeskSheetState();
@@ -148,6 +152,12 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                             fontSize: 11,
                           ),
                         ),
+                        if (widget.onOpenIntel != null)
+                          IconButton(
+                            tooltip: 'Разведка',
+                            onPressed: widget.onOpenIntel,
+                            icon: const Icon(Icons.radar),
+                          ),
                         IconButton(
                           tooltip: 'Сводка',
                           onPressed: () => showFullScreenPage<void>(
@@ -342,7 +352,7 @@ class _StatusTag extends StatelessWidget {
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(label, style: TextStyle(fontSize: 9, color: color)),
+      child: Text(label, style: TextStyle(fontSize: 11, color: color)),
     );
   }
 }

@@ -38,9 +38,16 @@ const double tensionMinConcentration = 1.5;
 /// Сколько дней между предупреждениями одной и той же стране.
 const int troopWarningCooldownDays = 14;
 
+/// Общий лимит писем игроку: даже разные соседи не должны присылать
+/// требования каждый день.
+const int troopWarningGlobalCooldownDays = 3;
+
 /// Сколько дней между новостями о напряжённости между странами ИИ.
 /// Сводка не должна превращаться в ежедневную ленту тревог.
 const int aiTensionNewsCooldownDays = 180;
+
+/// Общий лимит новостей о напряжённости в мире.
+const int aiTensionGlobalCooldownDays = 30;
 
 /// Какая доля войск уходит с границы при отводе.
 const double withdrawShare = 0.7;
@@ -469,6 +476,11 @@ WorldState maybeWarnPlayer(
   if (last != null && state.day - last < troopWarningCooldownDays) {
     return state;
   }
+  final globalLast = state.warningDays['troop-warning-global'];
+  if (globalLast != null &&
+      state.day - globalLast < troopWarningGlobalCooldownDays) {
+    return state;
+  }
 
   final share = (tension.share * 100).round();
   final countryMobilization = country.mobilization;
@@ -496,7 +508,13 @@ WorldState maybeWarnPlayer(
     text: text,
   );
   final next = enqueueNote(
-    state.copyWith(warningDays: {...state.warningDays, key: state.day}),
+    state.copyWith(
+      warningDays: {
+        ...state.warningDays,
+        key: state.day,
+        'troop-warning-global': state.day,
+      },
+    ),
     note,
   );
   return _withNews(
@@ -517,8 +535,17 @@ WorldState _noteAiTension(
   if (last != null && state.day - last < aiTensionNewsCooldownDays) {
     return state;
   }
+  final globalLast = state.warningDays['ai-tension-global'];
+  if (globalLast != null &&
+      state.day - globalLast < aiTensionGlobalCooldownDays) {
+    return state;
+  }
   final next = state.copyWith(
-    warningDays: {...state.warningDays, key: state.day},
+    warningDays: {
+      ...state.warningDays,
+      key: state.day,
+      'ai-tension-global': state.day,
+    },
   );
   return _withNews(
     _changeRelationBetween(next, countryId, tension.fromId, -3),

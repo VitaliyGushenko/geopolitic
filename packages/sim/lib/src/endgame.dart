@@ -245,6 +245,260 @@ String worldTitleForRank(int rank, int total) {
   return 'Осколок';
 }
 
+class AmbitionSubgoal {
+  const AmbitionSubgoal({
+    required this.label,
+    required this.detail,
+    required this.progress,
+    required this.done,
+  });
+
+  final String label;
+  final String detail;
+
+  /// Прогресс от 0 до 1.
+  final double progress;
+  final bool done;
+}
+
+class AmbitionProgress {
+  const AmbitionProgress({
+    required this.title,
+    required this.percent,
+    required this.subgoals,
+    required this.nextStep,
+    required this.bonus,
+  });
+
+  final String title;
+  final double percent;
+  final List<AmbitionSubgoal> subgoals;
+  final String nextStep;
+  final String bonus;
+
+  bool get complete => percent >= 99.5;
+}
+
+String ambitionBonusLabel(NationalAmbition ambition) {
+  return switch (ambition) {
+    NationalAmbition.survival => 'Выживание: +0,01 стабильности в день.',
+    NationalAmbition.regionalLeader =>
+      'Региональный лидер: +2 к улучшению отношений.',
+    NationalAmbition.greatPower =>
+      'Великая держава: +1 влияние в день в пределах лимита.',
+    NationalAmbition.tradePower => 'Торговая держава: +10% дохода от торговли.',
+  };
+}
+
+AmbitionSubgoal _subgoal(
+  String label,
+  String detail,
+  double progress, {
+  bool? done,
+}) {
+  final value = progress.clamp(0.0, 1.0);
+  return AmbitionSubgoal(
+    label: label,
+    detail: detail,
+    progress: value,
+    done: done ?? value >= 0.999,
+  );
+}
+
+double _rankProgress(int rank, int target) {
+  if (rank <= target) return 1;
+  return (target / rank).clamp(0.0, 0.99);
+}
+
+int _militaryAllianceCount(WorldState state, String countryId) => state.treaties
+    .where(
+      (treaty) =>
+          treaty.involves(countryId) &&
+          treaty.type == TreatyType.militaryAlliance &&
+          treaty.isActiveOn(state.day),
+    )
+    .length;
+
+int _tradeLinkCount(WorldState state, String countryId) {
+  var links = 0;
+  for (final treaty in state.treaties) {
+    if (!treaty.involves(countryId) || !treaty.isActiveOn(state.day)) continue;
+    if (treaty.type == TreatyType.tradeAgreement ||
+        treaty.type == TreatyType.economicUnion) {
+      links += 1;
+    }
+  }
+  for (final alliance in state.alliances) {
+    if (alliance.type == AllianceType.trade && alliance.involves(countryId)) {
+      links += 2;
+    }
+  }
+  return links;
+}
+
+AmbitionProgress ambitionProgress(WorldState state, WorldRanking ranking) {
+  final country = state.player;
+  final score = ranking.scoreOf(country.id);
+  final hasRegions = state.regions.values.any(
+    (region) => region.ownerId == country.id,
+  );
+  final owned = state.regions.values
+      .where((region) => region.ownerId == country.id)
+      .toList(growable: false);
+  final averageUnrest = owned.isEmpty
+      ? 100.0
+      : owned.fold<double>(0, (sum, region) => sum + region.unrest) /
+            owned.length;
+  final capital = state.regions[country.capitalRegionId];
+  final capitalHeld = capital != null && capital.controllerId == country.id;
+  final debtProgress = 1 - ((country.debtRatio - 1).clamp(0.0, 1.0)).toDouble();
+  final stabilityProgress = country.stability / 50;
+  final economy = score?.economy ?? 0;
+  final military = score?.military ?? 0;
+  final continent = country.continent;
+  final regional = ranking.entries
+      .where((entry) {
+        final other = state.countries[entry.countryId];
+        return other != null &&
+            (continent.isEmpty || other.continent == continent);
+      })
+      .toList(growable: false);
+  var regionalRank = regional.length;
+  for (var index = 0; index < regional.length; index += 1) {
+    if (regional[index].countryId == country.id) {
+      regionalRank = index + 1;
+      break;
+    }
+  }
+  final worldRank = score?.rank ?? ranking.total;
+
+  final List<AmbitionSubgoal> subgoals;
+  switch (state.ambition) {
+    case NationalAmbition.survival:
+      subgoals = [
+        _subgoal(
+          'Государство существует',
+          hasRegions ? 'Регионы под контролем' : 'Потеряны все регионы',
+          hasRegions ? 1 : 0,
+        ),
+        _subgoal(
+          'Стабильность не ниже 50',
+          '${country.stability.toStringAsFixed(0)} / 50',
+          stabilityProgress,
+        ),
+        _subgoal(
+          'Долг не выше 100% ВВП',
+          '${(country.debtRatio * 100).toStringAsFixed(0)}% ВВП',
+          debtProgress,
+        ),
+        _subgoal(
+          'Столица под контролем',
+          capitalHeld ? 'Столица удержана' : 'Столица потеряна',
+          capitalHeld ? 1 : 0,
+        ),
+      ];
+    case NationalAmbition.regionalLeader:
+      subgoals = [
+        _subgoal(
+          'Топ-3 на континенте',
+          'Место $regionalRank из ${regional.length}',
+          _rankProgress(regionalRank, 3),
+        ),
+        _subgoal(
+          'Экономика: 70-й процентиль',
+          '${economy.toStringAsFixed(0)} / 70',
+          economy / 70,
+        ),
+        _subgoal(
+          'Армия: 60-й процентиль',
+          '${military.toStringAsFixed(0)} / 60',
+          military / 60,
+        ),
+        _subgoal(
+          'Два военных союза',
+          '${_militaryAllianceCount(state, country.id)} / 2',
+          _militaryAllianceCount(state, country.id) / 2,
+        ),
+      ];
+    case NationalAmbition.greatPower:
+      subgoals = [
+        _subgoal(
+          'Топ-10 мира',
+          'Место $worldRank из ${ranking.total}',
+          _rankProgress(worldRank, 10),
+        ),
+        _subgoal(
+          'Экономика: 90-й процентиль',
+          '${economy.toStringAsFixed(0)} / 90',
+          economy / 90,
+        ),
+        _subgoal(
+          'Армия: 80-й процентиль',
+          '${military.toStringAsFixed(0)} / 80',
+          military / 80,
+        ),
+        _subgoal(
+          'Технологии 8.0',
+          '${country.tech.toStringAsFixed(1)} / 8.0',
+          country.tech / 8,
+        ),
+        _subgoal(
+          'Стабильность 60',
+          '${country.stability.toStringAsFixed(0)} / 60',
+          country.stability / 60,
+        ),
+      ];
+    case NationalAmbition.tradePower:
+      final tradeLinks = _tradeLinkCount(state, country.id);
+      final tradeAlliances = state.alliances
+          .where(
+            (alliance) =>
+                alliance.type == AllianceType.trade &&
+                alliance.involves(country.id),
+          )
+          .length;
+      subgoals = [
+        _subgoal(
+          'Экономика: 80-й процентиль',
+          '${economy.toStringAsFixed(0)} / 80',
+          economy / 80,
+        ),
+        _subgoal('Три торговые связи', '$tradeLinks / 3', tradeLinks / 3),
+        _subgoal(
+          'Торговый союз',
+          '$tradeAlliances / 1',
+          tradeAlliances.toDouble(),
+        ),
+        _subgoal(
+          'Стабильность 60',
+          '${country.stability.toStringAsFixed(0)} / 60',
+          country.stability / 60,
+        ),
+        _subgoal(
+          'Недовольство не выше 55%',
+          '${averageUnrest.toStringAsFixed(0)}% / 55%',
+          (100 - averageUnrest) / 45,
+        ),
+      ];
+  }
+
+  final percent =
+      subgoals.fold<double>(0, (sum, goal) => sum + goal.progress) /
+      subgoals.length *
+      100;
+  final weakest = subgoals.reduce((a, b) => a.progress <= b.progress ? a : b);
+  final nextStep = weakest.done
+      ? 'Цель выполнена. Можно продолжать или подвести итоги.'
+      : 'Следующий шаг: ${weakest.label.toLowerCase()}. ${weakest.detail}.';
+  return AmbitionProgress(
+    title: state.ambition.label,
+    percent: percent,
+    subgoals: subgoals,
+    nextStep: nextStep,
+    bonus: ambitionBonusLabel(state.ambition),
+  );
+}
+
 AmbitionResult evaluateAmbition(WorldState state, WorldRanking ranking) {
   final country = state.player;
   final playerScore = ranking.scoreOf(country.id);
@@ -374,7 +628,7 @@ WorldState updateGameEnd(WorldState state) {
   if (lowDays >= 30) {
     return endGame(next, GameEndReason.coup);
   }
-  if (next.day >= 1825) {
+  if (next.day >= next.horizonDays) {
     return endGame(next, GameEndReason.timeLimit);
   }
   return next;

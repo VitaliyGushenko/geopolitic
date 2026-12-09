@@ -5,10 +5,9 @@ import 'package:geopolitica/features/common/app_colors.dart';
 /// и на экране экономики, чтобы ключевое действие всегда было в одном месте.
 enum GameSection {
   map('Карта', Icons.public),
-  economy('Экономика', Icons.account_balance_outlined),
+  country('Страна', Icons.flag_outlined),
   diplomacy('Дипломатия', Icons.handshake_outlined),
   war('Война', Icons.military_tech_outlined),
-  intel('Разведка', Icons.radar),
   world('Мир', Icons.travel_explore);
 
   const GameSection(this.label, this.icon);
@@ -163,7 +162,7 @@ class InboxButton extends StatelessWidget {
                   count > 9 ? '9+' : '$count',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 9,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                     height: 1.2,
                   ),

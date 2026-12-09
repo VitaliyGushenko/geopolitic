@@ -92,8 +92,7 @@ class _NegotiationDialogState extends State<_NegotiationDialog> {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   value: _liftSanctions,
-                  onChanged: (value) =>
-                      setState(() => _liftSanctions = value),
+                  onChanged: (value) => setState(() => _liftSanctions = value),
                   title: const Text('Снять санкции'),
                   subtitle: const Text(
                     'Включить отмену ваших санкций в пакетное предложение.',
@@ -126,7 +125,7 @@ class _NegotiationDialogState extends State<_NegotiationDialog> {
                           color: factor.weight >= 0
                               ? const Color(0xFF1E8E5A)
                               : const Color(0xFFC0392B),
-                          fontSize: 10,
+                          fontSize: 11,
                         ),
                       ),
                   ],

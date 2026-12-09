@@ -32,6 +32,8 @@ class WorldFactory {
     AiDifficulty difficulty = AiDifficulty.normal,
     NationalAmbition ambition = NationalAmbition.survival,
     WorldScenario scenario = WorldScenario.standard,
+    GameChallenge challenge = GameChallenge.none,
+    int? horizonDays,
     int? seed,
   }) {
     final effectiveSeed = seed ?? 20271231;
@@ -114,9 +116,11 @@ class WorldFactory {
         sectorShares: _sectorSharesFor(country.id, gdpPerCapita),
         inflation: (2 + (100 - stability) * 0.12).clamp(1.0, 25.0),
         unemployment: (5 + (100 - stability) * 0.15).clamp(3.0, 30.0),
-        inequality: (0.25 + (100 - stability) * 0.002 +
-                (gdpPerCapita < 5000 ? 0.15 : 0))
-            .clamp(0.15, 0.75),
+        inequality:
+            (0.25 +
+                    (100 - stability) * 0.002 +
+                    (gdpPerCapita < 5000 ? 0.15 : 0))
+                .clamp(0.15, 0.75),
         researchFocus: ResearchFocus.balanced,
         reputation: 50,
         partySupport: partySupport,
@@ -150,8 +154,7 @@ class WorldFactory {
               0.0,
               100.0,
             )
-          : (country.infrastructure * 0.25 +
-                    profile.urbanization * 100 * 0.75)
+          : (country.infrastructure * 0.25 + profile.urbanization * 100 * 0.75)
                 .clamp(0.0, 100.0);
       regions[region.id] = RegionState(
         id: region.id,
@@ -202,9 +205,12 @@ class WorldFactory {
       aiDifficulty: difficulty,
       tutorialDone: false,
       ambition: ambition,
+      challenge: challenge,
+      horizonDays: horizonDays ?? challenge.horizonDays,
+      scenarioCode: scenario.name,
     );
     final seeded = refineAiProfiles(seedInitialAlliances(state));
-    return _applyScenario(seeded, scenario);
+    return _applyChallenge(_applyScenario(seeded, scenario), challenge);
   }
 
   static Map<String, double> _sectorSharesFor(
@@ -246,9 +252,7 @@ class WorldFactory {
     });
   }
 
-  static Map<String, double> _normalizedShares(
-    Map<String, double> raw,
-  ) {
+  static Map<String, double> _normalizedShares(Map<String, double> raw) {
     final total = raw.values.fold<double>(0, (sum, value) => sum + value);
     if (total <= 0) return raw;
     return {
@@ -268,7 +272,8 @@ class WorldFactory {
       PoliticalParty.business.code: 22 + (gdpPerCapita / 5000).clamp(0, 12),
       PoliticalParty.social.code: 22 + socialShare * 60,
       PoliticalParty.regional.code: 18 + (100 - stability) * 0.08,
-      PoliticalParty.green.code: 8 +
+      PoliticalParty.green.code:
+          8 +
           (government == GovernmentType.democracy ? 6 : 0) +
           (gdpPerCapita / 8000).clamp(0, 8),
     };
@@ -383,6 +388,89 @@ class WorldFactory {
       countries: countries,
       relations: relations,
       regions: regions,
+    );
+  }
+
+  static WorldState _applyChallenge(WorldState state, GameChallenge challenge) {
+    if (challenge == GameChallenge.none ||
+        challenge == GameChallenge.smallPower ||
+        challenge == GameChallenge.pacifist ||
+        challenge == GameChallenge.shortShift ||
+        challenge == GameChallenge.marathon) {
+      return state;
+    }
+
+    final playerId = state.playerCountryId;
+    final player = state.player;
+    final countries = <String, CountryState>{...state.countries};
+    final relations = <String, int>{...state.relations};
+    final alliances = [...state.alliances];
+    final sanctions = [...state.sanctions];
+    final ranked =
+        state.countries.values
+            .where(
+              (country) =>
+                  country.id != playerId &&
+                  country.sovereign &&
+                  !country.collapsed,
+            )
+            .toList(growable: false)
+          ..sort((a, b) => b.gdp.compareTo(a.gdp));
+
+    switch (challenge) {
+      case GameChallenge.debtLoop:
+        countries[playerId] = player.copyWith(
+          debt: player.gdp * 1.2,
+          treasury: math.max(0, player.treasury * 0.3),
+        );
+        break;
+      case GameChallenge.isolation:
+        for (final country in ranked.take(10)) {
+          relations[relationKey(playerId, country.id)] = -35;
+        }
+        alliances.removeWhere((alliance) => alliance.involves(playerId));
+        break;
+      case GameChallenge.armsRace:
+        for (final entry in countries.entries) {
+          final country = entry.value;
+          final extra = entry.key == playerId ? 0.02 : 0.012;
+          countries[entry.key] = country.copyWith(
+            militaryShare: (country.militaryShare + extra).clamp(0.01, 0.12),
+            army: country.army * 1.12,
+          );
+        }
+        for (final country in ranked.take(6)) {
+          final key = relationKey(playerId, country.id);
+          relations[key] = (relationBetween(state, playerId, country.id) - 12)
+              .clamp(-100, 100);
+        }
+        break;
+      case GameChallenge.underSanctions:
+        for (final country in ranked.take(5)) {
+          sanctions.add(
+            Sanction(
+              senderId: country.id,
+              targetId: playerId,
+              startDay: 0,
+              expiresDay: 365,
+              severity: 2,
+            ),
+          );
+        }
+        break;
+      case GameChallenge.none:
+      case GameChallenge.smallPower:
+      case GameChallenge.pacifist:
+      case GameChallenge.shortShift:
+      case GameChallenge.marathon:
+        break;
+    }
+
+    return state.copyWith(
+      countries: countries,
+      relations: relations,
+      alliances: alliances,
+      sanctions: sanctions,
     );
   }
 
@@ -542,24 +630,24 @@ class WorldFactory {
     for (final country in countries.values) {
       final exports = resourceExports(country.id).toList(growable: false);
       if (exports.isEmpty) continue;
-      final owned =
-          regions.values
-              .where((region) => region.ownerId == country.id)
-              .toList(growable: false);
+      final owned = regions.values
+          .where((region) => region.ownerId == country.id)
+          .toList(growable: false);
       if (owned.isEmpty) continue;
       final used = <String>{};
       for (final kind in exports) {
-        final candidates = owned
-            .where((region) => !used.contains(region.id))
-            .toList(growable: false)
-          ..sort((a, b) {
-            final byScore = _resourceScore(
-              b,
-              kind,
-            ).compareTo(_resourceScore(a, kind));
-            if (byScore != 0) return byScore;
-            return a.id.compareTo(b.id);
-          });
+        final candidates =
+            owned
+                .where((region) => !used.contains(region.id))
+                .toList(growable: false)
+              ..sort((a, b) {
+                final byScore = _resourceScore(
+                  b,
+                  kind,
+                ).compareTo(_resourceScore(a, kind));
+                if (byScore != 0) return byScore;
+                return a.id.compareTo(b.id);
+              });
         if (candidates.isEmpty) break;
         final region = candidates.first;
         used.add(region.id);
@@ -629,7 +717,8 @@ class WorldFactory {
           final neighbor = regions[neighborId];
           return neighbor != null && neighbor.ownerId != country.id;
         });
-        final weight = math.max(0.01, region.population) *
+        final weight =
+            math.max(0.01, region.population) *
             (region.isCapital ? 0.7 : 1.0) *
             (region.isPort ? 0.9 : 1.0) *
             (bordersOther ? 2.0 : 1.0);

@@ -2,11 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
+import 'features/about/about_dialog.dart';
 import 'features/map/map_screen.dart';
+import 'features/meta/meta_progress_sheet.dart';
 import 'features/settings/settings_dialog.dart';
 import 'features/tutorial/tutorial_dialog.dart';
 import 'features/updates/update_page.dart';
 import 'services/game/save_repository.dart';
+import 'services/game/seed_code.dart';
 import 'services/game/world_factory.dart';
 import 'services/settings/app_settings.dart';
 import 'services/update/update_models.dart';
@@ -72,57 +75,69 @@ class GeopoliticaApp extends StatelessWidget {
                 .apply(bodyColor: AppColors.text, displayColor: AppColors.text),
             filledButtonTheme: FilledButtonThemeData(
               style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 34),
+                minimumSize: const Size(0, 40),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 6,
                 ),
                 visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.padded,
                 textStyle: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             outlinedButtonTheme: OutlinedButtonThemeData(
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 34),
+                minimumSize: const Size(0, 40),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 6,
                 ),
                 visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.padded,
                 textStyle: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             textButtonTheme: TextButtonThemeData(
               style: TextButton.styleFrom(
-                minimumSize: const Size(0, 30),
+                minimumSize: const Size(0, 36),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 4,
                 ),
                 visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.padded,
                 textStyle: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             iconButtonTheme: IconButtonThemeData(
               style: IconButton.styleFrom(
-                minimumSize: const Size(34, 34),
+                minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.all(6),
                 visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.padded,
               ),
             ),
+            pageTransitionsTheme: AppSettings.instance.reduceMotion
+                ? const PageTransitionsTheme(
+                    builders: {
+                      TargetPlatform.android: _NoTransitionsBuilder(),
+                      TargetPlatform.iOS: _NoTransitionsBuilder(),
+                      TargetPlatform.macOS: _NoTransitionsBuilder(),
+                      TargetPlatform.windows: _NoTransitionsBuilder(),
+                      TargetPlatform.linux: _NoTransitionsBuilder(),
+                      TargetPlatform.fuchsia: _NoTransitionsBuilder(),
+                    },
+                  )
+                : null,
             chipTheme: ChipThemeData(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               labelStyle: TextStyle(fontSize: 11, color: AppColors.text),
@@ -186,6 +201,9 @@ class GeopoliticaApp extends StatelessWidget {
             final systemScale = media.textScaler.scale(1);
             return MediaQuery(
               data: media.copyWith(
+                disableAnimations:
+                    media.disableAnimations ||
+                    AppSettings.instance.reduceMotion,
                 textScaler: TextScaler.linear(
                   (systemScale * AppSettings.instance.textScale).clamp(
                     1.0,
@@ -216,8 +234,11 @@ class _HomePageState extends State<HomePage> {
   AppVersion? _version;
   bool _hasAutosave = false;
   List<SaveSlotInfo?> _slotInfos = const [];
+  final TextEditingController _seedController = TextEditingController();
   sim.AiDifficulty _difficulty = sim.AiDifficulty.normal;
   WorldScenario _scenario = WorldScenario.standard;
+  sim.GameChallenge _challenge = sim.GameChallenge.none;
+  int _horizonDays = 1825;
 
   @override
   void initState() {
@@ -274,14 +295,21 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _updates.dispose();
+    _seedController.dispose();
     super.dispose();
   }
 
   Future<void> _openMap() async {
+    final seed = SeedCode.decode(_seedController.text);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            MapScreen(aiDifficulty: _difficulty, scenario: _scenario),
+        builder: (_) => MapScreen(
+          aiDifficulty: _difficulty,
+          scenario: _scenario,
+          challenge: _challenge,
+          horizonDays: _horizonDays,
+          seed: seed,
+        ),
       ),
     );
     await _refreshSaves();
@@ -508,6 +536,7 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<WorldScenario>(
+            key: ValueKey(_scenario),
             initialValue: _scenario,
             decoration: const InputDecoration(
               labelText: 'Сценарий мира',
@@ -522,6 +551,78 @@ class _HomePageState extends State<HomePage> {
             onChanged: (value) {
               if (value != null) setState(() => _scenario = value);
             },
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<sim.GameChallenge>(
+            key: ValueKey(_challenge),
+            initialValue: _challenge,
+            decoration: const InputDecoration(
+              labelText: 'Испытание',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(14)),
+              ),
+            ),
+            items: [
+              for (final challenge in sim.GameChallenge.values)
+                DropdownMenuItem(
+                  value: challenge,
+                  child: Text(challenge.label),
+                ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() {
+                _challenge = value;
+                _horizonDays = value.horizonDays;
+              });
+            },
+          ),
+          if (_challenge != sim.GameChallenge.none)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _challenge.description,
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.6),
+                  fontSize: 12,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<int>(
+            key: ValueKey(_horizonDays),
+            initialValue: _horizonDays,
+            decoration: const InputDecoration(
+              labelText: 'Длина партии',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(14)),
+              ),
+            ),
+            items: const [
+              DropdownMenuItem(value: 365, child: Text('1 год — 365 дней')),
+              DropdownMenuItem(value: 1825, child: Text('5 лет — 1825 дней')),
+              DropdownMenuItem(value: 3650, child: Text('10 лет — 3650 дней')),
+            ],
+            onChanged:
+                _challenge == sim.GameChallenge.shortShift ||
+                    _challenge == sim.GameChallenge.marathon
+                ? null
+                : (value) {
+                    if (value != null) setState(() => _horizonDays = value);
+                  },
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _seedController,
+            decoration: const InputDecoration(
+              labelText: 'Код мира (необязательно)',
+              hintText: 'например, 2E7X9K',
+              helperText: 'Один и тот же код — один и тот же мир.',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(14)),
+              ),
+            ),
           ),
           const SizedBox(height: 20),
           if (_hasAutosave) ...[
@@ -566,6 +667,36 @@ class _HomePageState extends State<HomePage> {
             onPressed: () => showSettingsDialog(context),
             icon: const Icon(Icons.tune),
             label: const Text('Настройки'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => showMetaProgress(
+              context,
+              onReplaySeed: (code) {
+                _seedController.text = code;
+                _openMap();
+              },
+            ),
+            icon: const Icon(Icons.emoji_events_outlined),
+            label: const Text('История и достижения'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => showAboutGame(context),
+            icon: const Icon(Icons.info_outline),
+            label: const Text('О игре и кредиты'),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
               shape: RoundedRectangleBorder(
@@ -662,7 +793,7 @@ class _HomePageState extends State<HomePage> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: AppColors.text.withValues(alpha: 0.45),
-                          fontSize: 10,
+                          fontSize: 11,
                         ),
                       ),
                     ],
@@ -713,7 +844,7 @@ class _HomePageState extends State<HomePage> {
             '• 2 089 регионов и 249 стран; малые страны объединены;\n'
             '• тап по своей стране — экономика, по чужой — карточка страны;\n'
             '• налоги, расходы, ВВП, долг, стабильность и ход дня;\n'
-            '• дипломатия тратит очки влияния: 5 старт, +3 в день, максимум 10;\n'
+            '• дипломатия тратит очки влияния: 5 старт, +3 в день, максимум 12;\n'
             '• торговые соглашения, пакты, экономические и военные союзы;\n'
             '• санкции, осуждение и гуманитарная помощь;\n'
             '• разведка: 4 операции, шансы, провал, утечка и последствия;\n'
@@ -800,5 +931,20 @@ class _InfoCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _NoTransitionsBuilder extends PageTransitionsBuilder {
+  const _NoTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return child;
   }
 }

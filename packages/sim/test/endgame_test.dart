@@ -189,4 +189,25 @@ void main() {
     expect(acknowledged.gameEnd, isNotNull);
     expect(acknowledged.gameEndAcknowledged, isTrue);
   });
+
+  test('прогресс амбиции считает подцели и бонус', () {
+    final state = endWorld(ambition: NationalAmbition.greatPower);
+    final progress = ambitionProgress(state, buildWorldRanking(state));
+
+    expect(progress.title, 'Великая держава');
+    expect(progress.subgoals.length, 5);
+    expect(progress.percent, inInclusiveRange(0, 100));
+    expect(progress.bonus, contains('влияние'));
+    expect(progress.nextStep, isNotEmpty);
+  });
+
+  test('все амбиции дают корректный прогресс', () {
+    for (final ambition in NationalAmbition.values) {
+      final state = endWorld(ambition: ambition);
+      final progress = ambitionProgress(state, buildWorldRanking(state));
+      expect(progress.subgoals, isNotEmpty);
+      expect(progress.percent, inInclusiveRange(0, 100));
+      expect(progress.nextStep, isNotEmpty);
+    }
+  });
 }

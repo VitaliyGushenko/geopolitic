@@ -255,7 +255,7 @@ class _Info extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.45),
-            fontSize: 10,
+            fontSize: 11,
           ),
         ),
         Text(

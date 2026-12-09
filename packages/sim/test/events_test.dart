@@ -80,17 +80,47 @@ WorldState eventWorld({
 }
 
 void main() {
-  test('в наборе 40 событий с 2–3 выборами и уникальными id', () {
-    expect(gameEvents.length, greaterThanOrEqualTo(40));
-    final ids = gameEvents.map((event) => event.id).toSet();
-    expect(ids, hasLength(gameEvents.length));
-    for (final event in gameEvents) {
+  test('в наборе 80+ событий с 2–3 выборами и уникальными id', () {
+    final allEvents = [
+      ...gameEvents,
+      for (final chain in eventChains)
+        for (final stage in chain.stages) stage.event,
+    ];
+    expect(allEvents.length, greaterThanOrEqualTo(80));
+    final ids = allEvents.map((event) => event.id).toSet();
+    expect(ids, hasLength(allEvents.length));
+    for (final event in allEvents) {
       expect(event.choices.length, inInclusiveRange(2, 3));
       for (final choice in event.choices) {
         expect(choice.label, isNotEmpty);
         expect(choice.description, isNotEmpty);
       }
     }
+  });
+
+  test('контекстные события уважают цель и форму правления', () {
+    final trade = eventWorld(day: 60)
+        .copyWith(ambition: NationalAmbition.tradePower);
+    expect(
+      eligibleEvents(trade, 'AAA').map((event) => event.id),
+      contains('ambition_trade_route'),
+    );
+
+    final monarchy = eventWorld(day: 130);
+    final democracy = monarchy.copyWith(
+      countries: {
+        ...monarchy.countries,
+        'AAA': monarchy.player.copyWith(government: GovernmentType.democracy),
+      },
+    );
+    expect(
+      eligibleEvents(democracy, 'AAA').map((event) => event.id),
+      contains('election_campaign'),
+    );
+    expect(
+      eligibleEvents(monarchy, 'AAA').map((event) => event.id),
+      isNot(contains('election_campaign')),
+    );
   });
 
   test('условные события не выпадают, когда условия не выполнены', () {

@@ -87,6 +87,8 @@ void main() {
     expect(find.text('Война объявлена'), findsOneWidget);
     expect(find.text('Новый союз'), findsOneWidget);
     expect(find.text('СПЕЦИАЛЬНЫЙ ВЫПУСК'), findsOneWidget);
+    expect(find.text('АНАЛИТИКА'), findsOneWidget);
+    expect(find.text('СЛУХИ'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Закрыть'));
     await tester.pumpAndSettle();

@@ -31,7 +31,7 @@ class WarRoomSheet extends StatefulWidget {
 
 enum _WarRoomTab {
   fronts('Фронты', Icons.account_tree_outlined),
-  peace('Мир', Icons.handshake_outlined),
+  peace('Переговоры', Icons.handshake_outlined),
   allies('Союзники', Icons.groups_outlined),
   chronicle('Хроника', Icons.history);
 
@@ -175,6 +175,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
               IconButton(
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.close),
+                tooltip: 'Закрыть',
                 visualDensity: VisualDensity.compact,
               ),
             ],
@@ -326,7 +327,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
           'Цель $progress%',
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.55),
-            fontSize: 10,
+            fontSize: 11,
           ),
         ),
       ],
@@ -417,7 +418,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
             'ВОЕННАЯ СВОДКА',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.42),
-              fontSize: 9,
+              fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.7,
             ),
@@ -497,7 +498,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 10,
+          fontSize: 11,
           color: color,
           fontWeight: FontWeight.w600,
         ),
@@ -575,7 +576,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
                         Text(
                           subtitle,
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             color: AppColors.text.withValues(
                               alpha: enabled ? 0.5 : 0.35,
                             ),
@@ -717,7 +718,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: AppColors.text.withValues(alpha: 0.4),
-                fontSize: 10,
+                fontSize: 11,
               ),
             ),
           const SizedBox(height: 8),
@@ -884,6 +885,96 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
 
   // --- Мир ------------------------------------------------------------------
 
+  Widget _postWarCard(sim.War war) {
+    final playerId = controller.state.playerCountryId;
+    final occupied = controller.state.regions.values
+        .where(
+          (region) =>
+              region.controllerId == playerId && region.ownerId != playerId,
+        )
+        .toList(growable: false);
+    final lost = controller.state.regions.values
+        .where(
+          (region) =>
+              region.ownerId == playerId && region.controllerId != playerId,
+        )
+        .toList(growable: false);
+    final unrest = occupied.isEmpty
+        ? 0.0
+        : occupied.fold<double>(0, (sum, region) => sum + region.unrest) /
+              occupied.length;
+    final destruction = occupied.isEmpty
+        ? 0.0
+        : occupied.fold<double>(0, (sum, region) => sum + region.destruction) /
+              occupied.length;
+    final refugees = occupied.fold<double>(
+      0,
+      (sum, region) => sum + region.refugees,
+    );
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.handyman_outlined,
+                size: 18,
+                color: Color(0xFFB26A00),
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'После войны',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            'Вы контролируете ${occupied.length} оккупированных регионов; '
+            'под оккупацией у вас ${lost.length}.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.68),
+              fontSize: 12,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 16,
+            runSpacing: 6,
+            children: [
+              _PostWarMetric(
+                label: 'Недовольство',
+                value: '${unrest.round()}%',
+              ),
+              _PostWarMetric(
+                label: 'Разрушения',
+                value: '${destruction.round()}%',
+              ),
+              _PostWarMetric(
+                label: 'Беженцы',
+                value: '${_num(refugees, 2)} млн',
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            'После мира регионы потребуют восстановления. '
+            'Гарнизоны и закреплённый контроль снижают риск восстания.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.55),
+              fontSize: 11,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _peaceTab(sim.War war) {
     final playerId = controller.state.playerCountryId;
     final playerIsAttacker = war.isAttackerSide(playerId);
@@ -921,6 +1012,8 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
           best?.$2 ?? 0,
           score,
         ),
+        const SizedBox(height: 12),
+        _postWarCard(war),
         const SizedBox(height: 16),
         _sectionTitle('Предложить условия'),
         _responsiveGrid([
@@ -1288,7 +1381,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
             'Вклад',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1360,7 +1453,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
               'союзники: ${inWar.length - 1}',
               style: TextStyle(
                 color: AppColors.text.withValues(alpha: 0.4),
-                fontSize: 10,
+                fontSize: 11,
               ),
             ),
           ],
@@ -1520,7 +1613,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
             '${_num(battle.defenderLoss, 1)} тыс.',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.5),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
         ],
@@ -1562,7 +1655,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.5),
-                    fontSize: 10,
+                    fontSize: 11,
                   ),
                 ),
               ],
@@ -1610,7 +1703,7 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
             '${movement.remainingDays} дн.',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.5),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
         ],
@@ -1625,6 +1718,33 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
 
 String _num(double value, [int digits = 1]) {
   return value.toStringAsFixed(digits);
+}
+
+class _PostWarMetric extends StatelessWidget {
+  const _PostWarMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$label: ',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.55),
+            fontSize: 11,
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
 }
 
 class _MessageBanner extends StatelessWidget {

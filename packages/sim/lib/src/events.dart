@@ -83,6 +83,13 @@ class GameEvent {
     this.continent = '',
     this.resource,
     this.minTech,
+    this.requiresEnergyImport = false,
+    this.requiresAlliance = false,
+    this.ambition,
+    this.government,
+    this.minCorruption,
+    this.minInflation,
+    this.maxInflation,
   });
 
   final String id;
@@ -106,6 +113,22 @@ class GameEvent {
   final ResourceKind? resource;
 
   final double? minTech;
+
+  /// Событие для страны, которая импортирует энергоносители.
+  final bool requiresEnergyImport;
+
+  /// Событие для страны в военном союзе.
+  final bool requiresAlliance;
+
+  /// Событие только для выбранной национальной цели.
+  final NationalAmbition? ambition;
+
+  /// Событие только для этого типа правления.
+  final GovernmentType? government;
+
+  final double? minCorruption;
+  final double? minInflation;
+  final double? maxInflation;
 }
 
 class EventTrigger {
@@ -1423,6 +1446,661 @@ const List<GameEvent> gameEvents = [
       ),
     ],
   ),
+  GameEvent(
+    id: 'energy_import_shock',
+    title: 'Импорт энергии дорожает',
+    body:
+        'Поставщики подняли цены на энергоносители. Промышленность '
+        'предупреждает о росте издержек, а домохозяйства — о счетах.',
+    type: 'economy',
+    weight: 13,
+    minDay: 14,
+    requiresEnergyImport: true,
+    choices: [
+      EventChoice(
+        label: 'Дотации на топливо',
+        description: 'Поддержать людей и бизнес за счёт казны.',
+        effects: EventEffects(
+          treasuryShare: -0.014,
+          stability: 4,
+          socialShare: 0.004,
+        ),
+      ),
+      EventChoice(
+        label: 'Заключить новый контракт',
+        description: 'Дороже сейчас, зато стабильнее поставки.',
+        effects: EventEffects(
+          treasuryShare: -0.006,
+          relationDelta: 4,
+          infrastructure: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Пережить скачок',
+        description: 'Сохранить бюджет, но люди будут недовольны.',
+        effects: EventEffects(stability: -4, gdpShare: -0.005),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'fuel_smuggling',
+    title: 'Топливный чёрный рынок',
+    body:
+        'Из-за высоких цен вырос контрабандный ввоз топлива. '
+        'Силовики просят расширить полномочия, бизнес — упростить правила.',
+    type: 'security',
+    weight: 8,
+    minDay: 45,
+    requiresEnergyImport: true,
+    choices: [
+      EventChoice(
+        label: 'Ударить по контрабанде',
+        description: 'Больше порядка, меньше серого рынка.',
+        effects: EventEffects(
+          treasuryShare: -0.005,
+          stability: 2,
+          corruption: -3,
+        ),
+      ),
+      EventChoice(
+        label: 'Легализовать параллельный импорт',
+        description: 'Цены ниже, но контроль слабее.',
+        effects: EventEffects(
+          treasuryShare: 0.004,
+          stability: 3,
+          corruption: 3,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'resource_export_boom',
+    title: 'Экспортный бум',
+    body:
+        'Мировые цены на энергоносители выросли. Экспортёры получают '
+        'сверхдоходы, но регионы требуют своей доли.',
+    type: 'economy',
+    weight: 11,
+    minDay: 30,
+    resource: ResourceKind.energy,
+    choices: [
+      EventChoice(
+        label: 'Инвестировать в регионы',
+        description: 'Часть сверхдоходов — в инфраструктуру.',
+        effects: EventEffects(
+          treasuryShare: 0.012,
+          infrastructure: 2,
+          stability: 3,
+        ),
+      ),
+      EventChoice(
+        label: 'Пополнить резервы',
+        description: 'Сберечь деньги на будущее.',
+        effects: EventEffects(treasuryShare: 0.02, debtShare: -0.01),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'metal_price_slump',
+    title: 'Металлы дешевеют',
+    body:
+        'Цены на металлы упали. Горнодобывающие регионы теряют доходы '
+        'и требуют поддержки от центра.',
+    type: 'economy',
+    weight: 10,
+    minDay: 60,
+    resource: ResourceKind.metals,
+    choices: [
+      EventChoice(
+        label: 'Поддержать регионы',
+        description: 'Субсидии сохранят занятость, но ударят по казне.',
+        effects: EventEffects(
+          treasuryShare: -0.012,
+          stability: 3,
+          socialShare: 0.004,
+        ),
+      ),
+      EventChoice(
+        label: 'Дать рынку скорректироваться',
+        description: 'Бюджет в порядке, регионы в напряжении.',
+        effects: EventEffects(stability: -4, gdpShare: -0.006),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'food_export_contract',
+    title: 'Крупный продовольственный контракт',
+    body:
+        'Иностранные покупатели предлагают долгосрочный контракт на поставку '
+        'продовольствия. Условия выгодны, но связывают страну.',
+    type: 'diplomacy',
+    weight: 9,
+    minDay: 45,
+    resource: ResourceKind.food,
+    choices: [
+      EventChoice(
+        label: 'Подписать контракт',
+        description: 'Деньги и влияние, но зависимость от партнёра.',
+        effects: EventEffects(
+          treasuryShare: 0.012,
+          relationDelta: 6,
+          stability: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Оставить рынок открытым',
+        description: 'Гибкость важнее гарантированного дохода.',
+        effects: EventEffects(stability: 1, gdpShare: 0.003),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'water_shortage',
+    title: 'Нехватка воды',
+    body:
+        'Засуха ударила по регионам. Фермеры теряют урожай, города '
+        'вводят ограничения, а соседи спорят о водных источниках.',
+    type: 'disaster',
+    weight: 8,
+    minDay: 30,
+    continent: 'Africa',
+    choices: [
+      EventChoice(
+        label: 'Строить водную инфраструктуру',
+        description: 'Дорого, но надолго.',
+        effects: EventEffects(
+          treasuryShare: -0.015,
+          infrastructure: 3,
+          stability: 2,
+        ),
+      ),
+      EventChoice(
+        label: 'Ввести жёсткие ограничения',
+        description: 'Сэкономить воду, но вызвать недовольство.',
+        effects: EventEffects(stability: -4, gdpShare: -0.004),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'regional_boom',
+    title: 'Регион становится локомотивом',
+    body:
+        'Один из регионов показывает быстрый рост. Местные элиты просят '
+        'больше полномочий и инвестиций.',
+    type: 'economy',
+    weight: 7,
+    minDay: 90,
+    choices: [
+      EventChoice(
+        label: 'Дать региону больше свободы',
+        description: 'Рост ускорится, центр потеряет часть контроля.',
+        effects: EventEffects(gdpShare: 0.006, stability: 2, legitimacy: -2),
+      ),
+      EventChoice(
+        label: 'Забрать доходы в центр',
+        description: 'Больше бюджета, меньше местной поддержки.',
+        effects: EventEffects(treasuryShare: 0.008, stability: -2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'border_incident_context',
+    title: 'Пограничный инцидент',
+    body:
+        'На границе произошла перестрелка. Сосед обвиняет твою страну, '
+        'хотя стороны расходятся в описании событий.',
+    type: 'security',
+    weight: 9,
+    minDay: 60,
+    requiresPeace: true,
+    choices: [
+      EventChoice(
+        label: 'Предложить совместное расследование',
+        description: 'Снизить напряжение и сохранить лицо.',
+        effects: EventEffects(relationDelta: 4, stability: 1),
+      ),
+      EventChoice(
+        label: 'Ответить жёстко',
+        description: 'Показать силу, рискуя эскалацией.',
+        effects: EventEffects(
+          relationDelta: -8,
+          stability: 2,
+          militaryShare: 0.002,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'separatist_rumor',
+    title: 'Слухи о сепаратизме',
+    body:
+        'В регионах распространяются слухи о подготовке отделения. '
+        'Пока это только разговоры, но они быстро набирают силу.',
+    type: 'politics',
+    weight: 8,
+    minDay: 50,
+    maxStability: 55,
+    choices: [
+      EventChoice(
+        label: 'Провести открытые слушания',
+        description: 'Снять напряжение диалогом.',
+        effects: EventEffects(
+          stability: 4,
+          legitimacy: 2,
+          treasuryShare: -0.004,
+        ),
+      ),
+      EventChoice(
+        label: 'Усилить контроль',
+        description: 'Порядок сейчас, недоверие потом.',
+        effects: EventEffects(stability: 2, legitimacy: -3, corruption: 2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'regional_development',
+    title: 'Проект развития регионов',
+    body:
+        'Появилась возможность запустить программу развития отстающих '
+        'регионов. Часть денег придётся взять из других статей.',
+    type: 'economy',
+    weight: 7,
+    minDay: 120,
+    choices: [
+      EventChoice(
+        label: 'Запустить программу',
+        description: 'Долгий эффект для экономики и стабильности.',
+        effects: EventEffects(
+          treasuryShare: -0.018,
+          infrastructure: 3,
+          stability: 2,
+          gdpShare: 0.004,
+        ),
+      ),
+      EventChoice(
+        label: 'Отложить проект',
+        description: 'Сберечь бюджет и вернуться позже.',
+        effects: EventEffects(treasuryShare: 0.005),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'ambition_trade_route',
+    title: 'Новый торговый маршрут',
+    body:
+        'Партнёры предлагают открыть торговый коридор. Это шанс укрепить '
+        'торговую державу, но потребует гарантий и инвестиций.',
+    type: 'diplomacy',
+    weight: 12,
+    minDay: 60,
+    ambition: NationalAmbition.tradePower,
+    choices: [
+      EventChoice(
+        label: 'Вложиться в коридор',
+        description: 'Торговля ускорится, казна понесёт расходы.',
+        effects: EventEffects(
+          treasuryShare: -0.01,
+          gdpShare: 0.008,
+          relationDelta: 5,
+        ),
+      ),
+      EventChoice(
+        label: 'Сохранить бюджет',
+        description: 'Без риска, но и без нового рынка.',
+        effects: EventEffects(stability: 1),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'ambition_great_power_summit',
+    title: 'Саммит великих держав',
+    body:
+        'Тебя приглашают на закрытый саммит. Место за столом даёт влияние, '
+        'но требует твёрдой позиции по спорным вопросам.',
+    type: 'diplomacy',
+    weight: 12,
+    minDay: 120,
+    ambition: NationalAmbition.greatPower,
+    choices: [
+      EventChoice(
+        label: 'Играть на равных',
+        description: 'Влияние и репутация, но возможны конфликты.',
+        effects: EventEffects(influence: 2, relationDelta: -3, legitimacy: 2),
+      ),
+      EventChoice(
+        label: 'Остаться наблюдателем',
+        description: 'Безопасно, но менее заметно.',
+        effects: EventEffects(relationDelta: 2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'ambition_regional_summit',
+    title: 'Региональный саммит',
+    body:
+        'Соседи собираются на региональный саммит. Формат позволяет '
+        'закрепить лидерство на континенте.',
+    type: 'diplomacy',
+    weight: 11,
+    minDay: 90,
+    ambition: NationalAmbition.regionalLeader,
+    choices: [
+      EventChoice(
+        label: 'Взять инициативу',
+        description: 'Больше влияния, больше обязательств.',
+        effects: EventEffects(
+          influence: 2,
+          treasuryShare: -0.006,
+          relationDelta: 4,
+        ),
+      ),
+      EventChoice(
+        label: 'Поддержать общее решение',
+        description: 'Спокойные отношения без лидерства.',
+        effects: EventEffects(relationDelta: 6, stability: 1),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'ambition_survival_aid',
+    title: 'Экстренная внешняя помощь',
+    body:
+        'Страна на грани. Партнёры готовы предоставить помощь, но '
+        'на условиях, которые ограничивают свободу решений.',
+    type: 'economy',
+    weight: 12,
+    minDay: 40,
+    ambition: NationalAmbition.survival,
+    maxStability: 50,
+    choices: [
+      EventChoice(
+        label: 'Принять помощь',
+        description: 'Деньги сейчас, обязательства потом.',
+        effects: EventEffects(
+          treasuryShare: 0.02,
+          stability: 3,
+          legitimacy: -3,
+        ),
+      ),
+      EventChoice(
+        label: 'Отказаться',
+        description: 'Сохранить самостоятельность, но рискнуть.',
+        effects: EventEffects(stability: -2, legitimacy: 3),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'war_refugees',
+    title: 'Поток беженцев',
+    body:
+        'Военные действия выгнали людей из домов. Лагеря переполнены, '
+        'а местные жители требуют ограничить приток.',
+    type: 'war',
+    weight: 12,
+    requiresWar: true,
+    choices: [
+      EventChoice(
+        label: 'Разместить и помочь',
+        description: 'Гуманно, но дорого и социально напряжённо.',
+        effects: EventEffects(
+          treasuryShare: -0.012,
+          stability: -2,
+          legitimacy: 4,
+        ),
+      ),
+      EventChoice(
+        label: 'Закрыть границы',
+        description: 'Меньше расходов, больше критики.',
+        effects: EventEffects(stability: 2, legitimacy: -3),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'war_bonds',
+    title: 'Военные облигации',
+    body:
+        'Для финансирования войны можно выпустить военные облигации. '
+        'Это даст деньги сейчас и нагрузку на бюджет позже.',
+    type: 'economy',
+    weight: 11,
+    minDay: 20,
+    requiresWar: true,
+    choices: [
+      EventChoice(
+        label: 'Выпустить облигации',
+        description: 'Быстрые деньги под будущие проценты.',
+        effects: EventEffects(treasuryShare: 0.02, debtShare: 0.02),
+      ),
+      EventChoice(
+        label: 'Повысить налоги',
+        description: 'Без долга, но с недовольством.',
+        effects: EventEffects(
+          treasuryShare: 0.012,
+          taxRate: 0.005,
+          stability: -4,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'war_peace_protest',
+    title: 'Требования мира',
+    body:
+        'Усталость от войны растёт. На улицах требуют переговоров, '
+        'а командование настаивает на продолжении.',
+    type: 'politics',
+    weight: 11,
+    requiresWar: true,
+    maxStability: 55,
+    choices: [
+      EventChoice(
+        label: 'Начать переговоры',
+        description: 'Снизить напряжение и искать мир.',
+        effects: EventEffects(stability: 5, legitimacy: 2),
+      ),
+      EventChoice(
+        label: 'Продолжить войну',
+        description: 'Сохранить курс, но подавить протест.',
+        effects: EventEffects(stability: -5, legitimacy: -2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'post_war_reconstruction',
+    title: 'Восстановление после войны',
+    body:
+        'Разрушенные регионы ждут восстановления. Без инвестиций '
+        'недовольство вернётся быстрее, чем экономика.',
+    type: 'economy',
+    weight: 10,
+    minDay: 180,
+    requiresPeace: true,
+    choices: [
+      EventChoice(
+        label: 'Большая программа восстановления',
+        description: 'Дорого, но стабилизирует страну.',
+        effects: EventEffects(
+          treasuryShare: -0.02,
+          infrastructure: 3,
+          stability: 3,
+          gdpShare: 0.004,
+        ),
+      ),
+      EventChoice(
+        label: 'Постепенное восстановление',
+        description: 'Экономия бюджета, медленный эффект.',
+        effects: EventEffects(
+          treasuryShare: -0.008,
+          infrastructure: 1,
+          stability: 1,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'veterans_pension',
+    title: 'Пенсии ветеранам',
+    body:
+        'Ветераны требуют обещанных выплат. Отказ ударит по поддержке '
+        'силовиков и патриотических групп.',
+    type: 'politics',
+    weight: 9,
+    minDay: 240,
+    requiresPeace: true,
+    choices: [
+      EventChoice(
+        label: 'Выплатить полностью',
+        description: 'Дорого, но армия и общество довольны.',
+        effects: EventEffects(
+          treasuryShare: -0.012,
+          stability: 3,
+          eliteSupport: 3,
+        ),
+      ),
+      EventChoice(
+        label: 'Отложить выплаты',
+        description: 'Сберечь бюджет, но потерять доверие силовиков.',
+        effects: EventEffects(stability: -2, eliteSupport: -4),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'election_campaign',
+    title: 'Предвыборная кампания',
+    body:
+        'До выборов осталось немного. Штабы предлагают разные стратегии: '
+        'мобилизовать сторонников или купить элиты.',
+    type: 'politics',
+    weight: 10,
+    minDay: 120,
+    requiresPeace: true,
+    government: GovernmentType.democracy,
+    choices: [
+      EventChoice(
+        label: 'Кампания для людей',
+        description: 'Дорого, но легитимно.',
+        effects: EventEffects(
+          treasuryShare: -0.01,
+          legitimacy: 4,
+          stability: 2,
+        ),
+      ),
+      EventChoice(
+        label: 'Договориться с элитами',
+        description: 'Дешевле, но грязнее.',
+        effects: EventEffects(
+          treasuryShare: -0.004,
+          eliteSupport: 4,
+          corruption: 3,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'coalition_crisis',
+    title: 'Кризис коалиции',
+    body:
+        'Партнёры по коалиции угрожают выйти. Компромисс возможен, '
+        'но потребует уступок по бюджету.',
+    type: 'politics',
+    weight: 8,
+    minDay: 150,
+    government: GovernmentType.hybrid,
+    choices: [
+      EventChoice(
+        label: 'Пойти на компромисс',
+        description: 'Сохранить коалицию ценой расходов.',
+        effects: EventEffects(
+          treasuryShare: -0.008,
+          stability: 3,
+          legitimacy: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Распустить коалицию',
+        description: 'Свобода решений, но политическая турбулентность.',
+        effects: EventEffects(stability: -4, legitimacy: -2, eliteSupport: -2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'corruption_investigation',
+    title: 'Антикоррупционное расследование',
+    body:
+        'Журналисты нашли схемы в госзакупках. Общество требует наказать '
+        'виновных, элиты просят не торопиться.',
+    type: 'politics',
+    weight: 9,
+    minDay: 60,
+    minCorruption: 45,
+    choices: [
+      EventChoice(
+        label: 'Показательное расследование',
+        description: 'Удар по коррупции, напряжение с элитами.',
+        effects: EventEffects(corruption: -6, legitimacy: 4, eliteSupport: -3),
+      ),
+      EventChoice(
+        label: 'Замять дело',
+        description: 'Элиты спокойны, общество возмущено.',
+        effects: EventEffects(corruption: 3, legitimacy: -4, stability: -2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'street_protests',
+    title: 'Уличные протесты',
+    body:
+        'Недовольство вышло на улицы. Часть общества требует отставок, '
+        'другая — жёсткого порядка.',
+    type: 'politics',
+    weight: 10,
+    minDay: 30,
+    maxStability: 40,
+    choices: [
+      EventChoice(
+        label: 'Диалог и уступки',
+        description: 'Снизить напряжение, потратив бюджет.',
+        effects: EventEffects(
+          treasuryShare: -0.01,
+          stability: 5,
+          legitimacy: 2,
+        ),
+      ),
+      EventChoice(
+        label: 'Разогнать протесты',
+        description: 'Порядок сейчас, недоверие потом.',
+        effects: EventEffects(stability: 2, legitimacy: -4, corruption: 2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'alliance_summit',
+    title: 'Саммит союзников',
+    body:
+        'Союзники предлагают совместную программу. Участие укрепит блок, '
+        'но потребует взносов и обязательств.',
+    type: 'diplomacy',
+    weight: 9,
+    minDay: 100,
+    requiresPeace: true,
+    requiresAlliance: true,
+    choices: [
+      EventChoice(
+        label: 'Поддержать программу',
+        description: 'Крепче союз, больше расходов.',
+        effects: EventEffects(
+          treasuryShare: -0.008,
+          relationDelta: 6,
+          influence: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Сохранить дистанцию',
+        description: 'Меньше обязательств, прохладнее отношения.',
+        effects: EventEffects(relationDelta: -3, stability: 1),
+      ),
+    ],
+  ),
 ];
 
 class ChainStage {
@@ -1869,6 +2547,40 @@ List<GameEvent> eligibleEvents(WorldState state, String countryId) {
         }
         if (event.minDebtRatio != null &&
             country.debtRatio < event.minDebtRatio!) {
+          return false;
+        }
+        if (event.requiresEnergyImport &&
+            !resourceImports(
+              countryId,
+              state: state,
+            ).contains(ResourceKind.energy)) {
+          return false;
+        }
+        if (event.requiresAlliance &&
+            !state.alliances.any(
+              (alliance) =>
+                  alliance.type == AllianceType.military &&
+                  alliance.involves(countryId),
+            )) {
+          return false;
+        }
+        if (event.ambition != null && state.ambition != event.ambition) {
+          return false;
+        }
+        if (event.government != null &&
+            country.government != event.government) {
+          return false;
+        }
+        if (event.minCorruption != null &&
+            country.corruption < event.minCorruption!) {
+          return false;
+        }
+        if (event.minInflation != null &&
+            country.inflation < event.minInflation!) {
+          return false;
+        }
+        if (event.maxInflation != null &&
+            country.inflation > event.maxInflation!) {
           return false;
         }
         return true;

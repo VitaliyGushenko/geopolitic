@@ -350,7 +350,7 @@ class _WorldDashboardTabState extends State<WorldDashboardTab> {
                         '${item.day + 1} дн.',
                         style: TextStyle(
                           color: AppColors.text.withValues(alpha: 0.35),
-                          fontSize: 10,
+                          fontSize: 11,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -409,7 +409,7 @@ class _StatCard extends StatelessWidget {
             label,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 9,
+              fontSize: 11,
             ),
           ),
         ],

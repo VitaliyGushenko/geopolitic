@@ -4,9 +4,11 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/settings/app_settings.dart';
 import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
 import '../common/format.dart';
+import '../common/leader_monogram.dart';
 import '../common/labels.dart';
 import '../common/ui_kit.dart';
 import '../diplomacy/official_letter_dialog.dart';
@@ -145,12 +147,20 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: AppColors.text.withValues(alpha: 0.42),
-                                fontSize: 10,
+                                fontSize: 11,
                               ),
                             ),
                         ],
                       ),
                     ),
+                    if (!country.leader.isEmpty) ...[
+                      const SizedBox(width: 8),
+                      LeaderMonogram(
+                        name: country.leader.displayName,
+                        size: 38,
+                      ),
+                    ],
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -365,7 +375,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                               '${_decisionLabel(decision.action)}',
                               style: TextStyle(
                                 color: AppColors.text.withValues(alpha: 0.45),
-                                fontSize: 10,
+                                fontSize: 11,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -389,7 +399,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                           color: factor.weight >= 0
                                               ? const Color(0xFF1E8E5A)
                                               : const Color(0xFFC0392B),
-                                          fontSize: 10,
+                                          fontSize: 11,
                                         ),
                                       ),
                                   ],
@@ -439,7 +449,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   'стоимость: 1 влияние.',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.5),
-                    fontSize: 10,
+                    fontSize: 11,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -773,7 +783,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                     '+ ${factor.label} (${factor.weight})',
                     style: const TextStyle(
                       color: Color(0xFF1E8E5A),
-                      fontSize: 10,
+                      fontSize: 11,
                     ),
                   ),
                 for (final factor in negatives)
@@ -781,7 +791,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                     '− ${factor.label} (${factor.weight.abs()})',
                     style: const TextStyle(
                       color: Color(0xFFC0392B),
-                      fontSize: 10,
+                      fontSize: 11,
                     ),
                   ),
               ],
@@ -901,7 +911,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                     'Действует',
                     style: TextStyle(
                       color: Color(0xFF1E8E5A),
-                      fontSize: 9,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -911,7 +921,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                   'шанс ${game.treatyChance(countryId, type)}%',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.45),
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -926,7 +936,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               color: active != null
                   ? const Color(0xFF1E8E5A)
                   : AppColors.text.withValues(alpha: 0.5),
-              fontSize: 10,
+              fontSize: 11,
               height: 1.3,
             ),
           ),
@@ -1735,7 +1745,9 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
       if (!_scroll.hasClients) return;
       _scroll.animateTo(
         0,
-        duration: const Duration(milliseconds: 220),
+        duration: AppSettings.instance.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
         curve: Curves.easeOut,
       );
     });
@@ -1848,7 +1860,7 @@ class _SheetMetric extends StatelessWidget {
             label,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 2),

@@ -1,7 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geopolitica/features/common/game_hud.dart';
 import 'package:geopolitica/features/game/command_center.dart';
 import 'package:geopolitica/features/game/inbox_sheet.dart';
+import 'package:geopolitica/features/endgame/goal_progress_sheet.dart';
+import 'package:geopolitica/features/game/world_ranking_tab.dart';
 import 'package:geopolitica/features/map/map_data.dart';
+import 'package:geopolitica/features/news/news_details_dialog.dart';
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
+import 'package:geopolitica/features/tutorial/glossary_dialog.dart';
+import 'package:geopolitica/features/tutorial/help_reference_sheet.dart';
+import 'package:geopolitica/features/tutorial/onboarding_checklist_dialog.dart';
 import 'package:geopolitica/services/game/game_controller.dart';
 import 'package:geopolitica/services/game/world_factory.dart';
 import 'package:material_ui/material_ui.dart';
@@ -133,9 +141,143 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Карта'), findsOneWidget);
-    expect(find.text('Экономика'), findsOneWidget);
-    await tester.tap(find.text('Экономика'));
-    expect(selected, GameSection.economy);
+    expect(find.text('Страна'), findsOneWidget);
+    expect(find.text('Разведка'), findsNothing);
+    await tester.tap(find.text('Страна'));
+    expect(selected, GameSection.country);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('игровая шапка показывает три KPI и меню «Ещё»', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    await tester.pumpWidget(
+      scaled(
+        GameTopBar(
+          controller: controller,
+          onBack: () {},
+          menuItems: [
+            GameTopBarItem(
+              label: 'Настройки',
+              icon: Icons.tune,
+              onSelected: () {},
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Казна'), findsOneWidget);
+    expect(find.text('Стабильность'), findsOneWidget);
+    expect(find.text('Влияние'), findsOneWidget);
+    expect(find.textContaining('Цель:'), findsOneWidget);
+    expect(find.byTooltip('Ещё'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('новость находит страну и войну', () {
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    final countryNews = const sim.NewsItem(
+      day: 1,
+      title: 'Соседия меняет курс',
+      body: 'Соседия объявила о реформах.',
+      type: 'politics',
+    );
+    expect(controller.newsLinkFor(countryNews)?.countryId, 'BBB');
+
+    final war = controller.declareWar('BBB');
+    expect(war.ok, isTrue);
+    final warNews = const sim.NewsItem(
+      day: 1,
+      title: 'Война',
+      body: 'AAA и BBB начали войну.',
+      type: 'war',
+    );
+    expect(controller.newsLinkFor(warNews)?.warId, isNotNull);
+  });
+
+  testWidgets('новость открывает связанную страну', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    String? opened;
+    await tester.pumpWidget(
+      scaled(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showNewsDetails(
+              context,
+              controller: controller,
+              item: const sim.NewsItem(
+                day: 1,
+                title: 'Соседия меняет курс',
+                body: 'Соседия объявила о реформах.',
+                type: 'politics',
+              ),
+              onOpenCountry: (countryId) => opened = countryId,
+            ),
+            child: const Text('Открыть новость'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Открыть новость'));
+    await tester.pumpAndSettle();
+    expect(find.text('Открыть страну'), findsOneWidget);
+    await tester.tap(find.text('Открыть страну'));
+    expect(opened, 'BBB');
+    expect(tester.takeException(), isNull);
+  });
+
+  test('реакция фракций на рост военных расходов', () {
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    final candidate = controller.country.copyWith(
+      militaryShare: controller.country.militaryShare + 0.02,
+    );
+    final reactions = controller.factionReactionOf(candidate);
+    final army = reactions.firstWhere((item) => item.name == 'Армия');
+    expect(army.delta, greaterThan(0));
+  });
+
+  testWidgets('рейтинг открывает страну по тапу', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    String? opened;
+    await tester.pumpWidget(
+      scaled(
+        WorldRankingTab(
+          controller: controller,
+          onOpenCountry: (countryId) => opened = countryId,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('AAA').first);
+    expect(opened, 'AAA');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('экран цели показывает подцели', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    await tester.pumpWidget(
+      scaled(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showGoalProgress(context, controller: controller),
+            child: const Text('Открыть цель'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Открыть цель'));
+    await tester.pumpAndSettle();
+    expect(find.text('Цель партии'), findsOneWidget);
+    expect(find.text('Подцели'), findsOneWidget);
+    expect(find.text('Что делать дальше'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -149,6 +291,97 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Входящие'), findsOneWidget);
     expect(find.text('Чек-лист первой недели'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('чек-лист первой недели отмечает бюджет и день', () async {
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    expect(controller.onboardingCompletedCount, 0);
+
+    controller.setTaxRate(0.30);
+    expect(controller.hasOnboardingStep('onboarding-budget'), isTrue);
+
+    await controller.advanceDayAsync();
+    expect(controller.hasOnboardingStep('onboarding-day'), isTrue);
+    expect(controller.onboardingCompletedCount, greaterThanOrEqualTo(2));
+    expect(controller.advisorHint, isNotNull);
+  });
+
+  testWidgets('диалог чек-листа показывает пять шагов', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    await tester.pumpWidget(
+      scaled(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showOnboardingChecklist(context, controller),
+            child: const Text('Открыть чек-лист'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Открыть чек-лист'));
+    await tester.pumpAndSettle();
+    expect(find.text('0/5'), findsOneWidget);
+    expect(find.text('Изменить одну статью бюджета'), findsOneWidget);
+    expect(find.text('Завершить день и прочитать итоги'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('советник при войне ведёт в штаб', () {
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    final outcome = controller.declareWar('BBB');
+    expect(outcome.ok, isTrue);
+    expect(controller.advisorHint?.action, AdvisorAction.war);
+  });
+
+  testWidgets('справочник «Как играть» ищет разделы', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    await tester.pumpWidget(
+      scaled(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showHelpReference(context, controller: controller),
+            child: const Text('Открыть справку'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Открыть справку'));
+    await tester.pumpAndSettle();
+    expect(find.text('Как играть'), findsOneWidget);
+    expect(find.text('С чего начать'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'война');
+    await tester.pumpAndSettle();
+    expect(find.text('Война'), findsOneWidget);
+    expect(find.text('С чего начать'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('глоссарий открывается и фильтрует термины', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      scaled(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showGlossaryDialog(context),
+            child: const Text('Открыть глоссарий'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Открыть глоссарий'));
+    await tester.pumpAndSettle();
+    expect(find.text('Глоссарий'), findsOneWidget);
+    expect(find.text('Влияние'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'снабжение');
+    await tester.pumpAndSettle();
+    expect(find.text('Снабжение'), findsOneWidget);
+    expect(find.text('Влияние'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

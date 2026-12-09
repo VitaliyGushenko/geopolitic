@@ -9,9 +9,14 @@ import 'package:geopolitica/features/common/app_colors.dart';
 
 /// Рейтинг стран по индексу влияния с поиском и динамикой.
 class WorldRankingTab extends StatefulWidget {
-  const WorldRankingTab({super.key, required this.controller});
+  const WorldRankingTab({
+    super.key,
+    required this.controller,
+    this.onOpenCountry,
+  });
 
   final GameController controller;
+  final ValueChanged<String>? onOpenCountry;
 
   @override
   State<WorldRankingTab> createState() => _WorldRankingTabState();
@@ -115,6 +120,9 @@ class _WorldRankingTabState extends State<WorldRankingTab> {
                 entry: entry,
                 state: controller.state,
                 isPlayer: entry.countryId == playerId,
+                onTap: widget.onOpenCountry == null
+                    ? null
+                    : () => widget.onOpenCountry!(entry.countryId),
               ),
               const SizedBox(height: 8),
             ],
@@ -125,6 +133,9 @@ class _WorldRankingTabState extends State<WorldRankingTab> {
                 entry: player,
                 state: controller.state,
                 isPlayer: true,
+                onTap: widget.onOpenCountry == null
+                    ? null
+                    : () => widget.onOpenCountry!(player.countryId),
               ),
             ],
           ],
@@ -139,11 +150,13 @@ class _RankingRow extends StatelessWidget {
     required this.entry,
     required this.state,
     required this.isPlayer,
+    this.onTap,
   });
 
   final sim.CountryScore entry;
   final sim.WorldState state;
   final bool isPlayer;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -156,86 +169,110 @@ class _RankingRow extends StatelessWidget {
       _ => AppColors.text.withValues(alpha: 0.55),
     };
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
-      decoration: BoxDecoration(
-        color: isPlayer ? const Color(0x1F9DB8FF) : AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isPlayer
-              ? const Color(0x889DB8FF)
-              : AppColors.text.withValues(alpha: 0.05),
-        ),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 30,
-            child: Text(
-              '${entry.rank}',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: rankColor,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
+    return Semantics(
+      button: onTap != null,
+      label:
+          'Место ${entry.rank} из ${state.countries.length}: '
+          '${country.name}. Индекс влияния ${entry.score.toStringAsFixed(1)}.'
+          '${isPlayer ? ' Это ваша страна.' : ''}',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
+            decoration: BoxDecoration(
+              color: isPlayer ? const Color(0x1F9DB8FF) : AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isPlayer
+                    ? const Color(0x889DB8FF)
+                    : AppColors.text.withValues(alpha: 0.05),
               ),
             ),
-          ),
-          const SizedBox(width: 6),
-          CountryFlag(countryId: country.id, width: 30, height: 19),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+            child: Row(
               children: [
-                Text(
-                  country.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: isPlayer ? FontWeight.w800 : FontWeight.w600,
+                SizedBox(
+                  width: 30,
+                  child: Text(
+                    '${entry.rank}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: rankColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '${_money(country.gdp)} · армия ${_num(country.army, 0)} тыс. · '
-                  'технологии ${country.tech.toStringAsFixed(1)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
-                    fontSize: 10,
+                const SizedBox(width: 6),
+                CountryFlag(countryId: country.id, width: 30, height: 19),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        country.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: isPlayer
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${_money(country.gdp)} · армия ${_num(country.army, 0)} тыс. · '
+                        'технологии ${country.tech.toStringAsFixed(1)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.text.withValues(alpha: 0.45),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      entry.score.toStringAsFixed(1),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      isPlayer ? 'вы' : 'индекс',
+                      style: TextStyle(
+                        color: isPlayer
+                            ? const Color(0xFF3D5AFE)
+                            : AppColors.text.withValues(alpha: 0.35),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+                if (onTap != null) ...[
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: AppColors.text.withValues(alpha: 0.35),
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                entry.score.toStringAsFixed(1),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                isPlayer ? 'вы' : 'индекс',
-                style: TextStyle(
-                  color: isPlayer
-                      ? const Color(0xFF3D5AFE)
-                      : AppColors.text.withValues(alpha: 0.35),
-                  fontSize: 9,
-                ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

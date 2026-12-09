@@ -55,7 +55,30 @@ void main() {
     expect(issue, isNotNull);
     expect(issue!.headline, 'Война объявлена');
     expect(issue.importance, NewsImportance.breaking);
+    expect(issue.analytics, isNotEmpty);
+    expect(issue.rumor, isNotEmpty);
     expect(issue.secondary, isEmpty);
+  });
+
+  test('аналитика и слух меняются от выпуска к выпуску', () {
+    NewspaperIssue build(int day) {
+      return newspaperIssueFor(
+        _world([
+          NewsItem(
+            day: day,
+            title: 'Война объявлена',
+            body: 'Страна A напала на страну B.',
+            type: 'war',
+            importance: NewsImportance.breaking,
+          ),
+        ], day: day),
+      )!;
+    }
+
+    final first = build(5);
+    final second = build(6);
+    expect(first.analytics, isNot(second.analytics));
+    expect(first.rumor, isNot(second.rumor));
   });
 
   test('рутинные новости не создают выпуск', () {

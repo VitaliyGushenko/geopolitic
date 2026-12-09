@@ -583,7 +583,7 @@ class _ConflictDetailsDialog extends StatelessWidget {
               'Вступление стоит 1 влияние.',
               style: TextStyle(
                 color: AppColors.text.withValues(alpha: 0.5),
-                fontSize: 10,
+                fontSize: 11,
               ),
             ),
           ),
@@ -806,7 +806,7 @@ class _JoinWarDialogState extends State<_JoinWarDialog> {
                     'Все участники должны проголосовать «за».',
                     style: TextStyle(
                       color: AppColors.text.withValues(alpha: 0.45),
-                      fontSize: 10,
+                      fontSize: 11,
                     ),
                   ),
                 ),
@@ -1008,7 +1008,7 @@ class _LossPanel extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.5),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 2),
@@ -1093,7 +1093,7 @@ class _BattleRow extends StatelessWidget {
               _formatDate(_dateForDay(battle.day)),
               style: TextStyle(
                 color: AppColors.text.withValues(alpha: 0.45),
-                fontSize: 10,
+                fontSize: 11,
               ),
             ),
           ),
@@ -1107,7 +1107,7 @@ class _BattleRow extends StatelessWidget {
                   '${_troops(battle.defenderLoss)}',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.4),
-                    fontSize: 10,
+                    fontSize: 11,
                   ),
                 ),
               ],
@@ -1136,7 +1136,7 @@ class _Metric extends StatelessWidget {
             label,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 2),

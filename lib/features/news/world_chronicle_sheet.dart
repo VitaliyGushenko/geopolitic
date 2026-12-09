@@ -4,23 +4,36 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../common/labels.dart';
 import '../common/ui_kit.dart';
+import 'news_details_dialog.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
 
 Future<void> showWorldChronicle(
   BuildContext context, {
   required GameController controller,
+  ValueChanged<String>? onOpenCountry,
+  ValueChanged<String>? onOpenWar,
 }) {
   return showFullScreenPage<void>(
     context,
-    (context) => _WorldChronicleSheet(controller: controller),
+    (context) => _WorldChronicleSheet(
+      controller: controller,
+      onOpenCountry: onOpenCountry,
+      onOpenWar: onOpenWar,
+    ),
   );
 }
 
 class _WorldChronicleSheet extends StatefulWidget {
-  const _WorldChronicleSheet({required this.controller});
+  const _WorldChronicleSheet({
+    required this.controller,
+    this.onOpenCountry,
+    this.onOpenWar,
+  });
 
   final GameController controller;
+  final ValueChanged<String>? onOpenCountry;
+  final ValueChanged<String>? onOpenWar;
 
   @override
   State<_WorldChronicleSheet> createState() => _WorldChronicleSheetState();
@@ -125,7 +138,16 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                       ),
                     ),
                   for (final item in items) ...[
-                    _ChronicleEntry(item: item),
+                    _ChronicleEntry(
+                      item: item,
+                      onTap: () => showNewsDetails(
+                        context,
+                        controller: widget.controller,
+                        item: item,
+                        onOpenCountry: widget.onOpenCountry,
+                        onOpenWar: widget.onOpenWar,
+                      ),
+                    ),
                     const SizedBox(height: 6),
                   ],
                   if (decisions.isNotEmpty) ...[
@@ -183,7 +205,7 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
                         '${aiActionLabel(decision.action)}',
                         style: TextStyle(
                           color: AppColors.text.withValues(alpha: 0.45),
-                          fontSize: 10,
+                          fontSize: 11,
                         ),
                       ),
                       Text(
@@ -225,67 +247,77 @@ class _WorldChronicleSheetState extends State<_WorldChronicleSheet> {
 }
 
 class _ChronicleEntry extends StatelessWidget {
-  const _ChronicleEntry({required this.item});
+  const _ChronicleEntry({required this.item, this.onTap});
 
   final sim.NewsItem item;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final important = item.importance.weight >= sim.NewsImportance.major.weight;
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: important
-            ? const Color(0x22FFD166)
-            : AppColors.text.withValues(alpha: 0.04),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(10),
-        border: important ? Border.all(color: const Color(0x44FFD166)) : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: important
+                ? const Color(0x22FFD166)
+                : AppColors.text.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(10),
+            border: important
+                ? Border.all(color: const Color(0x44FFD166))
+                : null,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'День ${item.day + 1}',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.4),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                item.body,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.6),
+                  fontSize: 11,
+                  height: 1.35,
+                ),
+              ),
+              if (item.cause.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Причина: ${item.cause}',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.42),
+                    fontSize: 11,
                   ),
                 ),
-              ),
-              Text(
-                'День ${item.day + 1}',
-                style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.4),
-                  fontSize: 10,
-                ),
-              ),
+              ],
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            item.body,
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.6),
-              fontSize: 11,
-              height: 1.35,
-            ),
-          ),
-          if (item.cause.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Причина: ${item.cause}',
-              style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.42),
-                fontSize: 10,
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }

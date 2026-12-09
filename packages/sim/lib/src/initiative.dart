@@ -119,7 +119,7 @@ WorldState advancePostures(WorldState state) {
                     state.day - country.warPreparationDay >= 10)
             ? ForeignPostureStage.ultimatum
             : ForeignPostureStage.demand;
-      } else if (playerShare >= 0.22 &&
+      } else if (playerShare >= 0.04 &&
           relationWithMemory(
                 state,
                 country.id,
@@ -129,9 +129,9 @@ WorldState advancePostures(WorldState state) {
               -15) {
         targetId = playerId;
         goal = 'contain';
-        stage = playerShare >= 0.3
+        stage = playerShare >= 0.2
             ? ForeignPostureStage.sanctions
-            : ForeignPostureStage.watch;
+            : ForeignPostureStage.demand;
         evidence.add('рост силы игрока');
         evidence.add('доля мира ${(playerShare * 100).round()}%');
       } else {
@@ -249,7 +249,7 @@ bool _canPressTarget(
   final power = math.max(gdpRatio, armyRatio * 0.8);
 
   return switch (goal) {
-    'contain' || 'containRival' => relation <= 0 && power >= 0.12,
+    'contain' || 'containRival' => relation <= 0 && power >= 0.08,
     'secureResources' => relation <= 5 && power >= 0.15,
     'recoverTerritory' =>
       relation <= 10 && (power >= 0.12 || country.revanchism >= 45),

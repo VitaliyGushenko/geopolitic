@@ -221,7 +221,7 @@ class _ComparisonMetric extends StatelessWidget {
           label,
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.45),
-            fontSize: 10,
+            fontSize: 11,
           ),
         ),
         Text(
@@ -299,7 +299,7 @@ class _ChartCard extends StatelessWidget {
                   color: delta >= 0
                       ? const Color(0xFF1E8E5A)
                       : const Color(0xFFC0392B),
-                  fontSize: 10,
+                  fontSize: 11,
                 ),
               ),
             ],
@@ -318,7 +318,7 @@ class _ChartCard extends StatelessWidget {
                       _format(safeMax),
                       style: TextStyle(
                         color: AppColors.text.withValues(alpha: 0.35),
-                        fontSize: 8,
+                        fontSize: 11,
                       ),
                     ),
                     const SizedBox(height: 26),
@@ -326,7 +326,7 @@ class _ChartCard extends StatelessWidget {
                       _format(safeMin),
                       style: TextStyle(
                         color: AppColors.text.withValues(alpha: 0.35),
-                        fontSize: 8,
+                        fontSize: 11,
                       ),
                     ),
                   ],

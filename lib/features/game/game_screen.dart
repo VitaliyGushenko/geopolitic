@@ -5,20 +5,25 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/save_transfer.dart';
+import '../../services/game/seed_code.dart';
+import '../about/about_dialog.dart';
 import '../../services/settings/feedback_service.dart';
 import '../../services/game/world_factory.dart';
-import '../common/country_flag.dart';
 import '../common/format.dart';
 import '../common/game_hud.dart';
 import '../common/ui_kit.dart';
+import '../endgame/goal_progress_sheet.dart';
+import '../map/diplomacy_sheet.dart';
 import '../map/map_focus.dart';
 import '../map/map_data.dart';
+import '../news/news_details_dialog.dart';
 import '../settings/settings_dialog.dart';
-import '../tutorial/tutorial_dialog.dart';
+import '../tutorial/glossary_dialog.dart';
+import '../tutorial/help_reference_sheet.dart';
 import 'command_center.dart';
 import 'budget_draft_dialog.dart';
 import 'day_summary_sheet.dart';
-import 'diplomacy_overview_sheet.dart';
+import 'diplomacy_desk_sheet.dart';
 import 'game_flow.dart';
 import 'history_dialog.dart';
 import 'inbox_sheet.dart';
@@ -60,7 +65,7 @@ class _GameScreenState extends State<GameScreen> {
   bool _overlayBusy = false;
   bool _overlayScheduled = false;
   String _newsFilter = 'all';
-  GameSection _section = GameSection.economy;
+  GameSection _section = GameSection.country;
   int _economyTab = 0;
 
   @override
@@ -250,7 +255,7 @@ class _GameScreenState extends State<GameScreen> {
                     'бюджета также автоматически восстанавливает потери.',
                     style: TextStyle(
                       color: AppColors.text.withValues(alpha: 0.4),
-                      fontSize: 10,
+                      fontSize: 11,
                       height: 1.35,
                     ),
                   ),
@@ -295,7 +300,13 @@ class _GameScreenState extends State<GameScreen> {
       if (_overlayBusy) return;
       _overlayBusy = true;
       try {
-        await showGameOverlays(context, controller: controller, saves: _saves);
+        await showGameOverlays(
+          context,
+          controller: controller,
+          saves: _saves,
+          onOpenCountry: _openNewsCountry,
+          onOpenWar: _openNewsWar,
+        );
       } finally {
         _overlayBusy = false;
       }
@@ -305,9 +316,21 @@ class _GameScreenState extends State<GameScreen> {
   void _openDiplomacy() {
     final controller = _controller;
     if (controller == null) return;
-    showFullScreenPage<void>(
+    final data = widget.mapData;
+    showDiplomacyDesk(
       context,
-      (context) => DiplomacyOverviewSheet(controller: controller),
+      controller: controller,
+      onOpenIntel: _openIntel,
+      onOpenCountry: data == null
+          ? null
+          : (countryId) => showFullScreenPage<void>(
+              context,
+              (_) => ForeignCountrySheet(
+                game: controller,
+                data: data,
+                countryId: countryId,
+              ),
+            ),
     );
   }
 
@@ -326,13 +349,13 @@ class _GameScreenState extends State<GameScreen> {
     final mapEnabled = widget.mapData != null;
     final focus = await showFullScreenPage<MapFocusRequest>(
       context,
-      (context) => controller.activeWars.isEmpty
-          ? WarSheet(controller: controller, mapEnabled: mapEnabled)
-          : WarRoomSheet(
-              controller: controller,
-              mapEnabled: mapEnabled,
-              initialWarId: controller.activeWars.first.id,
-            ),
+      (context) => WarRoomSheet(
+        controller: controller,
+        mapEnabled: mapEnabled,
+        initialWarId: controller.activeWars.isEmpty
+            ? null
+            : controller.activeWars.first.id,
+      ),
     );
     if (focus == null || !mounted) return;
     if (mapEnabled) {
@@ -343,9 +366,23 @@ class _GameScreenState extends State<GameScreen> {
   Future<void> _openWorld() async {
     final controller = _controller;
     if (controller == null) return;
+    final data = widget.mapData;
     await showFullScreenPage<void>(
       context,
-      (context) => WarSheet(controller: controller, initialIndex: 5),
+      (context) => WarSheet(
+        controller: controller,
+        initialIndex: 5,
+        onOpenCountry: data == null
+            ? null
+            : (countryId) => showFullScreenPage<void>(
+                context,
+                (_) => ForeignCountrySheet(
+                  game: controller,
+                  data: data,
+                  countryId: countryId,
+                ),
+              ),
+      ),
     );
   }
 
@@ -360,10 +397,7 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _openHelp() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => TutorialDialog(onFinish: () {}),
-    );
+    showHelpReference(context, controller: _controller);
   }
 
   void _onSection(GameSection section) {
@@ -371,17 +405,14 @@ class _GameScreenState extends State<GameScreen> {
       case GameSection.map:
         Navigator.of(context).pop();
         return;
-      case GameSection.economy:
-        setState(() => _section = GameSection.economy);
+      case GameSection.country:
+        setState(() => _section = GameSection.country);
         return;
       case GameSection.diplomacy:
         _openDiplomacy();
         return;
       case GameSection.war:
         _openWar();
-        return;
-      case GameSection.intel:
-        _openIntel();
         return;
       case GameSection.world:
         _openWorld();
@@ -526,101 +557,67 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Widget _buildTopBar(GameController controller, int regionCount) {
-    final country = controller.country;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.arrow_back),
-                tooltip: 'Назад',
-              ),
-              const SizedBox(width: 4),
-              CountryFlag(countryId: country.id, width: 32, height: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      country.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      '${_formatDate(controller.state.date)} · день '
-                      '${controller.state.day + 1} · регионов: $regionCount',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.55),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: _save,
-                icon: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(
-                      controller.hasUnsavedChanges
-                          ? Icons.save
-                          : Icons.save_outlined,
-                    ),
-                    if (controller.hasUnsavedChanges)
-                      Positioned(
-                        right: -1,
-                        top: -1,
-                        child: Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: AppColors.warning,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                color: controller.hasUnsavedChanges ? AppColors.warning : null,
-                tooltip: controller.hasUnsavedChanges
-                    ? 'Сохранить — есть несохранённые изменения'
-                    : 'Сохранить',
-              ),
-              IconButton(
-                onPressed: _load,
-                icon: const Icon(Icons.folder_open),
-                tooltip: 'Загрузить',
-              ),
-              IconButton(
-                onPressed: () => showSettingsDialog(context),
-                icon: const Icon(Icons.tune),
-                tooltip: 'Настройки',
-              ),
-              IconButton(
-                onPressed: _openHelp,
-                icon: const Icon(Icons.school_outlined),
-                tooltip: 'Как играть',
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          GameStatChips(controller: controller),
-        ],
-      ),
+    return GameTopBar(
+      controller: controller,
+      onBack: () => Navigator.of(context).pop(),
+      onOpenGoal: () => showGoalProgress(context, controller: controller),
+      subtitle:
+          '${_formatDate(controller.state.date)} · день '
+          '${controller.state.day + 1} · регионов: $regionCount',
+      menuItems: [
+        GameTopBarItem(
+          label: 'Сохранить',
+          icon: Icons.save_outlined,
+          onSelected: _save,
+        ),
+        GameTopBarItem(
+          label: 'Загрузить',
+          icon: Icons.folder_open,
+          onSelected: _load,
+        ),
+        GameTopBarItem(
+          label: 'Настройки',
+          icon: Icons.tune,
+          onSelected: () => showSettingsDialog(context),
+        ),
+        GameTopBarItem(
+          label: 'Озвучить обзор',
+          icon: Icons.record_voice_over_outlined,
+          onSelected: () {
+            announceGameOverview(context, controller);
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Обзор мира озвучен')));
+          },
+        ),
+        GameTopBarItem(
+          label: 'Как играть',
+          icon: Icons.school_outlined,
+          onSelected: _openHelp,
+        ),
+        GameTopBarItem(
+          label: 'Глоссарий',
+          icon: Icons.menu_book_outlined,
+          onSelected: () => showGlossaryDialog(context),
+        ),
+        GameTopBarItem(
+          label: 'О игре',
+          icon: Icons.info_outline,
+          onSelected: () => showAboutGame(context),
+        ),
+        GameTopBarItem(
+          label: 'Код мира: ${SeedCode.encode(controller.state.seed)}',
+          icon: Icons.copy,
+          onSelected: () {
+            Clipboard.setData(
+              ClipboardData(text: SeedCode.encode(controller.state.seed)),
+            );
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Код мира скопирован')),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -693,7 +690,7 @@ class _GameScreenState extends State<GameScreen> {
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.45),
-                    fontSize: 10,
+                    fontSize: 11,
                   ),
                 ),
               ),
@@ -712,7 +709,7 @@ class _GameScreenState extends State<GameScreen> {
                           '${point.years} год',
                           style: TextStyle(
                             color: AppColors.text.withValues(alpha: 0.45),
-                            fontSize: 10,
+                            fontSize: 11,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -729,7 +726,7 @@ class _GameScreenState extends State<GameScreen> {
                             color: point.debtRatio > 0.8
                                 ? const Color(0xFFC0392B)
                                 : AppColors.text.withValues(alpha: 0.55),
-                            fontSize: 10,
+                            fontSize: 11,
                           ),
                         ),
                       ],
@@ -744,8 +741,87 @@ class _GameScreenState extends State<GameScreen> {
             '${(country.debtRatio * 100).toStringAsFixed(0)}% ВВП.',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.35),
-              fontSize: 9,
+              fontSize: 11,
               height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFactionCard(GameController controller) {
+    final country = controller.country;
+    final factions = [
+      ('Армия', sim.factionSupport(country, 'army')),
+      ('Бизнес', sim.factionSupport(country, 'business')),
+      ('Общество', sim.factionSupport(country, 'society')),
+      ('Регионы', sim.factionSupport(country, 'regions')),
+    ];
+    final reaction = country.taxRate > 0.35
+        ? 'Высокие налоги раздражают бизнес и общество.'
+        : country.militaryShare > 0.04
+        ? 'Армия довольна, но социальные расходы могут пострадать.'
+        : country.socialShare < 0.10
+        ? 'Общество и регионы ждут больше социальных расходов.'
+        : 'Бюджет сбалансирован: резких реакций нет.';
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.text.withValues(alpha: 0.035),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.text.withValues(alpha: 0.07)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.diversity_3, size: 16, color: AppColors.primary),
+              const SizedBox(width: 6),
+              const Text(
+                'Политическая реакция бюджета',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final faction in factions)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.text.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${faction.$1} ${faction.$2.round()}',
+                    style: TextStyle(
+                      color: faction.$2 >= 60
+                          ? AppColors.positive
+                          : faction.$2 <= 35
+                          ? AppColors.danger
+                          : AppColors.text.withValues(alpha: 0.7),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            reaction,
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.65),
+              fontSize: 11,
+              height: 1.3,
             ),
           ),
         ],
@@ -758,7 +834,7 @@ class _GameScreenState extends State<GameScreen> {
     final preview = controller.preview;
     final ranking = controller.worldRanking;
     final score = ranking.scoreOf(country.id);
-    final ambition = sim.evaluateAmbition(controller.state, ranking);
+    final goal = controller.ambitionProgress;
 
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -866,14 +942,82 @@ class _GameScreenState extends State<GameScreen> {
               ),
             ),
           const SizedBox(height: 6),
-          Text(
-            'Цель: ${controller.state.ambition.label} · '
-            '${ambition.success ? 'выполнена' : 'в процессе'}',
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 11,
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => showGoalProgress(context, controller: controller),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.flag_outlined,
+                          size: 15,
+                          color: goal.complete
+                              ? AppColors.positive
+                              : AppColors.primary,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Цель: ${goal.title}',
+                            style: TextStyle(
+                              color: AppColors.text.withValues(alpha: 0.7),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${goal.percent.round()}%',
+                          style: TextStyle(
+                            color: goal.complete
+                                ? AppColors.positive
+                                : AppColors.primary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right, size: 16),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: (goal.percent / 100).clamp(0.0, 1.0),
+                        minHeight: 4,
+                        backgroundColor: AppColors.border,
+                        color: goal.complete
+                            ? AppColors.positive
+                            : AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
+          if (controller.state.challenge != sim.GameChallenge.none ||
+              controller.state.horizonDays != 1825)
+            Padding(
+              padding: const EdgeInsets.only(left: 2, top: 2),
+              child: Text(
+                [
+                  if (controller.state.challenge != sim.GameChallenge.none)
+                    'Испытание: ${controller.state.challenge.label}',
+                  '${controller.state.horizonDays} дн.',
+                ].join(' · '),
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.55),
+                  fontSize: 11,
+                ),
+              ),
+            ),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -961,7 +1105,7 @@ class _GameScreenState extends State<GameScreen> {
                 'на погашение долга.',
                 style: TextStyle(
                   color: AppColors.text.withValues(alpha: 0.38),
-                  fontSize: 10,
+                  fontSize: 11,
                   height: 1.35,
                 ),
               ),
@@ -993,7 +1137,7 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                   child: Text(
                     preset.label,
-                    style: const TextStyle(fontSize: 10),
+                    style: const TextStyle(fontSize: 11),
                   ),
                 ),
               OutlinedButton.icon(
@@ -1006,7 +1150,7 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
                 icon: const Icon(Icons.edit_note, size: 16),
-                label: const Text('Черновик', style: TextStyle(fontSize: 10)),
+                label: const Text('Черновик', style: TextStyle(fontSize: 11)),
               ),
             ],
           ),
@@ -1034,6 +1178,11 @@ class _GameScreenState extends State<GameScreen> {
                 taxRate: (country.taxRate + 0.01).clamp(0.15, 0.45),
               ),
             ),
+            reactions: controller.factionReactionOf(
+              country.copyWith(
+                taxRate: (country.taxRate + 0.01).clamp(0.15, 0.45),
+              ),
+            ),
           ),
           const SizedBox(height: 10),
           _SliderRow(
@@ -1054,6 +1203,14 @@ class _GameScreenState extends State<GameScreen> {
                 ),
               ),
             ),
+            reactions: controller.factionReactionOf(
+              country.copyWith(
+                militaryShare: (country.militaryShare + 0.005).clamp(
+                  0.01,
+                  0.10,
+                ),
+              ),
+            ),
           ),
           _SliderRow(
             title: 'Социальная сфера',
@@ -1066,6 +1223,11 @@ class _GameScreenState extends State<GameScreen> {
             hint: 'Снижает недовольство и поддерживает легитимность.',
             impact: _budgetImpact(
               controller,
+              country.copyWith(
+                socialShare: (country.socialShare + 0.005).clamp(0.05, 0.25),
+              ),
+            ),
+            reactions: controller.factionReactionOf(
               country.copyWith(
                 socialShare: (country.socialShare + 0.005).clamp(0.05, 0.25),
               ),
@@ -1095,6 +1257,11 @@ class _GameScreenState extends State<GameScreen> {
                 intelShare: (country.intelShare + 0.001).clamp(0.002, 0.02),
               ),
             ),
+            reactions: controller.factionReactionOf(
+              country.copyWith(
+                intelShare: (country.intelShare + 0.001).clamp(0.002, 0.02),
+              ),
+            ),
           ),
           _SliderRow(
             title: 'Инфраструктура',
@@ -1107,6 +1274,11 @@ class _GameScreenState extends State<GameScreen> {
             hint: 'Долгосрочный рост ВВП и развитие регионов.',
             impact: _budgetImpact(
               controller,
+              country.copyWith(
+                infraShare: (country.infraShare + 0.005).clamp(0.01, 0.08),
+              ),
+            ),
+            reactions: controller.factionReactionOf(
               country.copyWith(
                 infraShare: (country.infraShare + 0.005).clamp(0.01, 0.08),
               ),
@@ -1130,6 +1302,14 @@ class _GameScreenState extends State<GameScreen> {
                 ),
               ),
             ),
+            reactions: controller.factionReactionOf(
+              country.copyWith(
+                researchShare: (country.researchShare + 0.001).clamp(
+                  0.002,
+                  0.03,
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -1139,6 +1319,8 @@ class _GameScreenState extends State<GameScreen> {
               fontSize: 11,
             ),
           ),
+          const SizedBox(height: 10),
+          _buildFactionCard(controller),
         ],
       ],
     );
@@ -1284,11 +1466,38 @@ class _GameScreenState extends State<GameScreen> {
                   label: Text(focus.label),
                   selected: country.researchFocus == focus,
                   onSelected: (_) => controller.setResearchFocus(focus),
-                  labelStyle: const TextStyle(fontSize: 10),
+                  labelStyle: const TextStyle(fontSize: 11),
                 ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  void _openNewsCountry(String countryId) {
+    final data = widget.mapData;
+    final controller = _controller;
+    if (data == null || controller == null) return;
+    showFullScreenPage<void>(
+      context,
+      (_) => ForeignCountrySheet(
+        game: controller,
+        data: data,
+        countryId: countryId,
+      ),
+    );
+  }
+
+  void _openNewsWar(String warId) {
+    final controller = _controller;
+    if (controller == null) return;
+    showFullScreenPage<void>(
+      context,
+      (_) => WarRoomSheet(
+        controller: controller,
+        mapEnabled: widget.mapData != null,
+        initialWarId: warId,
       ),
     );
   }
@@ -1306,11 +1515,18 @@ class _GameScreenState extends State<GameScreen> {
             children: [
               Row(
                 children: [
-                  const Text(
-                    'Новости',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  const Expanded(
+                    child: Text(
+                      'Новости',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     '${filtered.length}/${state.news.length}',
                     style: TextStyle(
@@ -1338,7 +1554,7 @@ class _GameScreenState extends State<GameScreen> {
                           ChoiceChip(
                             label: Text(
                               entry.value,
-                              style: const TextStyle(fontSize: 10),
+                              style: const TextStyle(fontSize: 11),
                             ),
                             selected: _newsFilter == entry.key,
                             onSelected: (_) =>
@@ -1373,7 +1589,16 @@ class _GameScreenState extends State<GameScreen> {
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final item = filtered[index];
-                          return _NewsCard(item: item);
+                          return _NewsCard(
+                            item: item,
+                            onTap: () => showNewsDetails(
+                              context,
+                              controller: _controller!,
+                              item: item,
+                              onOpenCountry: _openNewsCountry,
+                              onOpenWar: _openNewsWar,
+                            ),
+                          );
                         },
                       ),
               ),
@@ -1481,7 +1706,7 @@ class _Metric extends StatelessWidget {
             label,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 2),
@@ -1546,6 +1771,7 @@ class _SliderRow extends StatefulWidget {
     required this.onChanged,
     this.hint,
     this.impact,
+    this.reactions = const [],
   });
 
   final String title;
@@ -1557,6 +1783,7 @@ class _SliderRow extends StatefulWidget {
   final ValueChanged<double> onChanged;
   final String? hint;
   final String? impact;
+  final List<FactionReaction> reactions;
 
   @override
   State<_SliderRow> createState() => _SliderRowState();
@@ -1620,7 +1847,7 @@ class _SliderRowState extends State<_SliderRow> {
               widget.hint!,
               style: TextStyle(
                 color: AppColors.text.withValues(alpha: 0.35),
-                fontSize: 9,
+                fontSize: 11,
               ),
             ),
           ),
@@ -1630,9 +1857,47 @@ class _SliderRowState extends State<_SliderRow> {
             child: Text(
               'Шаг вверх: ${widget.impact}',
               style: TextStyle(
-                color: const Color(0xFF1E8E5A).withValues(alpha: 0.75),
-                fontSize: 9,
+                color: AppColors.positive.withValues(alpha: 0.85),
+                fontSize: 11,
               ),
+            ),
+          ),
+        if (widget.reactions.any((item) => item.delta.abs() >= 0.5))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 5,
+              runSpacing: 3,
+              children: [
+                for (final reaction in widget.reactions)
+                  if (reaction.delta.abs() >= 0.5)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            (reaction.delta > 0
+                                    ? AppColors.positive
+                                    : AppColors.danger)
+                                .withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${reaction.name} '
+                        '${reaction.delta > 0 ? '+' : ''}'
+                        '${reaction.delta.round()}',
+                        style: TextStyle(
+                          color: reaction.delta > 0
+                              ? AppColors.positive
+                              : AppColors.danger,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+              ],
             ),
           ),
       ],
@@ -1641,51 +1906,59 @@ class _SliderRowState extends State<_SliderRow> {
 }
 
 class _NewsCard extends StatelessWidget {
-  const _NewsCard({required this.item});
+  const _NewsCard({required this.item, this.onTap});
 
   final sim.NewsItem item;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.16),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                ),
+                  Text(
+                    _formatDay(item.day),
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.38),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 4),
               Text(
-                _formatDay(item.day),
+                item.body,
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.38),
-                  fontSize: 10,
+                  color: AppColors.text.withValues(alpha: 0.62),
+                  fontSize: 11,
+                  height: 1.35,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            item.body,
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.62),
-              fontSize: 11,
-              height: 1.35,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

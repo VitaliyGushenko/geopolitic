@@ -92,7 +92,11 @@ WorldTickResult advanceDay(WorldState state) {
           -intelStabilityPenalty(state, country.id) -
           warWeariness(state, country.id) -
           unrestPenalty(country.id) -
-          (country.civilWar ? 0.05 : 0),
+          (country.civilWar ? 0.05 : 0) +
+          (country.id == state.playerCountryId &&
+                  state.ambition == NationalAmbition.survival
+              ? 0.01
+              : 0),
       extraRevenue:
           (occupationIncomeByCountry[country.id] ?? 0) +
           tradeIncome(state, country.id),
@@ -154,7 +158,10 @@ WorldTickResult advanceDay(WorldState state) {
   );
 
   final news = [newsItem, ...state.news].take(80).toList(growable: false);
-  final influence = (state.influence + WorldState.influencePerDay)
+  final influencePerDay =
+      WorldState.influencePerDay +
+      (state.ambition == NationalAmbition.greatPower ? 1 : 0);
+  final influence = (state.influence + influencePerDay)
       .clamp(0, WorldState.maxInfluence)
       .toInt();
 
@@ -170,7 +177,7 @@ WorldTickResult advanceDay(WorldState state) {
       army: countries[state.playerCountryId]?.army ?? 0,
       influence: influence,
     ),
-  ], 1825);
+  ], math.max(1825, state.horizonDays));
   var next = state.copyWith(
     day: nextDay,
     countries: countries,
@@ -274,7 +281,9 @@ WorldState _recordWorldHistory(WorldState state) {
       kept.add(item);
     }
   }
-  return state.copyWith(worldHistory: _lastPoints(kept, 1825));
+  return state.copyWith(
+    worldHistory: _lastPoints(kept, math.max(1825, state.horizonDays)),
+  );
 }
 
 List<T> _lastPoints<T>(List<T> points, int max) {

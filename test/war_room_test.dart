@@ -118,12 +118,12 @@ void main() {
 
     expect(find.text('Штаб войны'), findsOneWidget);
     expect(find.text('Фронты'), findsOneWidget);
-    expect(find.text('Мир'), findsOneWidget);
+    expect(find.text('Переговоры'), findsOneWidget);
     expect(find.text('Союзники'), findsOneWidget);
     expect(find.text('Хроника'), findsOneWidget);
     expect(find.text('Тестовый фронт'), findsOneWidget);
 
-    await tester.tap(find.text('Мир'));
+    await tester.tap(find.text('Переговоры'));
     await tester.pumpAndSettle();
     expect(find.text('ОЖИДАЕМЫЙ МИР'), findsOneWidget);
     expect(find.textContaining('Белый мир'), findsWidgets);
@@ -169,12 +169,12 @@ void main() {
 
     expect(find.text('Штаб войны'), findsOneWidget);
     expect(find.text('Фронты'), findsOneWidget);
-    expect(find.text('Мир'), findsOneWidget);
+    expect(find.text('Переговоры'), findsOneWidget);
     expect(find.text('Союзники'), findsOneWidget);
     expect(find.text('Хроника'), findsOneWidget);
     expect(find.text('Тестовый фронт'), findsOneWidget);
 
-    await tester.tap(find.text('Мир'));
+    await tester.tap(find.text('Переговоры'));
     await tester.pumpAndSettle();
     expect(find.text('ОЖИДАЕМЫЙ МИР'), findsOneWidget);
 

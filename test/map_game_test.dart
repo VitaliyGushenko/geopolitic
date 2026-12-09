@@ -162,6 +162,9 @@ void main() {
 
     await tester.tap(find.text('Война'));
     await tester.pumpAndSettle();
+    expect(find.text('Штаб войны'), findsOneWidget);
+    await tester.tap(find.byTooltip('Закрыть'));
+    await tester.pumpAndSettle();
     expect(find.text('Режим войны'), findsOneWidget);
     expect(find.text('Карта'), findsOneWidget);
 
@@ -203,7 +206,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Слои карты'));
+    await tester.tap(find.byTooltip('Ещё'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Слои карты').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Отношения'));
     await tester.pumpAndSettle();

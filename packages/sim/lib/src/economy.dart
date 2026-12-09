@@ -144,27 +144,33 @@ CountryDayResult applyCountryDay(
   final annualBalanceRatio = country.gdp > 0
       ? rawBalance * 365 / country.gdp
       : 0.0;
-  final inflationTarget = (2 +
-          math.max(0.0, -annualBalanceRatio) * 45 +
-          (country.debtRatio * 2.5) +
-          (country.civilWar ? 6 : 0))
-      .clamp(-2.0, 35.0);
-  final unemploymentTarget = (4 +
-          (100 - country.stability) * 0.12 +
-          (country.socialShare < 0.10 ? 3 : 0) +
-          (country.civilWar ? 5 : 0))
-      .clamp(2.0, 35.0);
-  final inequalityTarget = (0.22 +
-          unemploymentTarget / 100 * 0.45 +
-          inflationTarget / 100 * 0.20 +
-          country.corruption / 100 * 0.20 -
-          country.socialShare * 1.2)
-      .clamp(0.18, 0.85);
-  final inflation =
-      (country.inflation + (inflationTarget - country.inflation) * 0.02)
+  final inflationTarget =
+      (2 +
+              math.max(0.0, -annualBalanceRatio) * 45 +
+              (country.debtRatio * 2.5) +
+              (country.civilWar ? 6 : 0))
           .clamp(-2.0, 35.0);
+  final unemploymentTarget =
+      (4 +
+              (100 - country.stability) * 0.12 +
+              (country.socialShare < 0.10 ? 3 : 0) +
+              (country.civilWar ? 5 : 0))
+          .clamp(2.0, 35.0);
+  final inequalityTarget =
+      (0.22 +
+              unemploymentTarget / 100 * 0.45 +
+              inflationTarget / 100 * 0.20 +
+              country.corruption / 100 * 0.20 -
+              country.socialShare * 1.2)
+          .clamp(0.18, 0.85);
+  final inflation =
+      (country.inflation + (inflationTarget - country.inflation) * 0.02).clamp(
+        -2.0,
+        35.0,
+      );
   final unemployment =
-      (country.unemployment + (unemploymentTarget - country.unemployment) * 0.02)
+      (country.unemployment +
+              (unemploymentTarget - country.unemployment) * 0.02)
           .clamp(0.0, 40.0);
   final inequality =
       (country.inequality + (inequalityTarget - country.inequality) * 0.01)
@@ -187,9 +193,12 @@ CountryDayResult applyCountryDay(
   sectors['services'] = (sectors['services'] ?? 0) + socialBoost;
   sectors['technology'] = (sectors['technology'] ?? 0) + researchBoost;
   sectors['agriculture'] = (sectors['agriculture'] ?? 0) - infraBoost * 0.2;
-  sectors['energy'] = (sectors['energy'] ?? 0) +
-      (country.inflation > 8 ? 0.0002 : 0);
-  final sectorTotal = sectors.values.fold<double>(0, (sum, value) => sum + value);
+  sectors['energy'] =
+      (sectors['energy'] ?? 0) + (country.inflation > 8 ? 0.0002 : 0);
+  final sectorTotal = sectors.values.fold<double>(
+    0,
+    (sum, value) => sum + value,
+  );
   if (sectorTotal > 0) {
     for (final key in sectors.keys.toList(growable: false)) {
       sectors[key] = (sectors[key]! / sectorTotal).clamp(0.01, 0.90);
@@ -223,8 +232,8 @@ CountryDayResult applyCountryDay(
   if (country.mobilization == MobilizationLevel.full) stability -= 0.01;
   if (growthAnnual > 0.02) stability += 0.01;
   if (stability > 80) stability -= 0.05;
-  if (stability > 85) stability -= (stability - 85) * 0.006;
-  if (stability > 90) stability -= (stability - 90) * 0.004;
+  if (stability > 85) stability -= (stability - 85) * 0.02;
+  if (stability > 90) stability -= (stability - 90) * 0.01;
   stability += stabilityBonus;
   stability += coalitionStability;
   if (country.legitimacy < 25) stability -= 0.02;
@@ -233,6 +242,13 @@ CountryDayResult applyCountryDay(
   if (inflation > 8) stability -= (inflation - 8) * 0.004;
   if (inequality > 0.50) stability -= (inequality - 0.50) * 0.06;
   if (country.civilWar) stability -= 0.06;
+  // Богатая страна не должна жить на 95+ без усилий: коррупция и
+  // неравенство задают потолок устойчивости.
+  final stabilityCeiling = (100 - country.corruption * 0.3 - inequality * 30)
+      .clamp(40.0, 100.0);
+  if (stability > stabilityCeiling) {
+    stability -= (stability - stabilityCeiling) * 0.08;
+  }
   stability = stability.clamp(0.0, 100.0);
 
   var legitimacy = country.legitimacy;
@@ -273,14 +289,15 @@ CountryDayResult applyCountryDay(
         100.0,
       );
 
-  var manpower = (country.manpower + country.population * 0.000002).clamp(
+  var manpower = (country.manpower + country.population * 0.000001).clamp(
     0.0,
     country.population * 0.02,
   );
 
   // Часть военного бюджета идёт на восстановление потерь и набор армии.
   final militaryDaily = country.gdp * country.militaryShare / 365;
-  final recruitBudget = militaryDaily * 0.07;
+  final wartime = armyShareCap > peacetimeArmyShare;
+  final recruitBudget = militaryDaily * (wartime ? 0.07 : 0.035);
   final costPerThousand = math.max(0.0005, country.gdp * 0.00003);
   final maxByManpower = manpower * 1000;
   // Армия не должна сама расти до мобилизационного максимума в мирное время.
@@ -308,8 +325,10 @@ CountryDayResult applyCountryDay(
     ResearchFocus.balanced => 1.0,
   };
   final researchEffect = ((country.researchShare - 0.005) / 0.01) * 0.0003;
-  var tech = (country.tech + techBonus + researchEffect + coalitionTech)
-      .clamp(1.0, 10.0);
+  var tech = (country.tech + techBonus + researchEffect + coalitionTech).clamp(
+    1.0,
+    10.0,
+  );
   var researchPoints =
       country.researchPoints + country.researchShare * 180 * focusFactor;
   if (researchPoints >= 100) {
@@ -407,8 +426,7 @@ WorldState advanceRegionalUnrest(WorldState state) {
         (owner.corruption - 25) * 0.005 -
         (owner.socialShare - 0.10) * 0.20 -
         region.development / 100 * 0.005;
-    final separatism =
-        (region.separatism + separatismDelta).clamp(0.0, 100.0);
+    final separatism = (region.separatism + separatismDelta).clamp(0.0, 100.0);
     final separatismPressure = separatism > 70 ? 0.03 : 0.0;
     final unrest =
         (region.unrest +

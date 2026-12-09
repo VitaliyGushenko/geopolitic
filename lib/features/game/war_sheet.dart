@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/settings/app_settings.dart';
 import '../../services/settings/feedback_service.dart';
 import '../common/format.dart';
 import '../common/country_flag.dart';
@@ -28,6 +29,7 @@ class WarSheet extends StatefulWidget {
     required this.controller,
     this.mapEnabled = false,
     this.initialIndex = 0,
+    this.onOpenCountry,
   });
 
   final GameController controller;
@@ -37,6 +39,9 @@ class WarSheet extends StatefulWidget {
 
   /// Начальная вкладка: войны, конфликты, союзы, рейтинг, мир.
   final int initialIndex;
+
+  /// Переход из рейтинга в карточку страны.
+  final ValueChanged<String>? onOpenCountry;
 
   @override
   State<WarSheet> createState() => _WarSheetState();
@@ -89,7 +94,7 @@ class _WarSheetState extends State<WarSheet> {
                         children: [
                           const Expanded(
                             child: Text(
-                              'Мировая политика',
+                              'Обзор мира',
                               style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w700,
@@ -142,7 +147,10 @@ class _WarSheetState extends State<WarSheet> {
                                 : null,
                           ),
                           WorldDiplomacyTab(controller: controller),
-                          WorldRankingTab(controller: controller),
+                          WorldRankingTab(
+                            controller: controller,
+                            onOpenCountry: widget.onOpenCountry,
+                          ),
                           WorldDashboardTab(controller: controller),
                         ],
                       ),
@@ -274,7 +282,7 @@ class _WarSheetState extends State<WarSheet> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.4),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
         const SizedBox(height: 8),
@@ -506,7 +514,7 @@ class _WarSheetState extends State<WarSheet> {
                   '${movement.remainingDays} дн.',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.5),
-                    fontSize: 10,
+                    fontSize: 11,
                   ),
                 ),
               ],
@@ -822,7 +830,7 @@ class _WarSheetState extends State<WarSheet> {
                           'экспедицию через территорию союзника.',
                 style: TextStyle(
                   color: AppColors.text.withValues(alpha: 0.45),
-                  fontSize: 10,
+                  fontSize: 11,
                   height: 1.35,
                 ),
               ),
@@ -865,7 +873,7 @@ class _WarSheetState extends State<WarSheet> {
                           ),
                           child: Text(
                             '${front.name} · ${_num(front.troops, 0)} тыс.',
-                            style: const TextStyle(fontSize: 10),
+                            style: const TextStyle(fontSize: 11),
                           ),
                         ),
                     ],
@@ -880,7 +888,7 @@ class _WarSheetState extends State<WarSheet> {
                   'Снабжение зависит от ресурсов, блокады и хода войны.',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.45),
-                    fontSize: 10,
+                    fontSize: 11,
                     height: 1.35,
                   ),
                 ),
@@ -984,7 +992,7 @@ class _WarSheetState extends State<WarSheet> {
                   'в любой момент.',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.38),
-                    fontSize: 10,
+                    fontSize: 11,
                     height: 1.35,
                   ),
                 ),
@@ -1037,7 +1045,7 @@ class _WarSheetState extends State<WarSheet> {
                   _politicsHint(war, playerId),
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.45),
-                    fontSize: 10,
+                    fontSize: 11,
                     height: 1.35,
                   ),
                 ),
@@ -1046,7 +1054,7 @@ class _WarSheetState extends State<WarSheet> {
                   _mobilizationHint(),
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.45),
-                    fontSize: 10,
+                    fontSize: 11,
                     height: 1.35,
                   ),
                 ),
@@ -1169,7 +1177,7 @@ class _WarSheetState extends State<WarSheet> {
               'Улучшение условий: ${_num(improveCost, 2)} млрд.',
               style: TextStyle(
                 color: AppColors.text.withValues(alpha: 0.5),
-                fontSize: 10,
+                fontSize: 11,
                 height: 1.3,
               ),
             ),
@@ -1184,7 +1192,7 @@ class _WarSheetState extends State<WarSheet> {
             'а свои солдаты в плену давят на стабильность.',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
               height: 1.35,
             ),
           ),
@@ -1219,7 +1227,7 @@ class _WarSheetState extends State<WarSheet> {
                   'офицеров ${cohort.officers}',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.5),
-                    fontSize: 10,
+                    fontSize: 11,
                   ),
                 ),
               ],
@@ -1396,7 +1404,9 @@ class _WarSheetState extends State<WarSheet> {
       if (!_scroll.hasClients) return;
       _scroll.animateTo(
         0,
-        duration: const Duration(milliseconds: 220),
+        duration: AppSettings.instance.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
         curve: Curves.easeOut,
       );
     });
@@ -1450,7 +1460,7 @@ class _WarMetric extends StatelessWidget {
             label,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 2),

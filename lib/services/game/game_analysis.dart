@@ -2,6 +2,56 @@ import 'dart:math' as math;
 
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 
+/// Куда ведёт рекомендация советника.
+enum AdvisorAction {
+  inbox,
+  budget,
+  diplomacy,
+  war,
+  politics,
+  resources,
+  finishGame,
+}
+
+/// Связь новости со страной или войной.
+class NewsLink {
+  const NewsLink({this.countryId, this.warId, required this.label});
+
+  final String? countryId;
+  final String? warId;
+  final String label;
+}
+
+/// Ожидаемая реакция фракции на изменение бюджета.
+class FactionReaction {
+  const FactionReaction({
+    required this.name,
+    required this.before,
+    required this.after,
+  });
+
+  final String name;
+  final double before;
+  final double after;
+
+  double get delta => after - before;
+}
+
+/// Одна рекомендация советника на карте.
+class AdvisorHint {
+  const AdvisorHint({
+    required this.title,
+    required this.body,
+    required this.actionLabel,
+    required this.action,
+  });
+
+  final String title;
+  final String body;
+  final String actionLabel;
+  final AdvisorAction action;
+}
+
 /// Приоритет входящего сообщения. Чем выше, тем раньше оно показывается.
 enum InboxPriority { critical, high, normal, low }
 

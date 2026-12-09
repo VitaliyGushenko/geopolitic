@@ -436,7 +436,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
             'Нажмите на территорию, чтобы выбрать или снять выбор',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.55),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
         ],
@@ -454,7 +454,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 10)),
+        Text(label, style: const TextStyle(fontSize: 11)),
       ],
     );
   }
@@ -553,7 +553,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
                   'Держите в нём гарнизон, пока контроль не достигнет порога.',
                   style: TextStyle(
                     color: AppColors.danger,
-                    fontSize: 10,
+                    fontSize: 11,
                     height: 1.3,
                   ),
                 ),
@@ -663,7 +663,7 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
         text,
         style: TextStyle(
           color: color,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
       ),

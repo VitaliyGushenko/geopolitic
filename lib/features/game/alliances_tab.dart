@@ -605,7 +605,7 @@ class _AllianceDetailsDialog extends StatelessWidget {
                               'основатель',
                               style: TextStyle(
                                 color: color.withValues(alpha: 0.8),
-                                fontSize: 10,
+                                fontSize: 11,
                               ),
                             ),
                         ],
@@ -859,7 +859,7 @@ class _RequestRow extends StatelessWidget {
             '${_formatDate(_dateForDay(request.expiresDay))}',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           if (isInvite && isPlayer) ...[
@@ -1148,7 +1148,7 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                             subtitle: Text(
                               'Отношения +$relation'
                               '${block == null ? '' : ' · $block'}',
-                              style: const TextStyle(fontSize: 10),
+                              style: const TextStyle(fontSize: 11),
                             ),
                             trailing: selected
                                 ? const Icon(
@@ -1336,7 +1336,7 @@ class _AllianceCountryPickerState extends State<_AllianceCountryPicker> {
                           subtitle: Text(
                             'Отношения +$relation'
                             '${block == null ? '' : ' · ${block.toLowerCase()}'}',
-                            style: const TextStyle(fontSize: 10),
+                            style: const TextStyle(fontSize: 11),
                           ),
                           trailing: enabled
                               ? null

@@ -8,9 +8,11 @@ import '../diplomacy/note_dialog.dart';
 import '../diplomacy/negotiation_sheet.dart';
 import '../diplomacy/initiative_dialog.dart';
 import '../news/newspaper_dialog.dart';
+import '../tutorial/onboarding_checklist_dialog.dart';
 import '../war/peace_dialog.dart';
 import 'command_center.dart';
 import 'politics_dialog.dart';
+import 'war_room_sheet.dart';
 import 'war_sheet.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -133,6 +135,40 @@ class InboxSheet extends StatelessWidget {
   }
 
   Future<void> _open(BuildContext context, InboxItem item) async {
+    await _resolve(context, item);
+    if (!context.mounted) return;
+    _showNextStep(context);
+  }
+
+  void _showNextStep(BuildContext context) {
+    final hint = controller.advisorHint;
+    if (hint == null) return;
+    final section = switch (hint.action) {
+      AdvisorAction.budget ||
+      AdvisorAction.politics ||
+      AdvisorAction.resources ||
+      AdvisorAction.finishGame => GameSection.country,
+      AdvisorAction.diplomacy => GameSection.diplomacy,
+      AdvisorAction.war => GameSection.war,
+      AdvisorAction.inbox => null,
+    };
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Дальше: ${hint.title}'),
+          action: SnackBarAction(
+            label: section == null ? 'Закрыть' : 'Открыть',
+            onPressed: () {
+              Navigator.of(context).pop();
+              if (section != null) onSection?.call(section);
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<void> _resolve(BuildContext context, InboxItem item) async {
     switch (item.kind) {
       case InboxKind.gameEnd:
         await showGameEndDialog(context, controller);
@@ -154,9 +190,12 @@ class InboxSheet extends StatelessWidget {
         if (context.mounted) Navigator.of(context).pop();
         return;
       case InboxKind.war:
+        final warId = item.id.startsWith('war-')
+            ? item.id.substring('war-'.length)
+            : null;
         await showFullScreenPage<void>(
           context,
-          (_) => WarSheet(controller: controller),
+          (_) => WarRoomSheet(controller: controller, initialWarId: warId),
         );
         if (context.mounted) Navigator.of(context).pop();
         return;
@@ -201,10 +240,10 @@ class InboxSheet extends StatelessWidget {
       case InboxKind.unrest:
       case InboxKind.economy:
         Navigator.of(context).pop();
-        onSection?.call(GameSection.economy);
+        onSection?.call(GameSection.country);
         return;
       case InboxKind.onboarding:
-        Navigator.of(context).pop();
+        await showOnboardingChecklist(context, controller);
         return;
     }
   }
@@ -227,84 +266,99 @@ class _InboxTile extends StatelessWidget {
         Icons.notes,
       ),
     };
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
+    return Semantics(
+      button: true,
+      label:
+          '${_priorityLabel(item.priority)}: ${item.title}. ${item.body}'
+          '${item.actionLabel.isNotEmpty ? ' Действие: ${item.actionLabel}.' : ''}',
+      child: Material(
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: color.withValues(alpha: 0.25)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(_kindIcon(item.kind), color: color, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: color.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(_kindIcon(item.kind), color: color, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ),
-                        if (item.priority == InboxPriority.critical ||
-                            item.priority == InboxPriority.high)
-                          Icon(icon, color: color, size: 15),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      item.body,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.55),
-                        fontSize: 11,
-                        height: 1.35,
+                          if (item.priority == InboxPriority.critical ||
+                              item.priority == InboxPriority.high)
+                            Icon(icon, color: color, size: 15),
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.body,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.text.withValues(alpha: 0.55),
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (item.actionLabel.isNotEmpty)
+                      FilledButton.tonal(
+                        onPressed: onTap,
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                        ),
+                        child: Text(
+                          item.actionLabel,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (item.actionLabel.isNotEmpty)
-                    FilledButton.tonal(
-                      onPressed: onTap,
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                      ),
-                      child: Text(
-                        item.actionLabel,
-                        style: const TextStyle(fontSize: 10),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+String _priorityLabel(InboxPriority priority) {
+  return switch (priority) {
+    InboxPriority.critical => 'Критично',
+    InboxPriority.high => 'Важно',
+    InboxPriority.normal => 'Обычное',
+    InboxPriority.low => 'Низкий приоритет',
+  };
 }
 
 class _InboxEmpty extends StatelessWidget {

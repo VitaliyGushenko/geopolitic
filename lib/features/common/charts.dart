@@ -84,9 +84,7 @@ class _LineChartCardState extends State<LineChartCard> {
     final minValue = widget.minOverride ?? dataMin;
     final maxValue = widget.maxOverride ?? dataMax;
     final safeMax = maxValue <= minValue ? minValue + 1 : maxValue;
-    final length = nonEmpty
-        .map((item) => item.values.length)
-        .reduce(math.max);
+    final length = nonEmpty.map((item) => item.values.length).reduce(math.max);
     final selected = _selectedIndex?.clamp(0, length - 1);
 
     return Container(
@@ -124,7 +122,7 @@ class _LineChartCardState extends State<LineChartCard> {
                       '${item.label}: ${widget.format(item.values[selected ?? item.values.length - 1])}',
                       style: TextStyle(
                         color: item.color,
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -238,7 +236,8 @@ class _MultiLinePainter extends CustomPainter {
 
     final selected = selectedIndex;
     if (selected != null) {
-      final x = size.width * selected / math.max(1, series.first.values.length - 1);
+      final x =
+          size.width * selected / math.max(1, series.first.values.length - 1);
       canvas.drawLine(
         Offset(x, 0),
         Offset(x, size.height),

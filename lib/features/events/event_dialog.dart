@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/settings/feedback_service.dart';
 import '../common/format.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -21,6 +22,7 @@ Future<void> showPendingEventDialog(
       : sim.chainById(pending.chainId!);
 
   _eventDialogShowing = true;
+  FeedbackService.event();
   try {
     await showDialog<void>(
       context: context,

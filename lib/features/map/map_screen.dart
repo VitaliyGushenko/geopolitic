@@ -1,12 +1,16 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../../services/game/save_repository.dart';
+import '../../services/game/country_archetype.dart';
+import '../../services/game/seed_code.dart';
 import '../../services/game/world_factory.dart';
+import '../about/about_dialog.dart';
 import '../../services/settings/app_settings.dart';
 import '../../services/settings/feedback_service.dart';
 import '../common/country_flag.dart';
@@ -14,6 +18,7 @@ import '../common/format.dart';
 import '../common/game_hud.dart';
 import '../common/ui_kit.dart';
 import '../endgame/ambition_dialog.dart';
+import '../endgame/goal_progress_sheet.dart';
 import '../game/command_center.dart';
 import '../game/day_summary_sheet.dart';
 import '../game/game_flow.dart';
@@ -25,7 +30,8 @@ import '../game/war_room_sheet.dart';
 import '../game/diplomacy_desk_sheet.dart';
 import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
-import '../tutorial/tutorial_dialog.dart';
+import '../tutorial/glossary_dialog.dart';
+import '../tutorial/help_reference_sheet.dart';
 import 'diplomacy_sheet.dart';
 import 'front_painter.dart';
 import 'garrison_dialog.dart';
@@ -49,6 +55,9 @@ class MapScreen extends StatefulWidget {
     this.loadSlot,
     this.aiDifficulty = sim.AiDifficulty.normal,
     this.scenario = WorldScenario.standard,
+    this.challenge = sim.GameChallenge.none,
+    this.horizonDays = 1825,
+    this.seed,
   });
 
   final bool continueGame;
@@ -60,6 +69,9 @@ class MapScreen extends StatefulWidget {
   final int? loadSlot;
   final sim.AiDifficulty aiDifficulty;
   final WorldScenario scenario;
+  final sim.GameChallenge challenge;
+  final int horizonDays;
+  final int? seed;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -90,6 +102,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _childScreenOpen = false;
   bool _pendingGameRefresh = false;
   bool _hintShowing = false;
+  int _advisorDismissedDay = -1;
   sim.WorldState? _territoryState;
   int _ownershipSignature = 0;
   int _occupationSignature = 0;
@@ -347,13 +360,78 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${hint.title}: ${hint.body}'),
-          duration: const Duration(seconds: 7),
+          backgroundColor: AppColors.surface,
+          elevation: 6,
           behavior: SnackBarBehavior.floating,
-          action: SnackBarAction(label: 'Понятно', onPressed: () {}),
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: AppColors.primary.withValues(alpha: 0.25)),
+          ),
+          duration: const Duration(seconds: 10),
+          content: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.lightbulb_outline, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      hint.title,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      hint.body,
+                      style: TextStyle(
+                        color: AppColors.text.withValues(alpha: 0.65),
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          action: SnackBarAction(
+            textColor: AppColors.primary,
+            label: switch (hint.id) {
+              'war' => 'Штаб',
+              'alliance' => 'Союзы',
+              'intel' => 'Разведка',
+              'embargo' => 'Дипломатия',
+              'crisis' => 'Мир',
+              _ => 'Открыть',
+            },
+            onPressed: () => _openHintAction(hint.id),
+          ),
         ),
       );
     });
+  }
+
+  void _openHintAction(String id) {
+    switch (id) {
+      case 'war':
+        _openWar();
+        return;
+      case 'alliance':
+      case 'crisis':
+        _openWorld();
+        return;
+      case 'intel':
+        _openIntel();
+        return;
+      case 'embargo':
+        _openDiplomacy();
+        return;
+    }
   }
 
   _ContextHint? _pickContextHint(GameController game) {
@@ -447,11 +525,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       if (game == null || !mounted) return;
       final tutorial = _tutorialPending;
       _tutorialPending = false;
+      final snapshot = game.state;
       await showGameOverlays(
         context,
         controller: game,
         saves: _saves,
         tutorialPending: tutorial,
+        onReplayWorld: () => _replayWorld(snapshot),
+        onOpenCountry: _showForeignCountry,
+        onOpenWar: _openWarWithId,
       );
     } finally {
       _overlayBusy = false;
@@ -712,7 +794,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                                 '${movement.remainingDays} из $total дн.',
                                 style: TextStyle(
                                   color: AppColors.text.withValues(alpha: 0.55),
-                                  fontSize: 10,
+                                  fontSize: 11,
                                 ),
                               ),
                             ],
@@ -1014,6 +1096,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       context,
       controller: game,
       onOpenCountry: (countryId) => _showForeignCountry(countryId),
+      onOpenIntel: _openIntel,
     );
   }
 
@@ -1037,15 +1120,27 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
     final focus = await showFullScreenPage<MapFocusRequest>(
       context,
-      (context) => game.activeWars.isEmpty
-          ? WarSheet(controller: game, mapEnabled: true)
-          : WarRoomSheet(
-              controller: game,
-              mapEnabled: true,
-              initialWarId: game.activeWars.first.id,
-            ),
+      (context) => WarRoomSheet(
+        controller: game,
+        mapEnabled: true,
+        initialWarId: game.activeWars.isEmpty ? null : game.activeWars.first.id,
+      ),
     );
     if (focus != null && mounted) _applyMapFocus(focus);
+  }
+
+  Future<void> _openWarWithId(String warId) async {
+    final game = _game;
+    if (game == null) return;
+    if (!_warMode) {
+      setState(() => _warMode = true);
+      _syncWarPulse();
+    }
+    await showFullScreenPage<void>(
+      context,
+      (_) =>
+          WarRoomSheet(controller: game, mapEnabled: true, initialWarId: warId),
+    );
   }
 
   Future<void> _openWorld() async {
@@ -1053,7 +1148,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (game == null) return;
     await showFullScreenPage<void>(
       context,
-      (context) => WarSheet(controller: game, initialIndex: 5),
+      (context) => WarSheet(
+        controller: game,
+        initialIndex: 5,
+        onOpenCountry: _showForeignCountry,
+      ),
     );
   }
 
@@ -1064,10 +1163,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   void _openHelp() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => TutorialDialog(onFinish: () {}),
-    );
+    showHelpReference(context, controller: _game);
   }
 
   void _onSection(GameSection section) {
@@ -1075,17 +1171,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       case GameSection.map:
         if (_warMode) _toggleWarMode();
         return;
-      case GameSection.economy:
+      case GameSection.country:
         _openEconomy();
         return;
       case GameSection.diplomacy:
         _openDiplomacy();
         return;
       case GameSection.war:
-        _toggleWarMode();
-        return;
-      case GameSection.intel:
-        _openIntel();
+        _openWar();
         return;
       case GameSection.world:
         _openWorld();
@@ -1455,6 +1548,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     final playable = data.countries.values
         .where((country) => country.sovereign)
+        .where(
+          (country) =>
+              widget.challenge != sim.GameChallenge.smallPower ||
+              country.gdp < 100,
+        )
         .toList(growable: false);
     final selected = await showModalBottomSheet<String>(
       context: context,
@@ -1484,6 +1582,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
       return;
     }
+    if (widget.challenge == sim.GameChallenge.smallPower &&
+        country.gdp >= 100) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Испытание «Малая держава»: выбери страну с ВВП меньше 100 млрд',
+          ),
+        ),
+      );
+      return;
+    }
 
     if (_countryDifficultyFor(country) == _CountryDifficulty.hard) {
       final proceed = await showDialog<bool>(
@@ -1509,7 +1618,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       if (proceed != true || !mounted) return;
     }
 
-    final ambition = await showAmbitionDialog(context);
+    final ambition = await showAmbitionDialog(
+      context,
+      archetype: CountryArchetype.of(
+        id: country.id,
+        gdp: country.gdp,
+        population: country.population,
+        continent: country.continent,
+        regions: country.regionCount,
+      ),
+    );
     if (ambition == null || !mounted) return;
 
     final state = WorldFactory.create(
@@ -1518,8 +1636,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       difficulty: widget.aiDifficulty,
       ambition: ambition,
       scenario: widget.scenario,
-      seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+      challenge: widget.challenge,
+      horizonDays: widget.horizonDays,
+      seed: widget.seed ?? (DateTime.now().millisecondsSinceEpoch & 0x7fffffff),
     );
+    _installGame(state);
+  }
+
+  void _installGame(sim.WorldState state) {
     final game = GameController(state);
     game.addListener(_onGameChanged);
 
@@ -1527,14 +1651,35 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _game?.removeListener(_onGameChanged);
       _game?.dispose();
       _game = game;
-      _selectedCountry = countryId;
+      _selectedCountry = state.playerCountryId;
       _selectedRegion = null;
+      _advisorDismissedDay = -1;
     });
-    _focusCountry(countryId);
+    _focusCountry(state.playerCountryId);
     _saves.autosave(state);
     game.markSaved();
-    _tutorialPending = true;
+    _tutorialPending = !state.tutorialDone;
     _scheduleOverlays();
+  }
+
+  Future<void> _replayWorld(sim.WorldState previous) async {
+    final data = _data;
+    if (data == null) return;
+    final scenario = WorldScenario.values.firstWhere(
+      (item) => item.name == previous.scenarioCode,
+      orElse: () => widget.scenario,
+    );
+    final state = WorldFactory.create(
+      data,
+      previous.playerCountryId,
+      difficulty: previous.aiDifficulty,
+      ambition: previous.ambition,
+      scenario: scenario,
+      challenge: previous.challenge,
+      horizonDays: previous.horizonDays,
+      seed: previous.seed,
+    );
+    _installGame(state);
   }
 
   @override
@@ -1598,6 +1743,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       _buildWarPanel(data, game),
                     if (_warMode && _warHelpCollapsed && _warSourceId == null)
                       _buildWarHelpButton(),
+                    if (!_warMode && !_modalOpen) _buildAdvisorCard(game),
                     _buildGameBottomBar(game),
                   ] else ...[
                     _buildTopBar(data),
@@ -1865,7 +2011,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ),
           if (_game != null && !_warMode)
             Positioned(
-              left: 16,
+              right: 16,
               bottom: 78,
               child: SafeArea(
                 top: false,
@@ -1922,7 +2068,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               Text(
                 label,
                 style: const TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -2182,7 +2328,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: AppColors.text,
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     height: 1.1,
                     shadows: [Shadow(color: Color(0xCC000000), blurRadius: 3)],
@@ -2275,7 +2421,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 entry.value,
                 style: TextStyle(
                   color: AppColors.text,
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
                   height: 1.0,
                 ),
@@ -2321,134 +2467,76 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildGameTopBar(WorldMapData data, GameController game) {
-    final player = game.state.player;
-
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      child: SafeArea(
-        bottom: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 8, 12, 14),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                AppColors.surface,
-                AppColors.surface.withValues(alpha: 0),
-              ],
-            ),
+      child: GameTopBar(
+        controller: game,
+        onBack: () => Navigator.of(context).pop(),
+        onOpenGoal: () => showGoalProgress(context, controller: game),
+        subtitle:
+            '${_formatDate(game.state.date)} · день ${game.state.day + 1}',
+        menuItems: [
+          GameTopBarItem(
+            label: 'Сохранить',
+            icon: Icons.save_outlined,
+            onSelected: _quickSave,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'В меню',
-                  ),
-                  const SizedBox(width: 4),
-                  CountryFlag(countryId: player.id, width: 30, height: 19),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          player.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          '${_formatDate(game.state.date)} · день '
-                          '${game.state.day + 1}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.55),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    onPressed: _quickSave,
-                    icon: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Icon(
-                          game.hasUnsavedChanges
-                              ? Icons.save
-                              : Icons.save_outlined,
-                        ),
-                        if (game.hasUnsavedChanges)
-                          Positioned(
-                            right: -1,
-                            top: -1,
-                            child: Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: AppColors.warning,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    color: game.hasUnsavedChanges ? AppColors.warning : null,
-                    tooltip: game.hasUnsavedChanges
-                        ? 'Сохранить — есть несохранённые изменения'
-                        : 'Сохранить',
-                  ),
-                  IconButton(
-                    onPressed: _openWar,
-                    icon: const Icon(Icons.military_tech_outlined),
-                    tooltip: 'Штаб войны',
-                  ),
-                  IconButton(
-                    onPressed: _openLayerPicker,
-                    icon: const Icon(Icons.layers_outlined),
-                    tooltip: 'Слои карты',
-                  ),
-                  IconButton(
-                    onPressed: _openChronicle,
-                    icon: const Icon(Icons.history),
-                    tooltip: 'Хроника мира',
-                  ),
-                  IconButton(
-                    onPressed: _openDaySummary,
-                    icon: const Icon(Icons.insights_outlined),
-                    tooltip: 'Итоги дня',
-                  ),
-                  IconButton(
-                    onPressed: () => showSettingsDialog(context),
-                    icon: const Icon(Icons.tune),
-                    tooltip: 'Настройки',
-                  ),
-                  IconButton(
-                    onPressed: _openHelp,
-                    icon: const Icon(Icons.school_outlined),
-                    tooltip: 'Как играть',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              GameStatChips(controller: game),
-            ],
+          GameTopBarItem(
+            label: 'Слои карты',
+            icon: Icons.layers_outlined,
+            onSelected: _openLayerPicker,
           ),
-        ),
+          GameTopBarItem(
+            label: 'Хроника мира',
+            icon: Icons.history,
+            onSelected: _openChronicle,
+          ),
+          GameTopBarItem(
+            label: 'Итоги дня',
+            icon: Icons.insights_outlined,
+            onSelected: _openDaySummary,
+          ),
+          GameTopBarItem(
+            label: 'Озвучить обзор',
+            icon: Icons.record_voice_over_outlined,
+            onSelected: () {
+              announceGameOverview(context, game);
+              _showSnack('Обзор мира озвучен');
+            },
+          ),
+          GameTopBarItem(
+            label: 'Настройки',
+            icon: Icons.tune,
+            onSelected: () => showSettingsDialog(context),
+          ),
+          GameTopBarItem(
+            label: 'Как играть',
+            icon: Icons.school_outlined,
+            onSelected: _openHelp,
+          ),
+          GameTopBarItem(
+            label: 'Глоссарий',
+            icon: Icons.menu_book_outlined,
+            onSelected: () => showGlossaryDialog(context),
+          ),
+          GameTopBarItem(
+            label: 'О игре',
+            icon: Icons.info_outline,
+            onSelected: () => showAboutGame(context),
+          ),
+          GameTopBarItem(
+            label: 'Код мира: ${SeedCode.encode(game.state.seed)}',
+            icon: Icons.copy,
+            onSelected: () {
+              Clipboard.setData(
+                ClipboardData(text: SeedCode.encode(game.state.seed)),
+              );
+              _showSnack('Код мира скопирован');
+            },
+          ),
+        ],
       ),
     );
   }
@@ -2493,7 +2581,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         _focusSubtitle,
                         style: TextStyle(
                           color: AppColors.text.withValues(alpha: 0.45),
-                          fontSize: 10,
+                          fontSize: 11,
                         ),
                       ),
                       Text(
@@ -2521,7 +2609,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               'основатель: $_focusFounderName',
                               style: TextStyle(
                                 color: AppColors.text.withValues(alpha: 0.38),
-                                fontSize: 10,
+                                fontSize: 11,
                               ),
                             ),
                           ],
@@ -2543,7 +2631,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               'остальные приглушены',
                               style: TextStyle(
                                 color: AppColors.text.withValues(alpha: 0.38),
-                                fontSize: 10,
+                                fontSize: 11,
                               ),
                             ),
                           ],
@@ -2613,7 +2701,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         item.label,
                         style: TextStyle(
                           color: AppColors.text.withValues(alpha: 0.65),
-                          fontSize: 10,
+                          fontSize: 11,
                         ),
                       ),
                     ],
@@ -2629,7 +2717,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openChronicle() async {
     final game = _game;
     if (game == null) return;
-    await showWorldChronicle(context, controller: game);
+    await showWorldChronicle(
+      context,
+      controller: game,
+      onOpenCountry: _showForeignCountry,
+      onOpenWar: _openWarWithId,
+    );
   }
 
   Future<void> _openDaySummary() async {
@@ -2644,6 +2737,58 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       controller: game,
       before: game.previousState ?? game.state,
     );
+  }
+
+  Widget _buildAdvisorCard(GameController game) {
+    final hint = game.advisorHint;
+    if (hint == null || _advisorDismissedDay == game.state.day) {
+      return const SizedBox.shrink();
+    }
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: 74,
+      child: SafeArea(
+        top: false,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: GameAdvisorCard(
+              title: hint.title,
+              body: hint.body,
+              actionLabel: hint.actionLabel,
+              checklist: game.state.day < 7 && !game.onboardingComplete
+                  ? 'Первая неделя: ${game.onboardingCompletedCount}/5'
+                  : null,
+              onAction: () => _runAdvisorAction(hint.action),
+              onDismiss: () =>
+                  setState(() => _advisorDismissedDay = game.state.day),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _runAdvisorAction(AdvisorAction action) {
+    switch (action) {
+      case AdvisorAction.inbox:
+        _openInbox();
+        return;
+      case AdvisorAction.budget:
+      case AdvisorAction.politics:
+      case AdvisorAction.resources:
+      case AdvisorAction.finishGame:
+        _openEconomy();
+        return;
+      case AdvisorAction.diplomacy:
+        _openDiplomacy();
+        return;
+      case AdvisorAction.war:
+        _openWar();
+        return;
+    }
   }
 
   Future<void> _openLayerPicker() async {
@@ -2936,7 +3081,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             'отправить на второй фронт.',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.55),
-              fontSize: 10,
+              fontSize: 11,
               height: 1.35,
             ),
           ),
@@ -2947,7 +3092,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.55),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
         ],
@@ -2960,7 +3105,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: const Color(0xFF66D9A8).withValues(alpha: 0.9),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
         ],
@@ -2988,7 +3133,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           'Нажми на свои регионы на карте, чтобы добавить или убрать их.',
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.45),
-            fontSize: 10,
+            fontSize: 11,
           ),
         ),
       ],
@@ -3136,7 +3281,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   '${movement.remainingDays} дн.',
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.6),
-                    fontSize: 10,
+                    fontSize: 11,
                   ),
                 ),
               ),
@@ -3184,7 +3329,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               color: game.armyMovementRemaining > 0
                   ? AppColors.text.withValues(alpha: 0.45)
                   : const Color(0xFFC0392B),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           Slider(
@@ -3288,7 +3433,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               'Оккупирован: ${game.state.countries[target.ownerId]?.name ?? target.ownerId}',
               style: TextStyle(
                 color: AppColors.text.withValues(alpha: 0.45),
-                fontSize: 10,
+                fontSize: 11,
               ),
             ),
           const SizedBox(height: 8),
@@ -3346,11 +3491,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             const SizedBox(height: 4),
             Text(
               'Ваши: ${attackFactors.map((f) => '${f.label} ${f.text}').join(' · ')}',
-              style: const TextStyle(fontSize: 10, height: 1.35),
+              style: const TextStyle(fontSize: 11, height: 1.35),
             ),
             Text(
               'Враг: ${defenseFactors.map((f) => '${f.label} ${f.text}').join(' · ')}',
-              style: const TextStyle(fontSize: 10, height: 1.35),
+              style: const TextStyle(fontSize: 11, height: 1.35),
             ),
           ],
           if (!known)
@@ -3358,7 +3503,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               'Точные силы врага скрыты. Разведка покажет их точно.',
               style: TextStyle(
                 color: AppColors.text.withValues(alpha: 0.4),
-                fontSize: 10,
+                fontSize: 11,
               ),
             ),
           if (estimate?.reason != null) ...[
@@ -3458,7 +3603,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             color: remaining > 0
                 ? AppColors.text.withValues(alpha: 0.55)
                 : const Color(0xFFC0392B),
-            fontSize: 10,
+            fontSize: 11,
           ),
         ),
         const SizedBox(height: 8),
@@ -3564,7 +3709,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 '${sim.maxFortification.toStringAsFixed(0)}',
                 style: TextStyle(
                   color: AppColors.text.withValues(alpha: 0.5),
-                  fontSize: 10,
+                  fontSize: 11,
                 ),
               ),
             ),
@@ -3580,7 +3725,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               icon: const Icon(Icons.shield_outlined, size: 15),
               label: Text(
                 'Укрепить +2 · ${_money(game.fortificationCost(source.id))}',
-                style: const TextStyle(fontSize: 10),
+                style: const TextStyle(fontSize: 11),
               ),
             ),
           ],
@@ -3592,7 +3737,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 'Развитие: ${source.development.toStringAsFixed(0)} / 100',
                 style: TextStyle(
                   color: AppColors.text.withValues(alpha: 0.5),
-                  fontSize: 10,
+                  fontSize: 11,
                 ),
               ),
             ),
@@ -3609,7 +3754,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               icon: const Icon(Icons.trending_up, size: 15),
               label: Text(
                 'Развитие +5 · ${_money(game.regionalInvestmentCost(source.id))}',
-                style: const TextStyle(fontSize: 10),
+                style: const TextStyle(fontSize: 11),
               ),
             ),
           ],
@@ -3693,6 +3838,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         fontSize: 12,
                       ),
                     ),
+                    if (widget.challenge != sim.GameChallenge.none)
+                      Text(
+                        'Испытание: ${widget.challenge.label} · '
+                        '${widget.horizonDays} дн.',
+                        style: TextStyle(
+                          color: AppColors.primary.withValues(alpha: 0.8),
+                          fontSize: 11,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -3725,6 +3879,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Widget _buildRegionPanel(WorldMapData data) {
     final region = _selectedRegion!;
     final country = data.country(region.country);
+    final archetype = country == null
+        ? null
+        : CountryArchetype.of(
+            id: country.id,
+            gdp: country.gdp,
+            population: country.population,
+            continent: country.continent,
+            regions: country.regionCount,
+          );
 
     return Positioned(
       left: 16,
@@ -3773,7 +3936,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '${country?.nameRu ?? region.country} · соседей: ${region.neighbors.length}',
+                          '${country?.nameRu ?? region.country} · '
+                          '${archetype?.title ?? 'страна'} · '
+                          'соседей: ${region.neighbors.length}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: AppColors.text.withValues(alpha: 0.6),
                             fontSize: 12,
@@ -3925,7 +4092,7 @@ class _LegendDot extends StatelessWidget {
           text,
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.54),
-            fontSize: 10,
+            fontSize: 11,
           ),
         ),
       ],
@@ -4025,55 +4192,71 @@ class _CountryPickerState extends State<_CountryPicker> {
         itemBuilder: (context, index) {
           final country = list[index];
           final difficulty = _countryDifficultyFor(country);
-          return InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => Navigator.of(context).pop(country.id),
-            child: Container(
-              width: 170,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: const Color(0xFF3D5AFE).withValues(alpha: 0.25),
+          final archetype = CountryArchetype.of(
+            id: country.id,
+            gdp: country.gdp,
+            population: country.population,
+            continent: country.continent,
+            regions: country.regionCount,
+          );
+          return Semantics(
+            button: true,
+            label:
+                '${country.nameRu}. ${archetype.title}. '
+                '${_difficultyLabel(difficulty)}. ВВП ${formatMoney(country.gdp)}.',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => Navigator.of(context).pop(country.id),
+              child: Container(
+                width: 170,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
                 ),
-              ),
-              child: Row(
-                children: [
-                  CountryFlag(
-                    countryId: country.id,
-                    width: 26,
-                    height: 17,
-                    borderRadius: 3,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFF3D5AFE).withValues(alpha: 0.25),
                   ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          country.nameRu,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          '${_difficultyLabel(difficulty)} · ${_goalFor(country)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.5),
-                            fontSize: 9,
-                          ),
-                        ),
-                      ],
+                ),
+                child: Row(
+                  children: [
+                    CountryFlag(
+                      countryId: country.id,
+                      width: 26,
+                      height: 17,
+                      borderRadius: 3,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            country.nameRu,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '${archetype.title} · ${_difficultyLabel(difficulty)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.text.withValues(alpha: 0.5),
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -4182,6 +4365,13 @@ class _CountryPickerState extends State<_CountryPicker> {
                         itemCount: countries.length,
                         itemBuilder: (context, index) {
                           final country = countries[index];
+                          final archetype = CountryArchetype.of(
+                            id: country.id,
+                            gdp: country.gdp,
+                            population: country.population,
+                            continent: country.continent,
+                            regions: country.regionCount,
+                          );
                           return ListTile(
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -4193,6 +4383,7 @@ class _CountryPickerState extends State<_CountryPicker> {
                             ),
                             title: Text(country.nameRu),
                             subtitle: Text(
+                              '${archetype.title} · '
                               '${_difficultyLabel(_countryDifficultyFor(country))} · '
                               'ВВП ${formatMoney(country.gdp)} · '
                               '${(country.population / 1000000).toStringAsFixed(0)} млн',
@@ -4256,14 +4447,6 @@ String _difficultyLabel(_CountryDifficulty difficulty) {
     _CountryDifficulty.easy => 'Легко',
     _CountryDifficulty.medium => 'Средне',
     _CountryDifficulty.hard => 'Сложно',
-  };
-}
-
-String _goalFor(MapCountry country) {
-  return switch (_countryDifficultyFor(country)) {
-    _CountryDifficulty.easy => 'цель: региональный лидер',
-    _CountryDifficulty.medium => 'цель: войти в топ-10',
-    _CountryDifficulty.hard => 'цель: выжить и наладить торговлю',
   };
 }
 

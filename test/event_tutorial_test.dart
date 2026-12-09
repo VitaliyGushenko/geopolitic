@@ -104,20 +104,20 @@ void main() {
 
     await tester.tap(find.text('Открыть туториал'));
     await tester.pumpAndSettle();
-    expect(find.text('1. Карта'), findsOneWidget);
+    expect(find.text('1. Карта и шапка'), findsOneWidget);
 
     for (var step = 0; step < 5; step += 1) {
       await tester.tap(find.text('Далее'));
       await tester.pumpAndSettle();
     }
-    expect(find.text('6. Цель'), findsOneWidget);
+    expect(find.text('6. Цель и финал'), findsOneWidget);
     expect(find.text('Начать'), findsOneWidget);
 
     await tester.tap(find.text('Начать'));
     await tester.pumpAndSettle();
 
     expect(finished, isTrue);
-    expect(find.text('6. Цель'), findsNothing);
+    expect(find.text('6. Цель и финал'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

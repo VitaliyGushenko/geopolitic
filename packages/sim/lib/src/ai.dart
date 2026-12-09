@@ -1134,7 +1134,7 @@ WorldState _aiBudget(
   final atWar = state.wars.any((war) => war.involves(countryId));
 
   // Кабинет исходит из интересов и плана, а профиль лишь слегка смещает курс.
-  var military = 0.014 + security * 0.030 + plan.military * 0.010;
+  var military = 0.012 + security * 0.026 + plan.military * 0.010;
   var social =
       0.090 + (1 - security) * 0.035 + (country.stability < 45 ? 0.020 : 0);
   var intel = 0.003 + influence * 0.008;
@@ -2155,9 +2155,9 @@ _WarCandidate? _aiWarCandidate(
   if (institutionForbidsOffensiveWar(state, countryId)) return null;
   // Война требует подготовки: страна должна показать намерение и сосредоточить
   // силы. Без этого война выглядит как случайный бросок.
-  final requiredPreparation = country.aiProfile == AiProfile.aggressor
-      ? 14
-      : 30;
+  final basePreparation = country.aiProfile == AiProfile.aggressor ? 30 : 45;
+  final requiredPreparation =
+      (basePreparation * state.aiDifficulty.preparationScale).round();
   if (country.warPreparationDay < 0 ||
       state.day - country.warPreparationDay < requiredPreparation) {
     return null;

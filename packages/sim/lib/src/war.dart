@@ -677,6 +677,9 @@ String? warDeclarationBlockBetween(
 }
 
 String? warDeclarationBlock(WorldState state, String targetId) {
+  if (state.challenge == GameChallenge.pacifist) {
+    return 'Испытание «Пацифист»: объявлять войны нельзя';
+  }
   final block = warDeclarationBlockBetween(
     state,
     state.playerCountryId,
@@ -2433,6 +2436,12 @@ int powExchangeChance(
 }
 
 int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
+  final base = _peaceAcceptanceChanceBase(state, war, offer);
+  if (offer == PeaceOffer.capitulate) return base;
+  return (base * state.aiDifficulty.peaceFlexibility).clamp(0, 100).round();
+}
+
+int _peaceAcceptanceChanceBase(WorldState state, War war, PeaceOffer offer) {
   if (!war.involves(state.playerCountryId)) return 0;
   final score = warScoreFor(state, war, state.playerCountryId);
   final enemyLeader = war.opponentLeaderOf(state.playerCountryId);
@@ -2456,10 +2465,13 @@ int peaceAcceptanceChance(WorldState state, War war, PeaceOffer offer) {
   final warPressure = enemyExhaustion + enemyDebt - ownExhaustion;
   switch (offer) {
     case PeaceOffer.whitePeace:
+      // Белый мир — не кнопка «выйти из войны бесплатно»: истощение,
+      // потери и перевес должны заметно влиять на согласие.
+      if (score >= 30) return 100;
       if (score >= -15) {
-        return (70 + ownExhaustion + enemyExhaustion).clamp(0, 95).round();
+        return (45 + ownExhaustion + enemyExhaustion).clamp(0, 80).round();
       }
-      return (75 + score + enemyExhaustion).clamp(0, 100).round();
+      return (55 + score + enemyExhaustion).clamp(0, 85).round();
     case PeaceOffer.capitulate:
       return 100;
     case PeaceOffer.reparations:

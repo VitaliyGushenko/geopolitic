@@ -180,7 +180,7 @@ class IntelSection extends StatelessWidget {
                 _money(cost),
                 style: TextStyle(
                   color: AppColors.text.withValues(alpha: 0.45),
-                  fontSize: 10,
+                  fontSize: 11,
                 ),
               ),
             ],
@@ -194,7 +194,7 @@ class IntelSection extends StatelessWidget {
               color: blocked != null
                   ? const Color(0xFFC0392B)
                   : AppColors.text.withValues(alpha: 0.5),
-              fontSize: 10,
+              fontSize: 11,
               height: 1.3,
             ),
           ),

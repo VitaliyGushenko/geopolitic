@@ -258,7 +258,7 @@ class _ResourceCard extends StatelessWidget {
                       '${source.label} ${(source.share * 100).round()}%',
                       style: TextStyle(
                         color: AppColors.text.withValues(alpha: 0.65),
-                        fontSize: 10,
+                        fontSize: 11,
                       ),
                     ),
                   ),

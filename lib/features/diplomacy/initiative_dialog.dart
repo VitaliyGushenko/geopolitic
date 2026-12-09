@@ -169,7 +169,7 @@ class _InitiativeDialogState extends State<_InitiativeDialog> {
         text,
         style: TextStyle(
           color: color,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
       ),

@@ -2,27 +2,54 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/localization/app_strings.dart';
 import '../../services/settings/feedback_service.dart';
+import 'news_details_dialog.dart';
 
 Future<void> showNewspaperDialog(
   BuildContext context,
-  GameController controller,
-) async {
+  GameController controller, {
+  ValueChanged<String>? onOpenCountry,
+  ValueChanged<String>? onOpenWar,
+}) async {
   final issue = controller.newspaperIssue;
   if (issue == null) return;
   FeedbackService.newspaper();
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => _NewspaperDialog(issue: issue),
+    builder: (context) => _NewspaperDialog(
+      issue: issue,
+      controller: controller,
+      onOpenCountry: onOpenCountry,
+      onOpenWar: onOpenWar,
+    ),
   );
   controller.markNewspaperRead();
 }
 
 class _NewspaperDialog extends StatelessWidget {
-  const _NewspaperDialog({required this.issue});
+  const _NewspaperDialog({
+    required this.issue,
+    required this.controller,
+    this.onOpenCountry,
+    this.onOpenWar,
+  });
 
   final sim.NewspaperIssue issue;
+  final GameController controller;
+  final ValueChanged<String>? onOpenCountry;
+  final ValueChanged<String>? onOpenWar;
+
+  void _open(BuildContext context, sim.NewsItem item) {
+    showNewsDetails(
+      context,
+      controller: controller,
+      item: item,
+      onOpenCountry: onOpenCountry,
+      onOpenWar: onOpenWar,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,20 +128,24 @@ class _NewspaperDialog extends StatelessWidget {
                           'СПЕЦИАЛЬНЫЙ ВЫПУСК',
                           style: TextStyle(
                             color: paper,
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.1,
                           ),
                         ),
                       ),
-                    Text(
-                      issue.headline,
-                      style: TextStyle(
-                        color: ink,
-                        fontFamily: 'serif',
-                        fontSize: 30,
-                        height: 1.05,
-                        fontWeight: FontWeight.w900,
+                    InkWell(
+                      onTap: () => _open(context, issue.main),
+                      borderRadius: BorderRadius.circular(4),
+                      child: Text(
+                        issue.headline,
+                        style: TextStyle(
+                          color: ink,
+                          fontFamily: 'serif',
+                          fontSize: 30,
+                          height: 1.05,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -146,7 +177,12 @@ class _NewspaperDialog extends StatelessWidget {
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final items = issue.secondary
-                              .map((item) => _SecondaryStory(item: item))
+                              .map(
+                                (item) => _SecondaryStory(
+                                  item: item,
+                                  onTap: () => _open(context, item),
+                                ),
+                              )
                               .toList(growable: false);
                           if (constraints.maxWidth >= 560) {
                             return Row(
@@ -171,13 +207,70 @@ class _NewspaperDialog extends StatelessWidget {
                         },
                       ),
                     ],
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
+                    Container(height: 0.8, color: muted.withValues(alpha: 0.5)),
+                    const SizedBox(height: 8),
+                    Text(
+                      AppStrings.newspaperAnalytics,
+                      style: TextStyle(
+                        color: muted,
+                        fontFamily: 'serif',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      issue.analytics,
+                      style: TextStyle(
+                        color: ink.withValues(alpha: 0.85),
+                        fontFamily: 'serif',
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                      decoration: BoxDecoration(
+                        color: ink.withValues(alpha: 0.05),
+                        border: Border.all(color: muted.withValues(alpha: 0.4)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            AppStrings.newspaperRumors,
+                            style: TextStyle(
+                              color: muted,
+                              fontFamily: 'serif',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            issue.rumor,
+                            style: TextStyle(
+                              color: ink.withValues(alpha: 0.75),
+                              fontFamily: 'serif',
+                              fontSize: 12,
+                              height: 1.35,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     Text(
                       'Продолжение — в ленте новостей.',
                       style: TextStyle(
                         color: muted,
                         fontFamily: 'serif',
-                        fontSize: 10,
+                        fontSize: 11,
                         fontStyle: FontStyle.italic,
                       ),
                     ),
@@ -236,7 +329,7 @@ class _NewsIllustration extends StatelessWidget {
             'ФОТО',
             style: TextStyle(
               color: ink.withValues(alpha: 0.55),
-              fontSize: 8,
+              fontSize: 11,
               letterSpacing: 1.5,
             ),
           ),
@@ -247,39 +340,44 @@ class _NewsIllustration extends StatelessWidget {
 }
 
 class _SecondaryStory extends StatelessWidget {
-  const _SecondaryStory({required this.item});
+  const _SecondaryStory({required this.item, this.onTap});
 
   final sim.NewsItem item;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     const ink = Color(0xFF211D18);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          item.title,
-          style: TextStyle(
-            color: ink,
-            fontFamily: 'serif',
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-            height: 1.15,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            item.title,
+            style: TextStyle(
+              color: ink,
+              fontFamily: 'serif',
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              height: 1.15,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          item.body,
-          maxLines: 4,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: ink.withValues(alpha: 0.78),
-            fontFamily: 'serif',
-            fontSize: 11,
-            height: 1.35,
+          const SizedBox(height: 4),
+          Text(
+            item.body,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ink.withValues(alpha: 0.78),
+              fontFamily: 'serif',
+              fontSize: 11,
+              height: 1.35,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

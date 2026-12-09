@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/settings/app_settings.dart';
 import 'app_colors.dart';
 
 /// Единые отступы интерфейса. Держим их короткими: экран игры должен
@@ -91,7 +92,7 @@ class SegmentedTabs extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     color: color,
                   ),
@@ -106,7 +107,7 @@ class SegmentedTabs extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: dense ? 10 : 11,
+              fontSize: dense ? 11 : 12,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: color,
             ),
@@ -121,7 +122,7 @@ class SegmentedTabs extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: dense ? 9 : 10,
+                  fontSize: 11,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: color,
                 ),
@@ -137,7 +138,9 @@ class SegmentedTabs extends StatelessWidget {
         onTap: () => onSelected(index),
         borderRadius: BorderRadius.circular(8),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: AppSettings.instance.reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 140),
           padding: EdgeInsets.symmetric(
             horizontal: vertical ? 10 : 4,
             vertical: vertical ? 8 : (dense ? 5 : 6),
@@ -184,8 +187,8 @@ class UiSectionTitle extends StatelessWidget {
             maxLines: 1,
             overflow: overflow ?? TextOverflow.ellipsis,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.58),
-              fontSize: 11,
+              color: AppColors.text.withValues(alpha: 0.65),
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.35,
             ),
@@ -276,8 +279,8 @@ class UiMetric extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.5),
-              fontSize: 10,
+              color: AppColors.text.withValues(alpha: 0.65),
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 1),
@@ -287,7 +290,7 @@ class UiMetric extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: color,
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -347,7 +350,7 @@ class UiEmptyState extends StatelessWidget {
                 Text(
                   title,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -355,8 +358,8 @@ class UiEmptyState extends StatelessWidget {
                 Text(
                   body,
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.52),
-                    fontSize: 11,
+                    color: AppColors.text.withValues(alpha: 0.65),
+                    fontSize: 12,
                     height: 1.35,
                   ),
                 ),
@@ -452,8 +455,8 @@ class SheetHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.5),
-                    fontSize: 11,
+                    color: AppColors.text.withValues(alpha: 0.65),
+                    fontSize: 12,
                   ),
                 ),
             ],

@@ -52,148 +52,168 @@ class _DaySummarySheet extends StatelessWidget {
         ),
         child: SafeArea(
           top: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          child: Column(
             children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.text.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Итоги дня',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.text.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
                     ),
-                  ),
-                  Text(
-                    '${formatNumber(state.day + 1, digits: 0)}-й день',
-                    style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.5),
-                      fontSize: 11,
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Итоги дня',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${formatNumber(state.day + 1, digits: 0)}-й день',
+                          style: TextStyle(
+                            color: AppColors.text.withValues(alpha: 0.5),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 16,
-                runSpacing: 8,
-                children: [
-                  _Delta(
-                    label: 'Казна',
-                    value: summary == null
-                        ? formatMoney(player.treasury)
-                        : '${summary.balance >= 0 ? '+' : ''}'
-                              '${formatMoney(summary.balance)}',
-                    positive: summary == null || summary.balance >= 0,
-                  ),
-                  _Delta(
-                    label: 'ВВП',
-                    value: previous == null
-                        ? formatMoney(player.gdp)
-                        : _percent(player.gdp, previous.gdp),
-                    positive: previous == null || player.gdp >= previous.gdp,
-                  ),
-                  _Delta(
-                    label: 'Стабильность',
-                    value: previous == null
-                        ? player.stability.toStringAsFixed(0)
-                        : _signed(player.stability - previous.stability),
-                    positive:
-                        previous == null ||
-                        player.stability >= previous.stability,
-                  ),
-                  _Delta(
-                    label: 'Армия',
-                    value: previous == null
-                        ? formatNumber(player.army, digits: 0)
-                        : _signed(player.army - previous.army),
-                    positive: previous == null || player.army >= previous.army,
-                  ),
-                  _Delta(
-                    label: 'Влияние',
-                    value: '${state.influence}/${sim.WorldState.maxInfluence}',
-                    positive: true,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Мир',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Войн: ${state.wars.length} · '
-                'кризисов: ${state.crises.length} · '
-                'союзов: ${state.alliances.length} · '
-                'санкций: ${state.sanctions.length}',
-                style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.6),
-                  fontSize: 12,
-                ),
-              ),
-              if (controller.lastDayMs > 0)
-                Text(
-                  'Расчёт хода: ${controller.lastDayMs} мс',
-                  style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.4),
-                    fontSize: 10,
-                  ),
-                ),
-              if (major.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Главное',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                for (final item in major)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '• ${item.title}',
-                      style: const TextStyle(fontSize: 12),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: [
+                        _Delta(
+                          label: 'Казна',
+                          value: summary == null
+                              ? formatMoney(player.treasury)
+                              : '${summary.balance >= 0 ? '+' : ''}'
+                                    '${formatMoney(summary.balance)}',
+                          positive: summary == null || summary.balance >= 0,
+                        ),
+                        _Delta(
+                          label: 'ВВП',
+                          value: previous == null
+                              ? formatMoney(player.gdp)
+                              : _percent(player.gdp, previous.gdp),
+                          positive:
+                              previous == null || player.gdp >= previous.gdp,
+                        ),
+                        _Delta(
+                          label: 'Стабильность',
+                          value: previous == null
+                              ? player.stability.toStringAsFixed(0)
+                              : _signed(player.stability - previous.stability),
+                          positive:
+                              previous == null ||
+                              player.stability >= previous.stability,
+                        ),
+                        _Delta(
+                          label: 'Армия',
+                          value: previous == null
+                              ? formatNumber(player.army, digits: 0)
+                              : _signed(player.army - previous.army),
+                          positive:
+                              previous == null || player.army >= previous.army,
+                        ),
+                        _Delta(
+                          label: 'Влияние',
+                          value:
+                              '${state.influence}/${sim.WorldState.maxInfluence}',
+                          positive: true,
+                        ),
+                      ],
                     ),
-                  ),
-              ],
-              if (decisions.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Решение ИИ',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                for (final decision in decisions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '• ${decision.summary}',
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Мир',
                       style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.65),
-                        fontSize: 11,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Войн: ${state.wars.length} · '
+                      'кризисов: ${state.crises.length} · '
+                      'союзов: ${state.alliances.length} · '
+                      'санкций: ${state.sanctions.length}',
+                      style: TextStyle(
+                        color: AppColors.text.withValues(alpha: 0.6),
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (controller.lastDayMs > 0)
+                      Text(
+                        'Расчёт хода: ${controller.lastDayMs} мс',
+                        style: TextStyle(
+                          color: AppColors.text.withValues(alpha: 0.4),
+                          fontSize: 11,
+                        ),
+                      ),
+                    if (major.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Главное',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final item in major)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            '• ${item.title}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                    ],
+                    if (decisions.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Решение ИИ',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final decision in decisions)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            '• ${decision.summary}',
+                            style: TextStyle(
+                              color: AppColors.text.withValues(alpha: 0.65),
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Продолжить'),
                   ),
-              ],
-              const SizedBox(height: 18),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Продолжить'),
                 ),
               ),
             ],
@@ -235,7 +255,7 @@ class _Delta extends StatelessWidget {
             label,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 2),

@@ -5,6 +5,7 @@ import '../../services/game/game_controller.dart';
 import '../common/format.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
+import 'package:geopolitica/features/common/leader_monogram.dart';
 
 Future<void> showPoliticsDialog(
   BuildContext context,
@@ -47,16 +48,28 @@ class _PoliticsDialog extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   if (!country.leader.isEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '${country.leader.displayName} · '
-                      '${country.leader.title} · '
-                      '${country.leader.trait.label} · '
-                      '«${country.leader.party}»',
-                      style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.55),
-                        fontSize: 11,
-                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        LeaderMonogram(
+                          name: country.leader.displayName,
+                          size: 44,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '${country.leader.displayName} · '
+                            '${country.leader.title} · '
+                            '${country.leader.trait.label} · '
+                            '«${country.leader.party}»',
+                            style: TextStyle(
+                              color: AppColors.text.withValues(alpha: 0.65),
+                              fontSize: 12,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                   const SizedBox(height: 10),
@@ -163,7 +176,7 @@ class _PoliticsDialog extends StatelessWidget {
                                     color: AppColors.text.withValues(
                                       alpha: 0.4,
                                     ),
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     height: 1.2,
                                   ),
                                 ),
@@ -175,7 +188,8 @@ class _PoliticsDialog extends StatelessWidget {
                               borderRadius: BorderRadius.circular(999),
                               child: LinearProgressIndicator(
                                 minHeight: 8,
-                                value: (country.partySupport[party.code] ?? 0) /
+                                value:
+                                    (country.partySupport[party.code] ?? 0) /
                                     100,
                                 backgroundColor: AppColors.border,
                               ),
@@ -360,7 +374,7 @@ class _ActionCard extends StatelessWidget {
                   _descriptionFor(action),
                   style: TextStyle(
                     color: AppColors.text.withValues(alpha: 0.45),
-                    fontSize: 10,
+                    fontSize: 11,
                     height: 1.3,
                   ),
                 ),
@@ -407,7 +421,7 @@ class _Metric extends StatelessWidget {
             label,
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 2),

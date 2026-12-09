@@ -323,7 +323,10 @@ DiplomacyOutcome improveRelations(WorldState state, String other) {
   }
 
   var next = _spendInfluence(_adjustTreasury(state, -cost), 1);
-  next = _changeRelation(next, other, 8);
+  final relationGain = state.ambition == NationalAmbition.regionalLeader
+      ? 10
+      : 8;
+  next = _changeRelation(next, other, relationGain);
   next = adjustTrust(next, other, state.playerCountryId, 2);
   final value = _relation(next, other);
   next = _withNews(
@@ -1348,6 +1351,11 @@ double tradeIncome(WorldState state, String countryId) {
           0.000008 *
           resourceComplementarity(countryId, partnerId, state: state);
     }
+  }
+  // Торговая держава получает небольшой бонус к торговому доходу.
+  if (countryId == state.playerCountryId &&
+      state.ambition == NationalAmbition.tradePower) {
+    income *= 1.10;
   }
   return income;
 }

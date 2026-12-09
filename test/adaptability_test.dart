@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/semantics.dart';
 import 'package:geopolitica/features/game/game_screen.dart';
 import 'package:geopolitica/features/map/map_data.dart';
 import 'package:geopolitica/features/map/map_screen.dart';
@@ -91,7 +92,7 @@ WorldMapData testMap() {
   });
 }
 
-Widget scaled(Widget child) {
+Widget scaled(Widget child, {double scale = 1.3}) {
   return MaterialApp(
     theme: ThemeData(
       useMaterial3: true,
@@ -103,11 +104,36 @@ Widget scaled(Widget child) {
     ),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context)
-          .copyWith(textScaler: const TextScaler.linear(1.3)),
+          .copyWith(textScaler: TextScaler.linear(scale)),
       child: child!,
     ),
     home: child,
   );
+}
+
+void _expectTapTargetsHaveLabels(WidgetTester tester) {
+  final missing = <String>[];
+  void visit(SemanticsNode node) {
+    final data = node.getSemanticsData();
+    if (data.hasAction(SemanticsAction.tap) &&
+        data.flagsCollection.isButton &&
+        data.label.trim().isEmpty &&
+        data.tooltip.trim().isEmpty &&
+        data.hint.trim().isEmpty) {
+      missing.add(
+        'узел ${node.id}: rect=${node.rect}, '
+        'hint="${data.hint}", tooltip="${data.tooltip}", '
+        'value="${data.value}", flags=${data.flagsCollection}',
+      );
+    }
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(tester.getSemantics(find.byType(Scaffold).first));
+  expect(missing, isEmpty, reason: missing.join('\n'));
 }
 
 void main() {
@@ -171,5 +197,141 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('карта не переполняется при text scale 2.0', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final map = testMap();
+    final state = WorldFactory.create(map, 'AAA');
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      scaled(
+        MapScreen(
+          initialData: map,
+          initialGame: controller,
+          repository: _MemorySaveRepository(),
+        ),
+        scale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('экономика не переполняется при text scale 2.0', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final map = testMap();
+    final state = WorldFactory.create(map, 'AAA');
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      scaled(
+        GameScreen(
+          mapData: map,
+          controller: controller,
+          repository: _MemorySaveRepository(),
+        ),
+        scale: 2.0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('настройки не переполняются при text scale 2.0', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(scaled(const SettingsDialog(), scale: 2.0));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('у карты и HUD есть озвученный обзор', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final map = testMap();
+    final state = WorldFactory.create(map, 'AAA');
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      scaled(
+        MapScreen(
+          initialData: map,
+          initialGame: controller,
+          repository: _MemorySaveRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel(RegExp('Карта мира')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('Цель:')), findsWidgets);
+    await tester.tap(find.byTooltip('Ещё'));
+    await tester.pumpAndSettle();
+    expect(find.text('Озвучить обзор'), findsOneWidget);
+    _expectTapTargetsHaveLabels(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('в экономике все нажимаемые элементы подписаны', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final map = testMap();
+    final state = WorldFactory.create(map, 'AAA');
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      scaled(
+        GameScreen(
+          mapData: map,
+          controller: controller,
+          repository: _MemorySaveRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    _expectTapTargetsHaveLabels(tester);
+    semantics.dispose();
+  });
+
+  testWidgets('главные кнопки шапки не меньше 44×44', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final map = testMap();
+    final state = WorldFactory.create(map, 'AAA');
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      scaled(
+        MapScreen(
+          initialData: map,
+          initialGame: controller,
+          repository: _MemorySaveRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final back = tester.getSize(find.byTooltip('Назад'));
+    expect(back.width, greaterThanOrEqualTo(44));
+    expect(back.height, greaterThanOrEqualTo(44));
+    final menu = tester.getSize(find.byType(PopupMenuButton<int>));
+    expect(menu.width, greaterThanOrEqualTo(44));
+    expect(menu.height, greaterThanOrEqualTo(44));
   });
 }

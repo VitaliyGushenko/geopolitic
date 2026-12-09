@@ -99,6 +99,7 @@ class GameController extends ChangeNotifier {
 
   void resolvePlayerCrisis(sim.PoliticalCrisisResponse response) {
     _state = sim.resolvePlayerCrisis(_state, response);
+    _markOnboardingStep('onboarding-inbox');
     notifyListeners();
   }
 
@@ -172,28 +173,34 @@ class GameController extends ChangeNotifier {
   }
 
   void setTaxRate(double value) {
+    _markOnboardingStep('onboarding-budget');
     _updatePlayer(_state.player.copyWith(taxRate: value.clamp(0.15, 0.45)));
   }
 
   void setMilitaryShare(double value) {
+    _markOnboardingStep('onboarding-budget');
     _updatePlayer(
       _state.player.copyWith(militaryShare: value.clamp(0.01, 0.10)),
     );
   }
 
   void setSocialShare(double value) {
+    _markOnboardingStep('onboarding-budget');
     _updatePlayer(_state.player.copyWith(socialShare: value.clamp(0.05, 0.25)));
   }
 
   void setIntelShare(double value) {
+    _markOnboardingStep('onboarding-budget');
     _updatePlayer(_state.player.copyWith(intelShare: value.clamp(0.002, 0.02)));
   }
 
   void setInfraShare(double value) {
+    _markOnboardingStep('onboarding-budget');
     _updatePlayer(_state.player.copyWith(infraShare: value.clamp(0.01, 0.08)));
   }
 
   void setResearchShare(double value) {
+    _markOnboardingStep('onboarding-budget');
     _updatePlayer(
       _state.player.copyWith(researchShare: value.clamp(0.002, 0.03)),
     );
@@ -249,6 +256,7 @@ class GameController extends ChangeNotifier {
   }
 
   void applyBudgetPreset(BudgetPreset preset) {
+    _markOnboardingStep('onboarding-budget');
     final country = _state.player;
     final updated = switch (preset) {
       BudgetPreset.economy => country.copyWith(
@@ -302,6 +310,7 @@ class GameController extends ChangeNotifier {
   sim.NoteOutcome respondToNote({required bool withdraw}) {
     final outcome = sim.respondToNote(_state, withdraw: withdraw);
     _state = outcome.state;
+    _markOnboardingStep('onboarding-inbox');
     notifyListeners();
     return outcome;
   }
@@ -733,7 +742,7 @@ class GameController extends ChangeNotifier {
         ),
       );
     }
-    if (state.day < 7) {
+    if (state.day < 7 && !onboardingComplete) {
       items.add(
         InboxItem(
           id: 'onboarding',
@@ -741,10 +750,9 @@ class GameController extends ChangeNotifier {
           priority: InboxPriority.low,
           title: 'Чек-лист первой недели',
           body:
-              '1) Проверь доходы и расходы в «Экономике». '
-              '2) Открой карточку соседа и предложи договор. '
-              '3) Заверши день и прочитай итоги. '
-              '4) Следи за недовольством регионов.',
+              'Выполнено $onboardingCompletedCount из 5 шагов. '
+              'Открой список, чтобы увидеть, что осталось.',
+          actionLabel: 'Открыть',
         ),
       );
     }
@@ -757,6 +765,53 @@ class GameController extends ChangeNotifier {
 
   sim.AmbitionResult get ambitionResult =>
       sim.evaluateAmbition(_state, worldRanking);
+
+  sim.AmbitionProgress get ambitionProgress =>
+      sim.ambitionProgress(_state, worldRanking);
+
+  /// Ожидаемая реакция фракций на бюджет [candidate] относительно текущего.
+  ///
+  /// Это именно прогноз направления, а не точная формула дня: он нужен,
+  /// чтобы игрок видел политическую цену слайдера до применения.
+  List<FactionReaction> factionReactionOf(sim.CountryState candidate) {
+    final base = _state.player;
+    double clamp(double value) => value.clamp(0.0, 100.0);
+    final taxDelta = candidate.taxRate - base.taxRate;
+    final militaryDelta = candidate.militaryShare - base.militaryShare;
+    final socialDelta = candidate.socialShare - base.socialShare;
+    final infraDelta = candidate.infraShare - base.infraShare;
+    final researchDelta = candidate.researchShare - base.researchShare;
+    final army = sim.factionSupport(base, 'army');
+    final business = sim.factionSupport(base, 'business');
+    final society = sim.factionSupport(base, 'society');
+    final regions = sim.factionSupport(base, 'regions');
+    return [
+      FactionReaction(
+        name: 'Армия',
+        before: army,
+        after: clamp(
+          army + militaryDelta * 500 - socialDelta * 150 - taxDelta * 80,
+        ),
+      ),
+      FactionReaction(
+        name: 'Бизнес',
+        before: business,
+        after: clamp(
+          business - taxDelta * 300 + infraDelta * 300 + researchDelta * 200,
+        ),
+      ),
+      FactionReaction(
+        name: 'Общество',
+        before: society,
+        after: clamp(society + socialDelta * 500 - taxDelta * 150),
+      ),
+      FactionReaction(
+        name: 'Регионы',
+        before: regions,
+        after: clamp(regions + infraDelta * 400 + socialDelta * 150),
+      ),
+    ];
+  }
 
   bool get canFinishEarly => sim.canFinishGameEarly(_state);
 
@@ -778,6 +833,7 @@ class GameController extends ChangeNotifier {
 
   void resolveEvent(int choiceIndex) {
     _state = sim.resolveEvent(_state, choiceIndex);
+    _markOnboardingStep('onboarding-inbox');
     notifyListeners();
   }
 
@@ -885,6 +941,176 @@ class GameController extends ChangeNotifier {
     if (_state.seenHints.contains(id)) return;
     _state = _state.copyWith(seenHints: [..._state.seenHints, id]);
     notifyListeners();
+  }
+
+  static const onboardingStepIds = [
+    'onboarding-budget',
+    'onboarding-diplomacy',
+    'onboarding-army',
+    'onboarding-inbox',
+    'onboarding-day',
+  ];
+
+  bool hasOnboardingStep(String id) => _state.seenHints.contains(id);
+
+  int get onboardingCompletedCount =>
+      onboardingStepIds.where((id) => _state.seenHints.contains(id)).length;
+
+  bool get onboardingComplete =>
+      onboardingCompletedCount == onboardingStepIds.length;
+
+  /// Отмечает шаг первой недели. Не уведомляет слушателей: вызывается из
+  /// методов, которые сами меняют состояние и делают notifyListeners.
+  void _markOnboardingStep(String id) {
+    if (_state.seenHints.contains(id)) return;
+    _state = _state.copyWith(seenHints: [..._state.seenHints, id]);
+  }
+
+  /// Ищет страну или войну, к которой относится новость.
+  NewsLink? newsLinkFor(sim.NewsItem item) {
+    final text = '${item.title} ${item.body} ${item.cause}';
+    for (final war in _state.wars) {
+      final attacker = _state.countries[war.attackerId];
+      final defender = _state.countries[war.defenderId];
+      if (attacker == null || defender == null) continue;
+      final attackerMentioned =
+          text.contains(attacker.name) || text.contains(attacker.id);
+      final defenderMentioned =
+          text.contains(defender.name) || text.contains(defender.id);
+      if (attackerMentioned && defenderMentioned) {
+        return NewsLink(
+          warId: war.id,
+          label: 'Война: ${attacker.name} — ${defender.name}',
+        );
+      }
+    }
+    final playerId = _state.playerCountryId;
+    final countries =
+        _state.countries.values
+            .where((country) => !country.collapsed && country.name.length >= 3)
+            .toList(growable: false)
+          ..sort((a, b) => b.name.length.compareTo(a.name.length));
+    final ordered = [
+      for (final country in countries)
+        if (country.id != playerId) country,
+      for (final country in countries)
+        if (country.id == playerId) country,
+    ];
+    for (final country in ordered) {
+      if (text.contains(country.name) || text.contains(country.id)) {
+        return NewsLink(
+          countryId: country.id,
+          label: 'Страна: ${country.name}',
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Одна следующая рекомендация для карты.
+  AdvisorHint? get advisorHint {
+    if (_state.gameEnd != null) return null;
+    final playerId = _state.playerCountryId;
+    final pendingDecisions = inboxItems.where(
+      (item) =>
+          item.requiresAction &&
+          item.kind != InboxKind.war &&
+          item.kind != InboxKind.crisis &&
+          item.kind != InboxKind.election,
+    );
+    if (pendingDecisions.isNotEmpty) {
+      return const AdvisorHint(
+        title: 'Есть решения',
+        body:
+            'Письма, события или переговоры ждут ответа. '
+            'Пропущенное решение может стоить стабильности.',
+        actionLabel: 'Открыть входящие',
+        action: AdvisorAction.inbox,
+      );
+    }
+    if (activeWars.isNotEmpty) {
+      return const AdvisorHint(
+        title: 'Идёт война',
+        body:
+            'Проверь фронты, снабжение и мораль. '
+            'Иногда выгоднее начать переговоры, чем ждать истощения.',
+        actionLabel: 'В штаб войны',
+        action: AdvisorAction.war,
+      );
+    }
+    if (playerCrisis != null) {
+      return const AdvisorHint(
+        title: 'Политический кризис',
+        body:
+            'Кризис снижает стабильность и доходы. '
+            'Выбери ответ: реформы, сила или уступки.',
+        actionLabel: 'Открыть политику',
+        action: AdvisorAction.politics,
+      );
+    }
+    if (preview.balance < 0) {
+      return AdvisorHint(
+        title: 'Дефицит бюджета',
+        body:
+            'Минус ${preview.balance.abs().toStringAsFixed(2)} млрд в день. '
+            'Подними налог, сократи расходы или проверь долг.',
+        actionLabel: 'Открыть бюджет',
+        action: AdvisorAction.budget,
+      );
+    }
+    final unrest = averageUnrestOf(playerId);
+    if (unrest >= 55) {
+      return AdvisorHint(
+        title: 'Недовольство регионов',
+        body:
+            'Среднее недовольство ${unrest.round()}%. '
+            'Это риск сепаратизма, восстаний и кризиса.',
+        actionLabel: 'Открыть политику',
+        action: AdvisorAction.politics,
+      );
+    }
+    if (resourceSecurityOf(playerId) < 0.7) {
+      return const AdvisorHint(
+        title: 'Снабжение под угрозой',
+        body:
+            'Зависимость от импорта высокая. '
+            'Проверь поставки, эмбарго и торговые договоры.',
+        actionLabel: 'Открыть ресурсы',
+        action: AdvisorAction.resources,
+      );
+    }
+    final election = daysToElection;
+    if (election != null && election <= 60) {
+      return AdvisorHint(
+        title: 'Скоро выборы',
+        body:
+            'До выборов $election дн. '
+            'Поддержи легитимность и элиты или готовься к смене курса.',
+        actionLabel: 'Открыть политику',
+        action: AdvisorAction.politics,
+      );
+    }
+    if (canFinishEarly) {
+      return const AdvisorHint(
+        title: 'Можно подвести итоги',
+        body:
+            'Партия уже дала достаточно материала для финала. '
+            'Можно завершить досрочно или продолжить.',
+        actionLabel: 'Открыть страну',
+        action: AdvisorAction.finishGame,
+      );
+    }
+    if (_state.influence >= 2) {
+      return const AdvisorHint(
+        title: 'Есть влияние',
+        body:
+            'Потрать очки на отношения, договор или разведку. '
+            'Влияние не копится выше лимита.',
+        actionLabel: 'Открыть дипломатию',
+        action: AdvisorAction.diplomacy,
+      );
+    }
+    return null;
   }
 
   int relationWith(String other) =>
@@ -1670,6 +1896,7 @@ class GameController extends ChangeNotifier {
           inferred?.goal?.regionId ?? existing?.objectiveRegionId ?? '',
     );
     _state = outcome.state;
+    _markOnboardingStep('onboarding-army');
     notifyListeners();
     return outcome;
   }
@@ -1683,6 +1910,7 @@ class GameController extends ChangeNotifier {
   void recruitArmy(double thousands) {
     if (thousands <= 0) return;
     _state = sim.recruitArmyWithNews(_state, _state.playerCountryId, thousands);
+    _markOnboardingStep('onboarding-army');
     notifyListeners();
   }
 
@@ -1718,6 +1946,7 @@ class GameController extends ChangeNotifier {
   String setRegionTroops(String regionId, double troops) {
     final outcome = sim.setRegionTroops(_state, regionId, troops);
     _state = outcome.state;
+    _markOnboardingStep('onboarding-army');
     notifyListeners();
     return outcome.message;
   }
@@ -1734,6 +1963,7 @@ class GameController extends ChangeNotifier {
       troops,
     );
     _state = outcome.state;
+    _markOnboardingStep('onboarding-army');
     notifyListeners();
     return outcome;
   }
@@ -1795,6 +2025,7 @@ class GameController extends ChangeNotifier {
         }
       }
       _lastDayMs = watch.elapsedMilliseconds;
+      _markOnboardingStep('onboarding-day');
     } finally {
       _advancing = false;
       notifyListeners();
@@ -1811,6 +2042,7 @@ class GameController extends ChangeNotifier {
 
   sim.DiplomacyOutcome _applyDiplomacy(sim.DiplomacyOutcome outcome) {
     _state = outcome.state;
+    _markOnboardingStep('onboarding-diplomacy');
     notifyListeners();
     return outcome;
   }
@@ -1829,6 +2061,7 @@ class GameController extends ChangeNotifier {
 
   sim.PeaceOutcome _applyPeace(sim.PeaceOutcome outcome) {
     _state = outcome.state;
+    _markOnboardingStep('onboarding-inbox');
     notifyListeners();
     return outcome;
   }
