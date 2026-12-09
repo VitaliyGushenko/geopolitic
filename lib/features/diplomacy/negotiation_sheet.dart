@@ -762,33 +762,12 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     final enemyName =
         controller.state.countries[session.responderId]?.name ??
         session.responderId;
-    Widget chips(List<sim.RegionState> regions, Set<String> selected) {
-      return Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final region in regions)
-            FilterChip(
-              label: Text(region.name, style: const TextStyle(fontSize: 11)),
-              selected: selected.contains(region.id),
-              onSelected: (value) => setState(() {
-                if (value) {
-                  selected.add(region.id);
-                } else {
-                  selected.remove(region.id);
-                }
-              }),
-            ),
-        ],
-      );
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Можно обменять регионы и без войны. Выбери, что запросить у '
-          '$enemyName и что уступить взамен.',
+          'Выбери регионы на карте: что запросить у $enemyName и что '
+          'уступить взамен.',
           style: TextStyle(
             color: AppColors.text.withValues(alpha: 0.6),
             fontSize: 11,
@@ -805,29 +784,21 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           ),
         ),
         const SizedBox(height: 8),
-        if (gainRegions.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Запросить у $enemyName',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          chips(gainRegions, _demandRegions),
-        ],
-        if (giveRegions.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text(
-            'Уступить взамен',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          chips(giveRegions, _giveRegions),
-        ],
         if (gainRegions.isEmpty && giveRegions.isEmpty)
           Text(
             'Подходящих регионов для обмена нет.',
             style: TextStyle(
               color: AppColors.text.withValues(alpha: 0.5),
+              fontSize: 11,
+            ),
+          )
+        else
+          Text(
+            'Выбрано: требуем ${_demandRegions.length}, '
+            'уступаем ${_giveRegions.length}. '
+            'Изменить выбор можно на карте.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.6),
               fontSize: 11,
             ),
           ),
