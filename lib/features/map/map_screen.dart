@@ -919,22 +919,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     });
   }
 
-  void _focusWorldPoint(Offset normalized) {
-    if (_viewport.width <= 0 || _viewport.height <= 0) return;
-    final scale = _cameraScale.clamp(1.2, 6.0);
-    final center = Offset(
-      normalized.dx.clamp(0.0, 1.0) * _mapSize,
-      normalized.dy.clamp(0.0, 1.0) * _mapSize,
-    );
-    final dx = _viewport.width / 2 - center.dx * scale;
-    final dy = _viewport.height / 2 - center.dy * scale;
-    _controller.value = _cameraMatrix(scale, dx, dy);
-    setState(() {
-      _cameraScale = scale;
-      _selectedRegion = null;
-    });
-  }
-
   void _focusCountry(String countryId) {
     final country = _data?.country(countryId);
     if (country == null || _viewport.width <= 0 || _viewport.height <= 0) {
@@ -2018,20 +2002,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 child: IgnorePointer(child: _buildScaleBar()),
               ),
             ),
-          Positioned(
-            top: 140,
-            right: 16,
-            child: SafeArea(
-              top: false,
-              child: _MiniMap(
-                data: data,
-                colors: _colors!,
-                playerCountryId: _game?.state.playerCountryId,
-                selectedCountry: _selectedCountry,
-                onTap: _focusWorldPoint,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -2473,6 +2443,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       right: 0,
       child: GameTopBar(
         controller: game,
+        compact: true,
         onBack: () => Navigator.of(context).pop(),
         onOpenGoal: () => showGoalProgress(context, controller: game),
         subtitle:
@@ -2543,7 +2514,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Widget _buildConflictBanner() {
     return Positioned(
-      top: 124,
+      top: 84,
       left: 16,
       right: 16,
       child: SafeArea(
@@ -2661,7 +2632,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (items.isEmpty) return const SizedBox.shrink();
     return Positioned(
       left: 16,
-      top: 140,
+      top: 92,
       child: IgnorePointer(
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -4533,124 +4504,4 @@ Color _damageColor(double destruction, {bool colorblind = false}) {
   if (destruction < 20) return mapPositiveColor;
   if (destruction < 55) return mapWarmColor;
   return mapNegativeColor;
-}
-
-class _MiniMap extends StatelessWidget {
-  const _MiniMap({
-    required this.data,
-    required this.colors,
-    required this.playerCountryId,
-    required this.selectedCountry,
-    required this.onTap,
-  });
-
-  final WorldMapData data;
-  final MapColors colors;
-  final String? playerCountryId;
-  final String? selectedCountry;
-  final ValueChanged<Offset> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Мини-карта мира. Нажмите, чтобы переместить карту.',
-      button: true,
-      child: GestureDetector(
-        onTapDown: (details) {
-          final box = context.findRenderObject() as RenderBox?;
-          if (box == null) return;
-          final local = details.localPosition;
-          onTap(
-            Offset(
-              (local.dx / box.size.width).clamp(0.0, 1.0),
-              (local.dy / box.size.height).clamp(0.0, 1.0),
-            ),
-          );
-        },
-        child: Container(
-          width: 150,
-          height: 82,
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.text.withValues(alpha: 0.10)),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x22000000),
-                blurRadius: 8,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: CustomPaint(
-              painter: _MiniMapPainter(
-                data: data,
-                colors: colors,
-                playerCountryId: playerCountryId,
-                selectedCountry: selectedCountry,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniMapPainter extends CustomPainter {
-  const _MiniMapPainter({
-    required this.data,
-    required this.colors,
-    required this.playerCountryId,
-    required this.selectedCountry,
-  });
-
-  final WorldMapData data;
-  final MapColors colors;
-  final String? playerCountryId;
-  final String? selectedCountry;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = AppColors.ocean);
-    canvas.save();
-    canvas.scale(size.width, size.height);
-    final fill = Paint()..style = PaintingStyle.fill;
-    for (final country in data.countries.values) {
-      if (country.rings.isEmpty) continue;
-      final selected = country.id == selectedCountry;
-      fill.color = colors.forCountry(
-        country.id,
-        selected: selected,
-        dimmed: false,
-      );
-      canvas.drawPath(country.path, fill);
-      if (country.id == playerCountryId) {
-        canvas.drawPath(
-          country.path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.006
-            ..color = mapPlayerColor,
-        );
-      } else if (selected) {
-        canvas.drawPath(
-          country.path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.005
-            ..color = const Color(0xFF3D5AFE),
-        );
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _MiniMapPainter oldDelegate) =>
-      oldDelegate.playerCountryId != playerCountryId ||
-      oldDelegate.selectedCountry != selectedCountry ||
-      oldDelegate.data != data;
 }

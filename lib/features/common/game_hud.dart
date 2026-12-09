@@ -275,6 +275,7 @@ class GameTopBar extends StatelessWidget {
     this.subtitle,
     this.menuItems = const [],
     this.onOpenGoal,
+    this.compact = false,
   });
 
   final GameController controller;
@@ -283,11 +284,17 @@ class GameTopBar extends StatelessWidget {
   final List<GameTopBarItem> menuItems;
   final VoidCallback? onOpenGoal;
 
+  /// Компактная шапка для карты: меньше высоты и полупрозрачный фон.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final country = controller.country;
     final dateLabel = subtitle ?? 'День ${controller.state.day + 1}';
     final goal = controller.ambitionProgress;
+    if (compact) {
+      return _buildCompact(context, dateLabel);
+    }
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -346,55 +353,7 @@ class GameTopBar extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (menuItems.isNotEmpty)
-                    PopupMenuButton<int>(
-                      tooltip: 'Ещё',
-                      padding: EdgeInsets.zero,
-                      onSelected: (index) => menuItems[index].onSelected(),
-                      itemBuilder: (context) => [
-                        for (var index = 0; index < menuItems.length; index++)
-                          PopupMenuItem<int>(
-                            value: index,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  menuItems[index].icon,
-                                  size: 20,
-                                  color: AppColors.text.withValues(alpha: 0.75),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    menuItems[index].label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                      icon: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          const Icon(Icons.more_vert),
-                          if (controller.hasUnsavedChanges)
-                            Positioned(
-                              right: -1,
-                              top: -1,
-                              child: Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: AppColors.warning,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                  if (menuItems.isNotEmpty) _buildMenu(),
                 ],
               ),
               const SizedBox(height: 6),
@@ -497,6 +456,198 @@ class GameTopBar extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildCompact(BuildContext context, String dateLabel) {
+    final country = controller.country;
+    final goal = controller.ambitionProgress;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppColors.surfaceAlt.withValues(alpha: 0.92),
+            AppColors.surfaceAlt.withValues(alpha: 0.84),
+          ],
+        ),
+        border: Border(
+          bottom: BorderSide(
+            color: AppColors.text.withValues(alpha: 0.10),
+            width: 0.8,
+          ),
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(2, 2, 6, 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: onBack,
+                    icon: const Icon(Icons.arrow_back),
+                    tooltip: 'Назад',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                    ),
+                  ),
+                  CountryFlag(countryId: country.id, width: 30, height: 19),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          country.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            height: 1.05,
+                          ),
+                        ),
+                        Text(
+                          '$dateLabel · ${formatMoney(country.treasury)} · '
+                          'стаб. ${country.stability.toStringAsFixed(0)} · '
+                          'влияние ${controller.state.influence}/${controller.maxInfluence}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.text.withValues(alpha: 0.62),
+                            fontSize: 11,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Цель: ${goal.title}',
+                    child: Semantics(
+                      button: true,
+                      label:
+                          'Цель: ${goal.title}. '
+                          'Выполнено ${goal.percent.round()} процентов.',
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: onOpenGoal,
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  (goal.complete
+                                          ? AppColors.positive
+                                          : AppColors.primary)
+                                      .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.flag_outlined,
+                                  size: 13,
+                                  color: goal.complete
+                                      ? AppColors.positive
+                                      : AppColors.primary,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${goal.percent.round()}%',
+                                  style: TextStyle(
+                                    color: goal.complete
+                                        ? AppColors.positive
+                                        : AppColors.primary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (menuItems.isNotEmpty) _buildMenu(),
+                ],
+              ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: (goal.percent / 100).clamp(0.0, 1.0),
+                  minHeight: 2,
+                  backgroundColor: Colors.transparent,
+                  color: goal.complete ? AppColors.positive : AppColors.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMenu() {
+    return PopupMenuButton<int>(
+      tooltip: 'Ещё',
+      padding: EdgeInsets.zero,
+      onSelected: (index) => menuItems[index].onSelected(),
+      itemBuilder: (context) => [
+        for (var index = 0; index < menuItems.length; index++)
+          PopupMenuItem<int>(
+            value: index,
+            child: Row(
+              children: [
+                Icon(
+                  menuItems[index].icon,
+                  size: 20,
+                  color: AppColors.text.withValues(alpha: 0.75),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    menuItems[index].label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Icon(Icons.more_vert),
+          if (controller.hasUnsavedChanges)
+            Positioned(
+              right: -1,
+              top: -1,
+              child: Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: AppColors.warning,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
