@@ -795,6 +795,16 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             height: 1.35,
           ),
         ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            onPressed: () => _pickRegionsOnMap(session),
+            icon: const Icon(Icons.map_outlined, size: 18),
+            label: const Text('Выбрать территории на карте'),
+          ),
+        ),
+        const SizedBox(height: 8),
         if (gainRegions.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
@@ -1448,6 +1458,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       context,
       controller: controller,
       warId: session.warId,
+      otherId: session.responderId,
       initialDemand: _demandRegions,
       initialGive: _giveRegions,
     );

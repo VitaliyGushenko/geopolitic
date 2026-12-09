@@ -26,7 +26,8 @@ class TerritoryTradeSelection {
 Future<TerritoryTradeSelection?> showTerritoryTradeMap(
   BuildContext context, {
   required GameController controller,
-  required String warId,
+  String warId = '',
+  String otherId = '',
   Set<String> initialDemand = const {},
   Set<String> initialGive = const {},
 }) {
@@ -39,6 +40,7 @@ Future<TerritoryTradeSelection?> showTerritoryTradeMap(
       builder: (_) => TerritoryTradeMapScreen(
         controller: controller,
         warId: warId,
+        otherId: otherId,
         initialDemand: initialDemand,
         initialGive: initialGive,
       ),
@@ -50,13 +52,15 @@ class TerritoryTradeMapScreen extends StatefulWidget {
   const TerritoryTradeMapScreen({
     super.key,
     required this.controller,
-    required this.warId,
+    this.warId = '',
+    this.otherId = '',
     this.initialDemand = const {},
     this.initialGive = const {},
   });
 
   final GameController controller;
   final String warId;
+  final String otherId;
   final Set<String> initialDemand;
   final Set<String> initialGive;
 
@@ -115,8 +119,10 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
     try {
       final data = await WorldMapData.loadCached();
       final state = controller.state;
-      final war = controller.warById(widget.warId);
-      if (war == null) {
+      final war = widget.warId.isEmpty
+          ? null
+          : controller.warById(widget.warId);
+      if (widget.warId.isNotEmpty && war == null) {
         if (!mounted) return;
         setState(() {
           _error = 'Война уже завершена';
@@ -125,10 +131,16 @@ class _TerritoryTradeMapScreenState extends State<TerritoryTradeMapScreen> {
         return;
       }
       final playerId = state.playerCountryId;
-      final enemyId = war.opponentLeaderOf(playerId);
-      final demandRegions = controller.exchangeableRegions(widget.warId);
-      final giveRegions = controller.exchangeableOwnRegions(widget.warId);
-      final blockedRegions = controller.blockedExchangeRegions(widget.warId);
+      final enemyId = war?.opponentLeaderOf(playerId) ?? widget.otherId;
+      final demandRegions = war == null
+          ? controller.exchangeableRegionsWith(enemyId)
+          : controller.exchangeableRegions(widget.warId);
+      final giveRegions = war == null
+          ? controller.exchangeableOwnRegionsWith(enemyId)
+          : controller.exchangeableOwnRegions(widget.warId);
+      final blockedRegions = war == null
+          ? const <sim.RegionState>[]
+          : controller.blockedExchangeRegions(widget.warId);
       final assessments = <String, sim.RegionTradeAssessment>{
         for (final region in demandRegions)
           region.id: sim.assessRegionConcession(

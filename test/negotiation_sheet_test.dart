@@ -240,6 +240,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Запросить у BBB'), findsOneWidget);
     expect(find.text('Демилитаризация противника'), findsOneWidget);
+    expect(find.text('Выбрать территории на карте'), findsOneWidget);
     expect(find.text('Белый мир / прекращение огня'), findsNothing);
 
     await tester.tap(find.text('Санкции'));
