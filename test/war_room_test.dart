@@ -8,6 +8,7 @@ sim.CountryState country(String id, {double gdp = 1000}) {
   return sim.CountryState(
     id: id,
     name: id,
+    continent: 'Europe',
     population: 50,
     gdp: gdp,
     taxRate: 0.28,
@@ -31,6 +32,8 @@ sim.RegionState region(
   List<String> neighbors = const [],
   double troops = 0,
   String occupier = '',
+  bool isPort = false,
+  bool isCoastal = false,
 }) {
   return sim.RegionState(
     id: id,
@@ -44,6 +47,8 @@ sim.RegionState region(
     gdp: 100,
     unrest: 0,
     fortification: 0,
+    isPort: isPort,
+    isCoastal: isCoastal,
   );
 }
 
@@ -186,6 +191,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ИТОГИ'), findsOneWidget);
 
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('штаб показывает морскую высадку на побережье врага', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final base = buildState();
+    final state = base.copyWith(
+      regions: {
+        'AAA-1': region(
+          'AAA-1',
+          owner: 'AAA',
+          neighbors: const ['BBB-1'],
+          troops: 100,
+          isPort: true,
+        ),
+        'BBB-1': region(
+          'BBB-1',
+          owner: 'BBB',
+          neighbors: const ['AAA-1'],
+          troops: 10,
+          isCoastal: true,
+        ),
+      },
+    );
+    final war = state.wars.single;
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: WarRoomSheet(controller: controller, initialWarId: war.id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Высадка'), findsOneWidget);
+    await tester.tap(find.textContaining('Высадка'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Морская высадка'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

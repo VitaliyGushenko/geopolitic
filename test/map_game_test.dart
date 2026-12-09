@@ -162,6 +162,10 @@ void main() {
 
     await tester.tap(find.text('Война'));
     await tester.pumpAndSettle();
+    expect(find.text('Штаб войны'), findsNothing);
+    expect(find.text('Режим войны'), findsOneWidget);
+    await tester.tap(find.text('Штаб'));
+    await tester.pumpAndSettle();
     expect(find.text('Штаб войны'), findsOneWidget);
     await tester.tap(find.byTooltip('Закрыть'));
     await tester.pumpAndSettle();

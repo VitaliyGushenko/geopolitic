@@ -98,4 +98,72 @@ void main() {
     expect(opened, 'CCC');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('дипломатический стол показывает санкции против игрока', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final state = sim.WorldState(
+      seed: 42,
+      day: 1,
+      playerCountryId: 'AAA',
+      countries: {
+        'AAA': country('AAA'),
+        'BBB': country('BBB'),
+        'CCC': country('CCC'),
+        'DDD': country('DDD'),
+      },
+      regions: {
+        'AAA-1': region('AAA-1', 'AAA'),
+        'BBB-1': region('BBB-1', 'BBB'),
+        'CCC-1': region('CCC-1', 'CCC'),
+        'DDD-1': region('DDD-1', 'DDD'),
+      },
+      news: const [],
+      config: sim.EconomyConfig.defaults,
+      sanctions: const [
+        sim.Sanction(
+          senderId: 'BBB',
+          targetId: 'AAA',
+          startDay: 0,
+          expiresDay: 100,
+          severity: 2,
+        ),
+        sim.Sanction(
+          senderId: 'CCC',
+          targetId: 'AAA',
+          startDay: 0,
+          expiresDay: 100,
+          severity: 1,
+        ),
+      ],
+    );
+    final controller = GameController(state);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(body: DiplomacyDeskSheet(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Против меня: 2'), findsOneWidget);
+    await tester.tap(find.text('Против меня: 2'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('BBB'), findsWidgets);
+    expect(find.text('CCC'), findsWidgets);
+    expect(find.text('DDD'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

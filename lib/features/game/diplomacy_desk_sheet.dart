@@ -23,7 +23,15 @@ Future<void> showDiplomacyDesk(
   );
 }
 
-enum _DeskFilter { all, neighbors, allies, wars, sanctions, trade }
+enum _DeskFilter {
+  all,
+  neighbors,
+  allies,
+  wars,
+  sanctions,
+  sanctionedBy,
+  trade,
+}
 
 class DiplomacyDeskSheet extends StatefulWidget {
   const DiplomacyDeskSheet({
@@ -100,6 +108,11 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                           _DeskFilter.sanctions =>
                             sim.hasSanctionsBy(state, playerId, country.id) ||
                                 sim.hasSanctionsBy(state, country.id, playerId),
+                          _DeskFilter.sanctionedBy => sim.hasSanctionsBy(
+                            state,
+                            country.id,
+                            playerId,
+                          ),
                           _DeskFilter.trade => sim.hasTreaty(
                             state,
                             playerId,
@@ -118,6 +131,15 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                       if (byRelation != 0) return byRelation;
                       return a.name.compareTo(b.name);
                     });
+
+              final sanctionsAgainstMe = state.sanctions
+                  .where(
+                    (sanction) =>
+                        sanction.targetId == playerId &&
+                        sanction.isActiveOn(state.day),
+                  )
+                  .map((sanction) => sanction.senderId)
+                  .toSet();
 
               return Column(
                 children: [
@@ -197,7 +219,11 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                         _filterChip('Соседи', _DeskFilter.neighbors),
                         _filterChip('Союзники', _DeskFilter.allies),
                         _filterChip('Войны', _DeskFilter.wars),
-                        _filterChip('Санкции', _DeskFilter.sanctions),
+                        _filterChip('Мои санкции', _DeskFilter.sanctions),
+                        _filterChip(
+                          'Против меня: ${sanctionsAgainstMe.length}',
+                          _DeskFilter.sanctionedBy,
+                        ),
                         _filterChip('Торговля', _DeskFilter.trade),
                       ],
                     ),

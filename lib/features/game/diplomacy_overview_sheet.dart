@@ -13,10 +13,12 @@ class DiplomacyOverviewSheet extends StatefulWidget {
     super.key,
     required this.controller,
     this.onCountryTap,
+    this.initialTab = 0,
   });
 
   final GameController controller;
   final ValueChanged<String>? onCountryTap;
+  final int initialTab;
 
   @override
   State<DiplomacyOverviewSheet> createState() => _DiplomacyOverviewSheetState();
@@ -24,6 +26,12 @@ class DiplomacyOverviewSheet extends StatefulWidget {
 
 class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.initialTab.clamp(0, 2);
+  }
 
   GameController get controller => widget.controller;
   ValueChanged<String>? get onCountryTap => widget.onCountryTap;

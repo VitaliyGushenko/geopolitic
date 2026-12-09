@@ -1009,6 +1009,13 @@ class GameController extends ChangeNotifier {
 
   /// Одна следующая рекомендация для карты.
   AdvisorHint? get advisorHint {
+    final hint = _nextAdvisorHint;
+    if (hint == null) return null;
+    if (_state.seenHints.contains('advisor:${hint.title}')) return null;
+    return hint;
+  }
+
+  AdvisorHint? get _nextAdvisorHint {
     if (_state.gameEnd != null) return null;
     final playerId = _state.playerCountryId;
     final pendingDecisions = inboxItems.where(

@@ -28,6 +28,7 @@ import '../game/intel_overview_sheet.dart';
 import '../game/war_sheet.dart';
 import '../game/war_room_sheet.dart';
 import '../game/diplomacy_desk_sheet.dart';
+import '../game/diplomacy_overview_sheet.dart';
 import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
 import '../tutorial/glossary_dialog.dart';
@@ -1162,7 +1163,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _openDiplomacy();
         return;
       case GameSection.war:
-        _openWar();
+        if (!_warMode) {
+          setState(() => _warMode = true);
+          _syncWarPulse();
+        }
         return;
       case GameSection.world:
         _openWorld();
@@ -2478,6 +2482,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             },
           ),
           GameTopBarItem(
+            label:
+                'Санкции против меня: '
+                '${game.state.sanctions.where((sanction) => sanction.targetId == game.state.playerCountryId && sanction.isActiveOn(game.state.day)).map((sanction) => sanction.senderId).toSet().length}',
+            icon: Icons.gavel,
+            onSelected: () => showFullScreenPage<void>(
+              context,
+              (_) => DiplomacyOverviewSheet(controller: game, initialTab: 2),
+            ),
+          ),
+          GameTopBarItem(
             label: 'Настройки',
             icon: Icons.tune,
             onSelected: () => showSettingsDialog(context),
@@ -2733,8 +2747,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   ? 'Первая неделя: ${game.onboardingCompletedCount}/5'
                   : null,
               onAction: () => _runAdvisorAction(hint.action),
-              onDismiss: () =>
-                  setState(() => _advisorDismissedDay = game.state.day),
+              onDismiss: () {
+                game.markHintSeen('advisor:${hint.title}');
+                setState(() => _advisorDismissedDay = game.state.day);
+              },
             ),
           ),
         ),
@@ -2878,15 +2894,31 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       bottom: 88,
       child: SafeArea(
         top: false,
-        child: Tooltip(
-          message: 'Показать подсказку режима войны',
-          child: FloatingActionButton.small(
-            heroTag: 'war-help',
-            onPressed: () => setState(() => _warHelpCollapsed = false),
-            backgroundColor: AppColors.surfaceAlt,
-            foregroundColor: AppColors.text,
-            child: const Icon(Icons.info_outline, size: 20),
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Tooltip(
+              message: 'Показать подсказку режима войны',
+              child: FloatingActionButton.small(
+                heroTag: 'war-help',
+                onPressed: () => setState(() => _warHelpCollapsed = false),
+                backgroundColor: AppColors.surfaceAlt,
+                foregroundColor: AppColors.text,
+                child: const Icon(Icons.info_outline, size: 20),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Tooltip(
+              message: 'Штаб войны',
+              child: FloatingActionButton.small(
+                heroTag: 'war-hq',
+                onPressed: _openWar,
+                backgroundColor: AppColors.surfaceAlt,
+                foregroundColor: AppColors.text,
+                child: const Icon(Icons.dashboard_customize_outlined, size: 20),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -3195,6 +3227,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 child: Text(
                   'Режим войны',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _openWar,
+                icon: const Icon(Icons.dashboard_customize_outlined, size: 16),
+                label: const Text('Штаб', style: TextStyle(fontSize: 11)),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
                 ),
               ),
               IconButton(

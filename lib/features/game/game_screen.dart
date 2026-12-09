@@ -24,6 +24,7 @@ import 'command_center.dart';
 import 'budget_draft_dialog.dart';
 import 'day_summary_sheet.dart';
 import 'diplomacy_desk_sheet.dart';
+import 'diplomacy_overview_sheet.dart';
 import 'game_flow.dart';
 import 'history_dialog.dart';
 import 'inbox_sheet.dart';
@@ -589,6 +590,17 @@ class _GameScreenState extends State<GameScreen> {
               context,
             ).showSnackBar(const SnackBar(content: Text('Обзор мира озвучен')));
           },
+        ),
+        GameTopBarItem(
+          label:
+              'Санкции против меня: '
+              '${controller.state.sanctions.where((sanction) => sanction.targetId == controller.state.playerCountryId && sanction.isActiveOn(controller.state.day)).map((sanction) => sanction.senderId).toSet().length}',
+          icon: Icons.gavel,
+          onSelected: () => showFullScreenPage<void>(
+            context,
+            (_) =>
+                DiplomacyOverviewSheet(controller: controller, initialTab: 2),
+          ),
         ),
         GameTopBarItem(
           label: 'Как играть',

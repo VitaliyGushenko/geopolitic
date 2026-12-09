@@ -8,6 +8,7 @@ import '../common/ui_kit.dart';
 import '../map/map_focus.dart';
 import '../war/pow_exchange_dialog.dart';
 import '../war/region_exchange_dialog.dart';
+import '../war/strategic_attack_dialog.dart';
 import '../diplomacy/negotiation_sheet.dart';
 
 /// Штаб войны: фронты, мир, союзники и хроника в одном окне.
@@ -628,6 +629,13 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
         .toList(growable: false);
     final movements = controller.movementsOf(controller.state.playerCountryId)
       ..sort((a, b) => a.remainingDays.compareTo(b.remainingDays));
+    final navalTargets = controller.isLandlocked
+        ? const <sim.StrategicTarget>[]
+        : controller.strategicTargets(war.id, sim.StrategicAttackMode.naval);
+    final expeditionTargets = controller.strategicTargets(
+      war.id,
+      sim.StrategicAttackMode.expedition,
+    );
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       children: [
@@ -649,6 +657,61 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
           _responsiveGrid([
             for (final front in fronts) _frontCard(war, front),
           ], minItemWidth: 360),
+        if (navalTargets.isNotEmpty || expeditionTargets.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          _sectionTitle('Дальний театр'),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: _cardDecoration(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  controller.isLandlocked
+                      ? 'У вас нет выхода к морю, но можно использовать '
+                            'территорию союзника как плацдарм.'
+                      : 'Можно высадиться на побережье противника или '
+                            'провести экспедицию через территорию союзника.',
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.6),
+                    fontSize: 11,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (navalTargets.isNotEmpty)
+                      FilledButton.tonalIcon(
+                        onPressed: () => _openStrategicAttack(
+                          war,
+                          sim.StrategicAttackMode.naval,
+                        ),
+                        icon: const Icon(
+                          Icons.directions_boat_outlined,
+                          size: 16,
+                        ),
+                        label: Text('Высадка · целей: ${navalTargets.length}'),
+                      ),
+                    if (expeditionTargets.isNotEmpty)
+                      OutlinedButton.icon(
+                        onPressed: () => _openStrategicAttack(
+                          war,
+                          sim.StrategicAttackMode.expedition,
+                        ),
+                        icon: const Icon(Icons.route_outlined, size: 16),
+                        label: Text(
+                          'Экспедиция · целей: ${expeditionTargets.length}',
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
         if (movements.isNotEmpty) ...[
           const SizedBox(height: 18),
           _sectionTitle('Марши · ${movements.length}'),
@@ -773,6 +836,20 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
         ],
       ),
     );
+  }
+
+  Future<void> _openStrategicAttack(
+    sim.War war,
+    sim.StrategicAttackMode mode,
+  ) async {
+    final outcome = await showDialog<sim.StrategicAttackOutcome>(
+      context: context,
+      useRootNavigator: true,
+      builder: (context) =>
+          StrategicAttackDialog(controller: controller, war: war, mode: mode),
+    );
+    if (outcome == null || !mounted) return;
+    _showMessage(outcome.message, outcome.ok && outcome.accepted);
   }
 
   Future<void> _openFrontAttack(

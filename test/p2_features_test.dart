@@ -336,6 +336,14 @@ void main() {
     expect(controller.advisorHint?.action, AdvisorAction.war);
   });
 
+  test('закрытая подсказка советника не возвращается', () {
+    final controller = GameController(WorldFactory.create(testMap(), 'AAA'));
+    final hint = controller.advisorHint;
+    expect(hint, isNotNull);
+    controller.markHintSeen('advisor:${hint!.title}');
+    expect(controller.advisorHint, isNull);
+  });
+
   testWidgets('справочник «Как играть» ищет разделы', (tester) async {
     await tester.binding.setSurfaceSize(const Size(640, 360));
     addTearDown(() => tester.binding.setSurfaceSize(null));
