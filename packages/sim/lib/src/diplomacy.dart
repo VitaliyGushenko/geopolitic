@@ -1075,6 +1075,139 @@ DiplomacyOutcome liftSanctions(WorldState state, String other) {
   return _success(next, 'Санкции против ${_countryName(next, other)} сняты.');
 }
 
+/// Попросить страну снять санкции против игрока.
+///
+/// Это не приказ: шанс зависит от отношений, репутации и жёсткости санкций.
+/// Попытка стоит 1 очко влияния; отказ не ухудшает отношения.
+DiplomacyOutcome requestLiftSanctions(WorldState state, String other) {
+  final error = _targetError(state, other);
+  if (error != null) return _failure(state, error);
+  if (state.influence < 1) {
+    return _failure(state, 'Недостаточно очков влияния');
+  }
+  if (state.wars.any(
+    (war) => war.involves(state.playerCountryId) && war.involves(other),
+  )) {
+    return _failure(
+      state,
+      'Во время войны санкции снимают только мирным договором',
+    );
+  }
+  final active = state.sanctions
+      .where(
+        (sanction) =>
+            sanction.senderId == other &&
+            sanction.targetId == state.playerCountryId &&
+            sanction.isActiveOn(state.day),
+      )
+      .toList(growable: false);
+  if (active.isEmpty) {
+    return _failure(state, 'Эта страна не вводила санкции против вас');
+  }
+  final severity = active.map((sanction) => sanction.severity).reduce(math.max);
+  final chance = _liftRequestChance(state, other, severity);
+  var next = _spendInfluence(state, 1);
+  final roll = random01(
+    next.seed,
+    next.day,
+    'request-lift-sanctions|${state.playerCountryId}|$other',
+  );
+  if (roll > chance) {
+    next = _changeRelation(next, other, 1);
+    return _success(
+      next,
+      '${_countryName(next, other)} отказалась снимать санкции. '
+      'Шанс был ${(chance * 100).round()}%.',
+      accepted: false,
+    );
+  }
+  next = liftSanctionsBetween(next, other, state.playerCountryId);
+  next = _withNews(
+    next,
+    title: 'Санкции сняты',
+    body:
+        '${_countryName(next, other)} сняла санкции против '
+        '${_countryName(next, state.playerCountryId)} после переговоров.',
+  );
+  return _success(
+    next,
+    '${_countryName(next, other)} согласилась снять санкции.',
+  );
+}
+
+/// Попросить страну снять эмбарго против игрока.
+DiplomacyOutcome requestLiftEmbargo(WorldState state, String other) {
+  final error = _targetError(state, other);
+  if (error != null) return _failure(state, error);
+  if (state.influence < 1) {
+    return _failure(state, 'Недостаточно очков влияния');
+  }
+  if (state.wars.any(
+    (war) => war.involves(state.playerCountryId) && war.involves(other),
+  )) {
+    return _failure(
+      state,
+      'Во время войны эмбарго снимают только мирным договором',
+    );
+  }
+  final active = state.embargoes
+      .where(
+        (embargo) =>
+            embargo.senderId == other &&
+            embargo.targetId == state.playerCountryId &&
+            embargo.isActiveOn(state.day),
+      )
+      .toList(growable: false);
+  if (active.isEmpty) {
+    return _failure(state, 'Эта страна не вводила эмбарго против вас');
+  }
+  final chance = _liftRequestChance(state, other, 2);
+  var next = _spendInfluence(state, 1);
+  final roll = random01(
+    next.seed,
+    next.day,
+    'request-lift-embargo|${state.playerCountryId}|$other',
+  );
+  if (roll > chance) {
+    next = _changeRelation(next, other, 1);
+    return _success(
+      next,
+      '${_countryName(next, other)} отказалась снимать эмбарго. '
+      'Шанс был ${(chance * 100).round()}%.',
+      accepted: false,
+    );
+  }
+  next = liftEmbargoBetween(next, other, state.playerCountryId);
+  next = _changeRelation(next, other, 6);
+  next = _withNews(
+    next,
+    title: 'Эмбарго снято',
+    body:
+        '${_countryName(next, other)} сняла эмбарго против '
+        '${_countryName(next, state.playerCountryId)} после переговоров.',
+  );
+  return _success(
+    next,
+    '${_countryName(next, other)} согласилась снять эмбарго.',
+  );
+}
+
+double _liftRequestChance(WorldState state, String other, int severity) {
+  final relation = _relation(state, other);
+  var chance = relation >= 60
+      ? 0.90
+      : relation >= 40
+      ? 0.75
+      : relation >= 20
+      ? 0.55
+      : relation >= 0
+      ? 0.30
+      : 0.10;
+  chance += (state.player.reputation - 50) / 200;
+  chance -= (severity - 1) * 0.08;
+  return chance.clamp(0.05, 0.95).toDouble();
+}
+
 /// Снять санкции [senderId] против [targetId] без очков влияния.
 ///
 /// Используется ИИ, когда отношения восстановились и санкции стали

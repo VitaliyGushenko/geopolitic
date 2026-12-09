@@ -334,6 +334,83 @@ void main() {
       expect(state.sanctions, isEmpty);
       expect(state.news.any((item) => item.title == 'Санкции истекли'), isTrue);
     });
+
+    test('можно попросить страну снять санкции против игрока', () {
+      var state = withRelation(world().copyWith(influence: 100), 80).copyWith(
+        countries: {
+          ...world().countries,
+          'AAA': world().player.copyWith(reputation: 80),
+        },
+        sanctions: const [
+          Sanction(
+            senderId: 'BBB',
+            targetId: 'AAA',
+            startDay: 0,
+            expiresDay: 100,
+            severity: 2,
+          ),
+        ],
+      );
+      DiplomacyOutcome? result;
+      for (var day = 0; day < 30; day += 1) {
+        state = state.copyWith(day: day);
+        result = requestLiftSanctions(state, 'BBB');
+        state = result.state;
+        if (result.accepted) break;
+      }
+
+      expect(result, isNotNull);
+      expect(result!.accepted, isTrue);
+      expect(state.sanctions, isEmpty);
+      expect(state.news.any((item) => item.title == 'Санкции сняты'), isTrue);
+    });
+
+    test('можно попросить страну снять эмбарго против игрока', () {
+      var state = withRelation(world().copyWith(influence: 100), 80).copyWith(
+        countries: {
+          ...world().countries,
+          'AAA': world().player.copyWith(reputation: 80),
+        },
+        embargoes: const [
+          Embargo(
+            senderId: 'BBB',
+            targetId: 'AAA',
+            resourceCodes: ['energy'],
+            startDay: 0,
+            expiresDay: 100,
+          ),
+        ],
+      );
+      DiplomacyOutcome? result;
+      for (var day = 0; day < 30; day += 1) {
+        state = state.copyWith(day: day);
+        result = requestLiftEmbargo(state, 'BBB');
+        state = result.state;
+        if (result.accepted) break;
+      }
+
+      expect(result, isNotNull);
+      expect(result!.accepted, isTrue);
+      expect(state.embargoes, isEmpty);
+    });
+
+    test('во время войны нельзя просить снять санкции', () {
+      final base = world().copyWith(
+        wars: [War.start(attackerId: 'AAA', defenderId: 'BBB', startDay: 0)],
+        sanctions: const [
+          Sanction(
+            senderId: 'BBB',
+            targetId: 'AAA',
+            startDay: 0,
+            expiresDay: 100,
+            severity: 2,
+          ),
+        ],
+      );
+      final result = requestLiftSanctions(base, 'BBB');
+      expect(result.ok, isFalse);
+      expect(result.state.influence, base.influence);
+    });
   });
 
   group('встречные условия', () {

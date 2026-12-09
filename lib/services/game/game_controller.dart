@@ -1169,6 +1169,12 @@ class GameController extends ChangeNotifier {
   sim.DiplomacyOutcome liftSanctions(String other) =>
       _applyDiplomacy(sim.liftSanctions(_state, other));
 
+  sim.DiplomacyOutcome requestLiftSanctions(String other) =>
+      _applyDiplomacy(sim.requestLiftSanctions(_state, other));
+
+  sim.DiplomacyOutcome requestLiftEmbargo(String other) =>
+      _applyDiplomacy(sim.requestLiftEmbargo(_state, other));
+
   sim.DiplomacyOutcome imposeEmbargo(String other) =>
       _applyDiplomacy(sim.imposeEmbargo(_state, other));
 

@@ -1012,6 +1012,12 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           title: 'Санкции против вас',
           subtitle: 'Страна ограничивает вашу торговлю и рост экономики.',
           color: const Color(0xFFC0392B),
+          action: OutlinedButton(
+            onPressed: influence > 0 && game.warWith(countryId) == null
+                ? () => _run(context, game.requestLiftSanctions(countryId))
+                : null,
+            child: const Text('Попросить снять · 1 влияние'),
+          ),
         ),
       );
     }
@@ -1102,6 +1108,12 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           title: 'Эмбарго против вас',
           subtitle: 'Страна ограничивает поставки ресурсов и рост экономики.',
           color: const Color(0xFFC0392B),
+          action: OutlinedButton(
+            onPressed: influence > 0 && game.warWith(countryId) == null
+                ? () => _run(context, game.requestLiftEmbargo(countryId))
+                : null,
+            child: const Text('Попросить снять · 1 влияние'),
+          ),
         ),
       );
     }

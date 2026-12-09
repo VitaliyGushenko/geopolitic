@@ -192,6 +192,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('карточка страны показывает просьбу снять санкции и эмбарго', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final base = world();
+    final game = GameController(
+      base.copyWith(
+        sanctions: const [
+          sim.Sanction(
+            senderId: 'BBB',
+            targetId: 'AAA',
+            startDay: 0,
+            expiresDay: 100,
+            severity: 2,
+          ),
+        ],
+        embargoes: const [
+          sim.Embargo(
+            senderId: 'BBB',
+            targetId: 'AAA',
+            startDay: 0,
+            expiresDay: 100,
+            resourceCodes: ['energy'],
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: ForeignCountrySheet(
+            game: game,
+            data: testMap(),
+            countryId: 'BBB',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Санкции против вас'), findsOneWidget);
+    expect(find.text('Эмбарго против вас'), findsOneWidget);
+    expect(find.text('Попросить снять · 1 влияние'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('карточка страны работает в узком окне', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
