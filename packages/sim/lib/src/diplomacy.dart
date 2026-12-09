@@ -126,6 +126,15 @@ WorldState _changeRelation(WorldState state, String other, int delta) {
   return _changeRelationBetween(state, state.playerCountryId, other, delta);
 }
 
+WorldState changeRelationBetween(
+  WorldState state,
+  String a,
+  String b,
+  int delta,
+) {
+  return _changeRelationBetween(state, a, b, delta);
+}
+
 WorldState _changeRelationBetween(
   WorldState state,
   String a,

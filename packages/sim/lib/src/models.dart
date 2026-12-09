@@ -2864,6 +2864,10 @@ enum DealItemType {
   prisonerRelease('pow_release', 'Освобождение пленных'),
   sanctionLift('sanction_lift', 'Снятие санкций'),
   sanctionImpose('sanction_impose', 'Введение санкций'),
+  thirdSanctionImpose('third_sanction', 'Санкции против третьей страны'),
+  thirdEmbargoImpose('third_embargo', 'Эмбарго против третьей страны'),
+  thirdTreatyBreak('third_treaty_break', 'Разрыв договора с третьей страной'),
+  thirdWarEnd('third_war_end', 'Завершение войны с третьей страной'),
   treaty('treaty', 'Договор'),
   ceasefire('ceasefire', 'Прекращение огня'),
   whitePeace('white_peace', 'Белый мир'),
@@ -2890,6 +2894,7 @@ class DealItem {
     this.regionId = '',
     this.amount = 0,
     this.treatyCode = '',
+    this.thirdCountryId = '',
     this.count = 0,
     this.durationDays = 0,
   });
@@ -2901,7 +2906,10 @@ class DealItem {
   final double amount;
   final String treatyCode;
 
-  /// Пленные или иной счётный ресурс, тыс.
+  /// Третья страна, против которой действует пункт сделки.
+  final String thirdCountryId;
+
+  /// Пленные, войска при демилитаризации или иной счётный ресурс, тыс.
   final double count;
   final int durationDays;
 
@@ -2912,6 +2920,7 @@ class DealItem {
     'regionId': regionId,
     'amount': amount,
     'treatyCode': treatyCode,
+    'thirdCountryId': thirdCountryId,
     'count': count,
     'durationDays': durationDays,
   };
@@ -2923,6 +2932,7 @@ class DealItem {
     regionId: json['regionId']?.toString() ?? '',
     amount: _asDouble(json['amount']),
     treatyCode: json['treatyCode']?.toString() ?? '',
+    thirdCountryId: json['thirdCountryId']?.toString() ?? '',
     count: _asDouble(json['count']),
     durationDays: _asInt(json['durationDays']),
   );

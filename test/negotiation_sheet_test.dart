@@ -200,10 +200,14 @@ void main() {
       countries: {
         'AAA': country('AAA', gdp: 5000),
         'BBB': country('BBB', gdp: 500),
+        'CCC': country('CCC', gdp: 300),
       },
       regions: {
         'AAA-1': region('AAA-1', owner: 'AAA', capital: true),
+        'AAA-2': region('AAA-2', owner: 'AAA'),
         'BBB-1': region('BBB-1', owner: 'BBB', capital: true),
+        'BBB-2': region('BBB-2', owner: 'BBB'),
+        'CCC-1': region('CCC-1', owner: 'CCC'),
       },
       news: const [],
       config: sim.EconomyConfig.defaults,
@@ -232,10 +236,21 @@ void main() {
     expect(find.text('Белый мир / прекращение огня'), findsNothing);
     expect(find.text('Обмен пленными'), findsNothing);
 
+    await tester.tap(find.text('Территории'));
+    await tester.pumpAndSettle();
+    expect(find.text('Запросить у BBB'), findsOneWidget);
+    expect(find.text('Демилитаризация противника'), findsOneWidget);
+    expect(find.text('Белый мир / прекращение огня'), findsNothing);
+
     await tester.tap(find.text('Санкции'));
     await tester.pumpAndSettle();
     expect(find.text('Потребовать снять их санкции'), findsOneWidget);
     expect(find.text('Белый мир / прекращение огня'), findsNothing);
+
+    await tester.tap(find.text('Третьи страны'));
+    await tester.pumpAndSettle();
+    expect(find.text('Санкции против страны'), findsOneWidget);
+    expect(find.text('Эмбарго против страны'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

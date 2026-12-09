@@ -35,16 +35,27 @@ class NegotiationSheet extends StatefulWidget {
   State<NegotiationSheet> createState() => _NegotiationSheetState();
 }
 
-enum _NegotiationTab { peace, treaties, sanctions }
+enum _NegotiationTab { peace, territories, thirdParties, treaties, sanctions }
 
 class _NegotiationSheetState extends State<NegotiationSheet> {
   final Set<String> _demandRegions = {};
   final Set<String> _giveRegions = {};
   double _cash = 0;
   bool _demilitarization = false;
+  double _demilLimit = 0;
   bool _regimeChange = false;
   bool _liftSanctions = false;
   bool _demandLiftSanctions = false;
+  bool _thirdSanctionByPlayer = false;
+  bool _thirdSanctionByEnemy = false;
+  String _thirdSanctionTarget = '';
+  bool _thirdEmbargoByPlayer = false;
+  bool _thirdEmbargoByEnemy = false;
+  String _thirdEmbargoTarget = '';
+  bool _thirdTreatyBreak = false;
+  String _thirdTreatyBreakKey = '';
+  bool _thirdWarEnd = false;
+  String _thirdWarEndTarget = '';
   bool _whitePeace = true;
   double _powCount = 0;
   String _treatyCode = '';
@@ -126,14 +137,16 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         session.warId.isNotEmpty;
     final gainRegions = isPeace
         ? controller.exchangeableRegions(session.warId)
-        : const <sim.RegionState>[];
+        : controller.exchangeableRegionsWith(session.responderId);
     final giveRegions = isPeace
         ? controller.exchangeableOwnRegions(session.warId)
-        : const <sim.RegionState>[];
+        : controller.exchangeableOwnRegionsWith(session.responderId);
     final maxCash = (player.gdp * 0.08).clamp(1.0, 500.0);
     final counter = session.deal;
     final availableTabs = [
       if (isPeace) _NegotiationTab.peace,
+      _NegotiationTab.territories,
+      _NegotiationTab.thirdParties,
       _NegotiationTab.treaties,
       _NegotiationTab.sanctions,
     ];
@@ -162,6 +175,8 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               for (final tab in availableTabs)
                 UiTab(switch (tab) {
                   _NegotiationTab.peace => 'Мир',
+                  _NegotiationTab.territories => 'Территории',
+                  _NegotiationTab.thirdParties => 'Третьи страны',
                   _NegotiationTab.treaties => 'Договоры',
                   _NegotiationTab.sanctions => 'Санкции',
                 }),
@@ -418,6 +433,16 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           const SizedBox(height: 12),
           _section('Мирные пункты'),
           _peaceOptions(),
+        ] else if (tab == _NegotiationTab.territories) ...[
+          _territoryPicker(session, gainRegions, giveRegions),
+          const SizedBox(height: 12),
+          _section('Деньги'),
+          _cashCard(maxCash),
+          const SizedBox(height: 12),
+          _section('Требования'),
+          _demandOptions(session),
+        ] else if (tab == _NegotiationTab.thirdParties) ...[
+          _thirdPartiesTab(session),
         ] else if (tab == _NegotiationTab.treaties) ...[
           const SizedBox(height: 4),
           _treatyCard(),
@@ -485,18 +510,6 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         value: _whitePeace,
         onChanged: (value) => setState(() => _whitePeace = value),
       ),
-      _optionTile(
-        title: 'Демилитаризация противника',
-        icon: Icons.shield_outlined,
-        value: _demilitarization,
-        onChanged: (value) => setState(() => _demilitarization = value),
-      ),
-      _optionTile(
-        title: 'Смена режима противника',
-        icon: Icons.swap_vert,
-        value: _regimeChange,
-        onChanged: (value) => setState(() => _regimeChange = value),
-      ),
       if (pows > 0.01)
         _optionTile(
           title: 'Обмен пленными',
@@ -506,6 +519,310 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           onChanged: (value) => setState(() => _powCount = value ? 5 : 0),
         ),
     ], minItemWidth: 220);
+  }
+
+  Widget _demandOptions(sim.NegotiationSession session) {
+    final enemy = controller.state.countries[session.responderId];
+    final maxArmy = enemy?.army ?? 0;
+    final limit = _demilLimit.clamp(0.0, maxArmy).toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _responsiveGrid([
+          _optionTile(
+            title: 'Демилитаризация противника',
+            icon: Icons.shield_outlined,
+            value: _demilitarization,
+            onChanged: (value) => setState(() {
+              _demilitarization = value;
+              if (value && _demilLimit <= 0 && maxArmy > 0) {
+                _demilLimit = maxArmy * 0.5;
+              }
+            }),
+          ),
+          _optionTile(
+            title: 'Смена режима противника',
+            icon: Icons.swap_vert,
+            value: _regimeChange,
+            onChanged: (value) => setState(() => _regimeChange = value),
+          ),
+        ], minItemWidth: 240),
+        if (_demilitarization && maxArmy > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Останется войск: ${limit.toStringAsFixed(1)} из '
+            '${maxArmy.toStringAsFixed(1)} тыс. '
+            'Чем меньше лимит, тем ниже шанс сделки.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.6),
+              fontSize: 11,
+            ),
+          ),
+          Slider(
+            value: limit,
+            min: 0,
+            max: maxArmy,
+            divisions: 20,
+            label: '${limit.toStringAsFixed(1)} тыс.',
+            onChanged: (value) => setState(() => _demilLimit = value),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _thirdPartiesTab(sim.NegotiationSession session) {
+    final state = controller.state;
+    final playerId = state.playerCountryId;
+    final enemyId = session.responderId;
+    final countries =
+        state.countries.values
+            .where(
+              (country) =>
+                  country.id != playerId &&
+                  country.id != enemyId &&
+                  country.sovereign &&
+                  !country.collapsed,
+            )
+            .toList(growable: false)
+          ..sort((a, b) => a.name.compareTo(b.name));
+    final treaties = state.treaties
+        .where(
+          (treaty) =>
+              treaty.isActiveOn(state.day) &&
+              treaty.involves(enemyId) &&
+              treaty.other(enemyId) != playerId,
+        )
+        .toList(growable: false);
+    final wars = state.wars
+        .where((war) => war.involves(enemyId) && !war.involves(playerId))
+        .toList(growable: false);
+    String relationLabel(String id) {
+      final relation = controller.relationWith(id);
+      return '$relation';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Можно включить в сделку обязательства по третьим странам. '
+          'ИИ учитывает свои отношения с ними.',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.6),
+            fontSize: 11,
+            height: 1.35,
+          ),
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          initialValue: _thirdSanctionTarget.isEmpty
+              ? null
+              : _thirdSanctionTarget,
+          decoration: const InputDecoration(
+            labelText: 'Санкции против страны',
+            isDense: true,
+          ),
+          items: [
+            for (final country in countries)
+              DropdownMenuItem(
+                value: country.id,
+                child: Text(
+                  '${country.name} · отношения ${relationLabel(country.id)}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+          ],
+          onChanged: (value) => setState(() {
+            _thirdSanctionTarget = value ?? '';
+            _thirdSanctionByPlayer = value != null;
+            _thirdSanctionByEnemy = value != null;
+          }),
+        ),
+        if (_thirdSanctionTarget.isNotEmpty) ...[
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _thirdSanctionByPlayer,
+            onChanged: (value) =>
+                setState(() => _thirdSanctionByPlayer = value),
+            title: const Text('Мы вводим санкции'),
+          ),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _thirdSanctionByEnemy,
+            onChanged: (value) => setState(() => _thirdSanctionByEnemy = value),
+            title: const Text('Страна вводит санкции'),
+          ),
+        ],
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: _thirdEmbargoTarget.isEmpty
+              ? null
+              : _thirdEmbargoTarget,
+          decoration: const InputDecoration(
+            labelText: 'Эмбарго против страны',
+            isDense: true,
+          ),
+          items: [
+            for (final country in countries)
+              DropdownMenuItem(
+                value: country.id,
+                child: Text(
+                  '${country.name} · отношения ${relationLabel(country.id)}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+          ],
+          onChanged: (value) => setState(() {
+            _thirdEmbargoTarget = value ?? '';
+            _thirdEmbargoByPlayer = value != null;
+            _thirdEmbargoByEnemy = value != null;
+          }),
+        ),
+        if (_thirdEmbargoTarget.isNotEmpty) ...[
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _thirdEmbargoByPlayer,
+            onChanged: (value) => setState(() => _thirdEmbargoByPlayer = value),
+            title: const Text('Мы вводим эмбарго'),
+          ),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _thirdEmbargoByEnemy,
+            onChanged: (value) => setState(() => _thirdEmbargoByEnemy = value),
+            title: const Text('Страна вводит эмбарго'),
+          ),
+        ],
+        if (treaties.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: _thirdTreatyBreakKey.isEmpty
+                ? null
+                : _thirdTreatyBreakKey,
+            decoration: const InputDecoration(
+              labelText: 'Разорвать договор страны с третьей стороной',
+              isDense: true,
+            ),
+            items: [
+              for (final treaty in treaties)
+                DropdownMenuItem(
+                  value: '${treaty.other(enemyId)}|${treaty.type.code}',
+                  child: Text(
+                    '${state.countries[treaty.other(enemyId)]?.name ?? treaty.other(enemyId)} · ${treaty.type.label}',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+            ],
+            onChanged: (value) => setState(() {
+              _thirdTreatyBreakKey = value ?? '';
+              _thirdTreatyBreak = value != null;
+            }),
+          ),
+        ],
+        if (wars.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: _thirdWarEndTarget.isEmpty
+                ? null
+                : _thirdWarEndTarget,
+            decoration: const InputDecoration(
+              labelText: 'Завершить войну страны с третьей стороной',
+              isDense: true,
+            ),
+            items: [
+              for (final war in wars)
+                DropdownMenuItem(
+                  value: war.opponentLeaderOf(enemyId),
+                  child: Text(
+                    state.countries[war.opponentLeaderOf(enemyId)]?.name ??
+                        war.opponentLeaderOf(enemyId),
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+            ],
+            onChanged: (value) => setState(() {
+              _thirdWarEndTarget = value ?? '';
+              _thirdWarEnd = value != null;
+            }),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _territoryPicker(
+    sim.NegotiationSession session,
+    List<sim.RegionState> gainRegions,
+    List<sim.RegionState> giveRegions,
+  ) {
+    final enemyName =
+        controller.state.countries[session.responderId]?.name ??
+        session.responderId;
+    Widget chips(List<sim.RegionState> regions, Set<String> selected) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final region in regions)
+            FilterChip(
+              label: Text(region.name, style: const TextStyle(fontSize: 11)),
+              selected: selected.contains(region.id),
+              onSelected: (value) => setState(() {
+                if (value) {
+                  selected.add(region.id);
+                } else {
+                  selected.remove(region.id);
+                }
+              }),
+            ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Можно обменять регионы и без войны. Выбери, что запросить у '
+          '$enemyName и что уступить взамен.',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.6),
+            fontSize: 11,
+            height: 1.35,
+          ),
+        ),
+        if (gainRegions.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Запросить у $enemyName',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          chips(gainRegions, _demandRegions),
+        ],
+        if (giveRegions.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Уступить взамен',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          chips(giveRegions, _giveRegions),
+        ],
+        if (gainRegions.isEmpty && giveRegions.isEmpty)
+          Text(
+            'Подходящих регионов для обмена нет.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.5),
+              fontSize: 11,
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _sanctionOptions(sim.NegotiationSession session) {
@@ -893,6 +1210,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           type: sim.DealItemType.demilitarization,
           fromId: playerId,
           toId: enemyId,
+          count: _demilLimit,
         ),
       );
     }
@@ -920,6 +1238,74 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           type: sim.DealItemType.sanctionLift,
           fromId: enemyId,
           toId: playerId,
+        ),
+      );
+    }
+    if (_thirdSanctionTarget.isNotEmpty) {
+      if (_thirdSanctionByPlayer) {
+        items.add(
+          sim.DealItem(
+            type: sim.DealItemType.thirdSanctionImpose,
+            fromId: playerId,
+            toId: enemyId,
+            thirdCountryId: _thirdSanctionTarget,
+          ),
+        );
+      }
+      if (_thirdSanctionByEnemy) {
+        items.add(
+          sim.DealItem(
+            type: sim.DealItemType.thirdSanctionImpose,
+            fromId: enemyId,
+            toId: playerId,
+            thirdCountryId: _thirdSanctionTarget,
+          ),
+        );
+      }
+    }
+    if (_thirdEmbargoTarget.isNotEmpty) {
+      if (_thirdEmbargoByPlayer) {
+        items.add(
+          sim.DealItem(
+            type: sim.DealItemType.thirdEmbargoImpose,
+            fromId: playerId,
+            toId: enemyId,
+            thirdCountryId: _thirdEmbargoTarget,
+          ),
+        );
+      }
+      if (_thirdEmbargoByEnemy) {
+        items.add(
+          sim.DealItem(
+            type: sim.DealItemType.thirdEmbargoImpose,
+            fromId: enemyId,
+            toId: playerId,
+            thirdCountryId: _thirdEmbargoTarget,
+          ),
+        );
+      }
+    }
+    if (_thirdTreatyBreak && _thirdTreatyBreakKey.isNotEmpty) {
+      final parts = _thirdTreatyBreakKey.split('|');
+      if (parts.length == 2) {
+        items.add(
+          sim.DealItem(
+            type: sim.DealItemType.thirdTreatyBreak,
+            fromId: enemyId,
+            toId: playerId,
+            thirdCountryId: parts[0],
+            treatyCode: parts[1],
+          ),
+        );
+      }
+    }
+    if (_thirdWarEnd && _thirdWarEndTarget.isNotEmpty) {
+      items.add(
+        sim.DealItem(
+          type: sim.DealItemType.thirdWarEnd,
+          fromId: enemyId,
+          toId: playerId,
+          thirdCountryId: _thirdWarEndTarget,
         ),
       );
     }
@@ -1219,10 +1605,13 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           tone: 0,
         );
       case sim.DealItemType.demilitarization:
+        final limit = item.count > 0
+            ? ' до ${item.count.toStringAsFixed(1)} тыс.'
+            : '';
         if (item.toId == playerId) {
-          return (label: 'Вы демилитаризуетесь', tone: -1);
+          return (label: 'Вы демилитаризуетесь$limit', tone: -1);
         }
-        return (label: '$toName демилитаризуется', tone: 1);
+        return (label: '$toName демилитаризуется$limit', tone: 1);
       case sim.DealItemType.regimeChange:
         if (item.toId == playerId) {
           return (label: 'Смена вашего режима', tone: -1);
@@ -1258,6 +1647,42 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           return (label: 'Против вас вводят санкции', tone: -1);
         }
         return (label: 'Санкции', tone: 0);
+      case sim.DealItemType.thirdSanctionImpose:
+        final third =
+            controller.state.countries[item.thirdCountryId]?.name ??
+            item.thirdCountryId;
+        return (
+          label: item.fromId == playerId
+              ? 'Вы вводите санкции против $third'
+              : '$fromName вводит санкции против $third',
+          tone: 0,
+        );
+      case sim.DealItemType.thirdEmbargoImpose:
+        final third =
+            controller.state.countries[item.thirdCountryId]?.name ??
+            item.thirdCountryId;
+        return (
+          label: item.fromId == playerId
+              ? 'Вы вводите эмбарго против $third'
+              : '$fromName вводит эмбарго против $third',
+          tone: 0,
+        );
+      case sim.DealItemType.thirdTreatyBreak:
+        final third =
+            controller.state.countries[item.thirdCountryId]?.name ??
+            item.thirdCountryId;
+        final type = sim.TreatyType.fromCode(item.treatyCode);
+        return (
+          label:
+              '$fromName разрывает ${type?.label.toLowerCase() ?? 'договор'} '
+              'с $third',
+          tone: 0,
+        );
+      case sim.DealItemType.thirdWarEnd:
+        final third =
+            controller.state.countries[item.thirdCountryId]?.name ??
+            item.thirdCountryId;
+        return (label: '$fromName завершает войну с $third', tone: 0);
       case sim.DealItemType.treaty:
         final type = sim.TreatyType.fromCode(item.treatyCode);
         return (label: 'Договор: ${type?.label ?? item.treatyCode}', tone: 0);

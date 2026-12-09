@@ -5,6 +5,7 @@ import 'memory.dart';
 import 'models.dart';
 import 'politics.dart';
 import 'pows.dart';
+import 'resources.dart';
 import 'war.dart';
 
 /// Результат переговорного шага.
@@ -743,7 +744,17 @@ _ItemValue _itemValue(
     case DealItemType.reparations:
       return _ItemValue(_cashValue(state, item, selfId, receives));
     case DealItemType.demilitarization:
-      return _ItemValue(sign * (item.toId == selfId ? -35.0 : 35.0));
+      final target = state.countries[item.toId];
+      final currentArmy = target?.army ?? 0;
+      final limit = item.count > 0 ? item.count : currentArmy * 0.7;
+      final severity = currentArmy <= 0
+          ? 0.0
+          : (1 - limit / currentArmy).clamp(0.0, 1.0);
+      final value = 10 + severity * 55;
+      return _ItemValue(
+        sign * (item.toId == selfId ? -value : value * 0.7),
+        'демилитаризация до ${limit.toStringAsFixed(0)} тыс.',
+      );
     case DealItemType.regimeChange:
       return _ItemValue(sign * (item.toId == selfId ? -60.0 : 25.0));
     case DealItemType.prisonerExchange:
@@ -754,6 +765,32 @@ _ItemValue _itemValue(
       return _ItemValue(sign * (item.toId == selfId ? 25.0 : -10.0));
     case DealItemType.sanctionImpose:
       return _ItemValue(sign * (item.toId == selfId ? -30.0 : 15.0));
+    case DealItemType.thirdSanctionImpose:
+    case DealItemType.thirdEmbargoImpose:
+      final thirdId = item.thirdCountryId;
+      final relation = relationBetween(state, selfId, thirdId);
+      final cost = relation >= 30
+          ? 32.0
+          : relation >= 0
+          ? 18.0
+          : relation <= -20
+          ? 4.0
+          : 10.0;
+      if (item.fromId == selfId) return _ItemValue(-cost);
+      return const _ItemValue(14.0);
+    case DealItemType.thirdTreatyBreak:
+      final thirdId = item.thirdCountryId;
+      final relation = relationBetween(state, selfId, thirdId);
+      final cost = relation >= 30
+          ? 45.0
+          : relation >= 0
+          ? 25.0
+          : 8.0;
+      if (item.fromId == selfId) return _ItemValue(-cost);
+      return const _ItemValue(18.0);
+    case DealItemType.thirdWarEnd:
+      if (item.fromId == selfId) return const _ItemValue(8.0);
+      return const _ItemValue(16.0);
     case DealItemType.treaty:
       final type = TreatyType.fromCode(item.treatyCode);
       final value = switch (type) {
@@ -969,12 +1006,13 @@ NegotiationOutcome _applyDeal(
       case DealItemType.demilitarization:
         final target = next.countries[item.toId];
         if (target == null) continue;
+        final limit = item.count > 0 ? item.count : target.army * 0.7;
         next = _updateCountry(
           next,
           item.toId,
           (country) => country.copyWith(
             militaryShare: (country.militaryShare * 0.5).clamp(0.01, 0.10),
-            army: math.max(0, country.army * 0.7),
+            army: math.max(0, math.min(country.army, limit)),
             stability: (country.stability - 4).clamp(0, 100),
           ),
         );
@@ -1036,6 +1074,70 @@ NegotiationOutcome _applyDeal(
               ),
             ],
           );
+        }
+      case DealItemType.thirdSanctionImpose:
+        final thirdId = item.thirdCountryId;
+        if (thirdId.isNotEmpty && !hasSanctionsBy(next, item.fromId, thirdId)) {
+          next = next.copyWith(
+            sanctions: [
+              ...next.sanctions,
+              Sanction(
+                senderId: item.fromId,
+                targetId: thirdId,
+                startDay: state.day,
+                expiresDay: state.day + 365,
+                severity: 2,
+              ),
+            ],
+          );
+          next = changeRelationBetween(next, item.fromId, thirdId, -20);
+        }
+      case DealItemType.thirdEmbargoImpose:
+        final thirdId = item.thirdCountryId;
+        if (thirdId.isNotEmpty && !hasEmbargoBy(next, item.fromId, thirdId)) {
+          next = next.copyWith(
+            embargoes: [
+              ...next.embargoes,
+              Embargo(
+                senderId: item.fromId,
+                targetId: thirdId,
+                startDay: state.day,
+                expiresDay: state.day + 365,
+                resourceCodes: const [],
+              ),
+            ],
+          );
+          next = changeRelationBetween(next, item.fromId, thirdId, -15);
+        }
+      case DealItemType.thirdTreatyBreak:
+        final thirdId = item.thirdCountryId;
+        final type = TreatyType.fromCode(item.treatyCode);
+        if (thirdId.isNotEmpty && type != null) {
+          next = next.copyWith(
+            treaties: next.treaties
+                .where(
+                  (treaty) =>
+                      !(treaty.involves(item.fromId) &&
+                          treaty.other(item.fromId) == thirdId &&
+                          treaty.type == type),
+                )
+                .toList(growable: false),
+          );
+          next = changeRelationBetween(next, item.fromId, thirdId, -30);
+        }
+      case DealItemType.thirdWarEnd:
+        final thirdId = item.thirdCountryId;
+        final war = warBetween(next, item.fromId, thirdId);
+        if (war != null) {
+          next = endWar(
+            next,
+            war,
+            title: 'Мир при посредничестве',
+            body:
+                '${_name(next, item.fromId)} и ${_name(next, thirdId)} '
+                'завершили войну в рамках сделки.',
+          );
+          next = changeRelationBetween(next, item.fromId, thirdId, 8);
         }
       case DealItemType.treaty:
         final type =

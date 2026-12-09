@@ -3900,6 +3900,40 @@ List<RegionState> annexableRegions(WorldState state, War war) {
     ..sort((a, b) => b.gdp.compareTo(a.gdp));
 }
 
+/// Регионы страны, которые можно попросить в мирной сделке.
+///
+/// В отличие от военного обмена, здесь доступны только регионы, которые
+/// страна реально контролирует, и не отдаются столицы.
+List<RegionState> exchangeableRegionsWith(WorldState state, String otherId) {
+  final other = state.countries[otherId];
+  if (other == null) return const [];
+  return state.regions.values
+      .where(
+        (region) =>
+            region.ownerId == otherId &&
+            region.controllerId == otherId &&
+            !region.isCapital &&
+            region.id != other.capitalRegionId,
+      )
+      .toList(growable: false)
+    ..sort((a, b) => b.gdp.compareTo(a.gdp));
+}
+
+/// Свои регионы, которые можно уступить в мирной сделке.
+List<RegionState> exchangeableOwnRegionsWith(WorldState state, String otherId) {
+  final player = state.player;
+  return state.regions.values
+      .where(
+        (region) =>
+            region.ownerId == player.id &&
+            region.controllerId == player.id &&
+            !region.isCapital &&
+            region.id != player.capitalRegionId,
+      )
+      .toList(growable: false)
+    ..sort((a, b) => b.gdp.compareTo(a.gdp));
+}
+
 List<RegionState> exchangeableRegions(WorldState state, War war) {
   if (!war.involves(state.playerCountryId)) return const [];
   final enemy = war.sideOf(war.opponentLeaderOf(state.playerCountryId)).toSet();

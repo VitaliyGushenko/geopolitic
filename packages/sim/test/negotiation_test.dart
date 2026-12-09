@@ -428,4 +428,93 @@ void main() {
       expect(session.deal.items, isNotEmpty);
     });
   });
+
+  test('пункты сделки влияют на третьи страны и лимит армии', () {
+    final base = world();
+    final withC = base.copyWith(
+      countries: {...base.countries, 'CCC': country('CCC', gdp: 300, army: 30)},
+      regions: {
+        ...base.regions,
+        'CCC-1': region('CCC-1', owner: 'CCC', troops: 20),
+      },
+      wars: [
+        ...base.wars,
+        War.start(attackerId: 'BBB', defenderId: 'CCC', startDay: 0),
+      ],
+      treaties: [
+        Treaty.between(TreatyType.tradeAgreement, 'BBB', 'CCC', startDay: 0),
+      ],
+      relations: {relationKey('AAA', 'CCC'): 10, relationKey('BBB', 'CCC'): 40},
+    );
+    final deal = Deal(
+      id: 'third-party-deal',
+      context: NegotiationContext.treaty,
+      createdDay: 0,
+      items: const [
+        DealItem(
+          type: DealItemType.thirdSanctionImpose,
+          fromId: 'BBB',
+          toId: 'AAA',
+          thirdCountryId: 'CCC',
+        ),
+        DealItem(
+          type: DealItemType.thirdEmbargoImpose,
+          fromId: 'AAA',
+          toId: 'BBB',
+          thirdCountryId: 'CCC',
+        ),
+        DealItem(
+          type: DealItemType.thirdTreatyBreak,
+          fromId: 'BBB',
+          toId: 'AAA',
+          thirdCountryId: 'CCC',
+          treatyCode: 'trade',
+        ),
+        DealItem(
+          type: DealItemType.thirdWarEnd,
+          fromId: 'BBB',
+          toId: 'AAA',
+          thirdCountryId: 'CCC',
+        ),
+        DealItem(
+          type: DealItemType.demilitarization,
+          fromId: 'AAA',
+          toId: 'BBB',
+          count: 10,
+        ),
+      ],
+    );
+
+    final result = applyDealBetween(
+      withC,
+      initiatorId: 'AAA',
+      responderId: 'BBB',
+      deal: deal,
+    );
+
+    expect(result.ok, isTrue);
+    expect(
+      result.state.sanctions.any(
+        (sanction) => sanction.senderId == 'BBB' && sanction.targetId == 'CCC',
+      ),
+      isTrue,
+    );
+    expect(
+      result.state.embargoes.any(
+        (embargo) => embargo.senderId == 'AAA' && embargo.targetId == 'CCC',
+      ),
+      isTrue,
+    );
+    expect(
+      result.state.treaties.any(
+        (treaty) =>
+            treaty.involves('BBB') &&
+            treaty.other('BBB') == 'CCC' &&
+            treaty.type == TreatyType.tradeAgreement,
+      ),
+      isFalse,
+    );
+    expect(warBetween(result.state, 'BBB', 'CCC'), isNull);
+    expect(result.state.countries['BBB']!.army, lessThanOrEqualTo(10));
+  });
 }

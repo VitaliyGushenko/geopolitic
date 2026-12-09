@@ -411,6 +411,17 @@ void main() {
       expect(result.ok, isFalse);
       expect(result.state.influence, base.influence);
     });
+
+    test('регионы можно обменивать и без войны', () {
+      final state = world();
+      final gain = exchangeableRegionsWith(state, 'BBB');
+      final give = exchangeableOwnRegionsWith(state, 'BBB');
+
+      expect(gain, isNotEmpty);
+      expect(gain.every((region) => region.ownerId == 'BBB'), isTrue);
+      expect(give, isNotEmpty);
+      expect(give.every((region) => region.ownerId == 'AAA'), isTrue);
+    });
   });
 
   group('встречные условия', () {

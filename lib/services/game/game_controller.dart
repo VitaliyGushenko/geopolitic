@@ -865,6 +865,12 @@ class GameController extends ChangeNotifier {
     return sim.exchangeableRegions(_state, war);
   }
 
+  List<sim.RegionState> exchangeableRegionsWith(String otherId) =>
+      sim.exchangeableRegionsWith(_state, otherId);
+
+  List<sim.RegionState> exchangeableOwnRegionsWith(String otherId) =>
+      sim.exchangeableOwnRegionsWith(_state, otherId);
+
   /// Занятые нами регионы противника, которые ещё не закреплены.
   /// Показываются в торге, но выбрать их нельзя.
   List<sim.RegionState> blockedExchangeRegions(String warId) {
