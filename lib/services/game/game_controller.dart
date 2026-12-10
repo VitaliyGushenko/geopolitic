@@ -115,6 +115,7 @@ class GameController extends ChangeNotifier {
   sim.DaySummary _previewForPlayer(sim.CountryState player) {
     final id = _state.playerCountryId;
     final tradeRevenue = sim.tradeIncome(_state, id);
+    final resourceRevenue = sim.resourceExportIncome(_state, id);
     final occupationRevenue = sim.occupationIncome(_state, id);
     final occupationSpending =
         sim.occupationLoss(_state, id) + sim.occupationUpkeep(_state, id);
@@ -135,9 +136,10 @@ class GameController extends ChangeNotifier {
           sim.regionalUnrestPenalty(_state, id) -
           (player.civilWar ? 0.05 : 0) +
           (_state.ambition == sim.NationalAmbition.survival ? 0.01 : 0),
-      extraRevenue: occupationRevenue + tradeRevenue,
+      extraRevenue: occupationRevenue + tradeRevenue + resourceRevenue,
       extraSpending: occupationSpending + rebelSpending,
       tradeRevenue: tradeRevenue,
+      resourceRevenue: resourceRevenue,
       occupationRevenue: occupationRevenue,
       occupationSpending: occupationSpending,
       rebelSpending: rebelSpending,
@@ -162,6 +164,7 @@ class GameController extends ChangeNotifier {
     _forecastState = _state;
     final id = _state.playerCountryId;
     final tradeRevenue = sim.tradeIncome(_state, id);
+    final resourceRevenue = sim.resourceExportIncome(_state, id);
     final occupationRevenue = sim.occupationIncome(_state, id);
     final occupationSpending =
         sim.occupationLoss(_state, id) + sim.occupationUpkeep(_state, id);
@@ -181,9 +184,10 @@ class GameController extends ChangeNotifier {
           sim.regionalUnrestPenalty(_state, id) -
           (_state.player.civilWar ? 0.05 : 0) +
           (_state.ambition == sim.NationalAmbition.survival ? 0.01 : 0),
-      extraRevenue: occupationRevenue + tradeRevenue,
+      extraRevenue: occupationRevenue + tradeRevenue + resourceRevenue,
       extraSpending: occupationSpending + rebelSpending,
       tradeRevenue: tradeRevenue,
+      resourceRevenue: resourceRevenue,
       occupationRevenue: occupationRevenue,
       occupationSpending: occupationSpending,
       rebelSpending: rebelSpending,
@@ -1080,6 +1084,7 @@ class GameController extends ChangeNotifier {
     final sanctions = sim.activeSanctionsAgainst(_state, playerId);
     final ownSanctions = sim.activeSanctionsBy(_state, playerId);
     final trade = sim.tradeBreakdown(_state, playerId);
+    final resourceExport = sim.resourceExportBreakdown(_state, playerId);
     final sanctionPenalty = sim.sanctionGrowthPenalty(_state, playerId);
     final unrest = averageUnrestOf(playerId);
     final security = resourceSecurityOf(playerId);
@@ -1287,6 +1292,30 @@ class GameController extends ChangeNotifier {
               'Эмбарго: −${_advisorMoney(trade.embargoLoss)}',
             if (trade.warLoss > 0) 'Войны: −${_advisorMoney(trade.warLoss)}',
             'Фактический торговый доход: ${_advisorMoney(trade.actual)} в день',
+          ],
+        ),
+      );
+    }
+
+    final partnerlessExports = resourceExport.streams
+        .where((stream) => stream.partners == 0)
+        .toList(growable: false);
+    if (resourceExport.total > 0.0001 && partnerlessExports.isNotEmpty) {
+      hints.add(
+        AdvisorHint(
+          id: 'resource_exports',
+          title: 'Ресурсы продаются без партнёров',
+          body:
+              'Часть экспорта идёт только на мировой рынок. '
+              'Торговые договоры и союзы повышают доход от ресурсов.',
+          actionLabel: 'Открыть дипломатию',
+          action: AdvisorAction.diplomacy,
+          severity: AdvisorSeverity.advice,
+          metric: '+${_advisorMoney(resourceExport.total)}/день',
+          details: [
+            for (final stream in partnerlessExports.take(3))
+              '${stream.kind.label}: +${_advisorMoney(stream.income)} без партнёров',
+            'Каждый активный партнёр добавляет к экспорту этого ресурса до +8%.',
           ],
         ),
       );
@@ -1728,6 +1757,12 @@ class GameController extends ChangeNotifier {
   List<sim.ResourceKind> get exportResources => sim
       .resourceExports(_state.playerCountryId, state: _state)
       .toList(growable: false);
+
+  sim.ResourceExportBreakdown resourceExportOf(String countryId) =>
+      sim.resourceExportBreakdown(_state, countryId);
+
+  double resourceExportIncomeOf(String countryId) =>
+      sim.resourceExportIncome(_state, countryId);
 
   double resourceSecurityOf(String countryId) =>
       sim.resourceSecurity(_state, countryId);

@@ -1144,6 +1144,10 @@ class _GameScreenState extends State<GameScreen> {
                   value: _money(sim.tradeIncome(controller.state, country.id)),
                 ),
                 _InfoRow(
+                  label: 'Из них экспорт ресурсов',
+                  value: _money(controller.resourceExportIncomeOf(country.id)),
+                ),
+                _InfoRow(
                   label: 'Снабжение ресурсами',
                   value:
                       '${(controller.resourceSecurityOf(country.id) * 100).round()}%',

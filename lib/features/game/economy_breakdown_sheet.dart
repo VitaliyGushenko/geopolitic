@@ -280,7 +280,8 @@ class _EconomyBreakdownSheetState extends State<_EconomyBreakdownSheet> {
             'стабильность ${country.stability.toStringAsFixed(0)}, '
             'легитимность ${country.legitimacy.toStringAsFixed(0)}, '
             'коррупция ${country.corruption.toStringAsFixed(0)}',
-      'trade' => 'торговые договоры, союзы и ресурсы',
+      'trade' => 'торговые договоры и союзы',
+      'resources' => 'экспорт энергии, продовольствия, металлов и технологий',
       'occupation' => '30% ВВП оккупированных регионов в день',
       _ => '',
     };

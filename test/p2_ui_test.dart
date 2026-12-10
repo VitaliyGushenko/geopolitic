@@ -1,5 +1,6 @@
 import 'package:geopolitica/features/game/advisor_sheet.dart';
 import 'package:geopolitica/features/game/day_summary_sheet.dart';
+import 'package:geopolitica/features/game/resources_dialog.dart';
 import 'package:geopolitica/features/map/garrison_dialog.dart';
 import 'package:geopolitica/features/map/map_data.dart';
 import 'package:geopolitica/features/map/map_layers.dart';
@@ -7,6 +8,7 @@ import 'package:geopolitica/features/map/region_inspector_sheet.dart';
 import 'package:geopolitica/features/news/world_chronicle_sheet.dart';
 import 'package:geopolitica/services/game/game_controller.dart';
 import 'package:geopolitica/services/game/world_factory.dart';
+import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -282,6 +284,55 @@ void main() {
     expect(find.text('Казна на исходе'), findsOneWidget);
     expect(find.text('Критично'), findsWidgets);
     expect(find.textContaining('Открыть бюджет'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('диалог ресурсов показывает доход от экспорта', (tester) async {
+    sim.CountryState country(String id, double gdp) => sim.CountryState(
+      id: id,
+      name: id == 'RUS' ? 'Россия' : 'Китай',
+      continent: 'Test',
+      population: 50,
+      gdp: gdp,
+      taxRate: 0.28,
+      militaryShare: 0.02,
+      socialShare: 0.12,
+      intelShare: 0.005,
+      infraShare: 0.03,
+      debt: gdp * 0.4,
+      treasury: gdp * 0.03,
+      stability: 60,
+      infrastructure: 50,
+      tech: 5,
+      manpower: 0.2,
+    );
+    final controller = GameController(
+      sim.WorldState(
+        seed: 7,
+        day: 10,
+        playerCountryId: 'RUS',
+        countries: {'RUS': country('RUS', 1700), 'CHN': country('CHN', 14000)},
+        regions: const {},
+        news: const [],
+        config: sim.EconomyConfig.defaults,
+      ),
+    );
+
+    await pumpHarness(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showResourcesDialog(context, controller),
+          child: const Text('Ресурсы'),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Ресурсы'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Экспорт ресурсов'), findsOneWidget);
+    expect(find.textContaining('спрос'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

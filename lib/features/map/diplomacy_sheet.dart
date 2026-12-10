@@ -423,14 +423,19 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                                 _run(context, game.improveRelations(countryId))
                           : null,
                       icon: const Icon(Icons.handshake_outlined, size: 18),
-                      label: const Text('Улучшить +8 · 1 влияние'),
+                      label: Text(
+                        'Улучшить +8 · 1 влияние · '
+                        '${_money(game.improveRelationsCost)}',
+                      ),
                     ),
                     FilledButton.tonalIcon(
                       onPressed: influence > 0
                           ? () => _run(context, game.sendAid(countryId))
                           : null,
                       icon: const Icon(Icons.volunteer_activism, size: 18),
-                      label: const Text('Помощь +15 · 1 влияние'),
+                      label: Text(
+                        'Помощь +15 · 1 влияние · ${_money(game.aidCost)}',
+                      ),
                     ),
                     OutlinedButton.icon(
                       onPressed: influence > 0
@@ -443,12 +448,14 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Делегация: ${_money(game.improveRelationsCost)} · '
-                  'помощь: ${_money(game.aidCost)} · '
-                  'стоимость: 1 влияние.',
+                  'Деньги списываются из казны сразу: делегация — '
+                  '${_money(game.improveRelationsCost)}, помощь — '
+                  '${_money(game.aidCost)}. Дополнительно тратится '
+                  '1 очко влияния. Осуждение стоит только влияние.',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.55),
                     fontSize: 11,
+                    height: 1.35,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -1579,6 +1586,12 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
 
   String? _proposalBlock(sim.TreatyType type, sim.Treaty? active) {
     if (active != null) return 'Уже действует';
+    if (type == sim.TreatyType.economicUnion) {
+      return 'Создаётся в разделе «Союзы»: доход, рост ВВП и ресурсы';
+    }
+    if (type == sim.TreatyType.militaryAlliance) {
+      return 'Создаётся в разделе «Союзы»';
+    }
     if (type == sim.TreatyType.nonAggressionPact &&
         game
             .treatiesWith(countryId)

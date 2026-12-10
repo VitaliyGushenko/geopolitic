@@ -36,7 +36,9 @@ const List<_OnboardingStepView> _steps = [
   _OnboardingStepView(
     id: 'onboarding-diplomacy',
     title: 'Улучшить отношения или предложить договор',
-    body: 'Открой соседа на карте или дипломатический стол.',
+    body:
+        'Открой соседа на карте или дипломатический стол. '
+        'Улучшение отношений тратит 1 влияние и деньги из казны.',
   ),
   _OnboardingStepView(
     id: 'onboarding-army',

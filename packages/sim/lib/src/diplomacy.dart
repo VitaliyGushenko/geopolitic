@@ -348,7 +348,8 @@ DiplomacyOutcome improveRelations(WorldState state, String other) {
   return _success(
     next,
     'Отношения с ${_countryName(next, other)}: '
-    '${value > 0 ? '+' : ''}$value.',
+    '${value > 0 ? '+' : ''}$value. '
+    'Делегация стоила ${cost.toStringAsFixed(2)} млрд.',
   );
 }
 
@@ -380,7 +381,8 @@ DiplomacyOutcome sendAid(WorldState state, String other) {
   );
   return _success(
     next,
-    'Помощь отправлена. Отношения: ${value > 0 ? '+' : ''}$value.',
+    'Помощь отправлена. Отношения: ${value > 0 ? '+' : ''}$value. '
+    'Из казны ушло ${cost.toStringAsFixed(2)} млрд.',
   );
 }
 

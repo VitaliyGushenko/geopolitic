@@ -85,6 +85,7 @@ WorldTickResult advanceDay(WorldState state) {
     final atWar = state.wars.any((war) => war.involves(country.id));
     final occupationRevenue = occupationIncomeByCountry[country.id] ?? 0;
     final tradeRevenue = tradeIncome(state, country.id);
+    final resourceRevenue = resourceExportIncome(state, country.id);
     final occupationSpending =
         (occupationLossByCountry[country.id] ?? 0) +
         (occupationUpkeepByCountry[country.id] ?? 0);
@@ -108,9 +109,10 @@ WorldTickResult advanceDay(WorldState state) {
                   state.ambition == NationalAmbition.survival
               ? 0.01
               : 0),
-      extraRevenue: occupationRevenue + tradeRevenue,
+      extraRevenue: occupationRevenue + tradeRevenue + resourceRevenue,
       extraSpending: occupationSpending + rebelSpending,
       tradeRevenue: tradeRevenue,
+      resourceRevenue: resourceRevenue,
       occupationRevenue: occupationRevenue,
       occupationSpending: occupationSpending,
       rebelSpending: rebelSpending,

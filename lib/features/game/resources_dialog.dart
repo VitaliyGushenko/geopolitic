@@ -2,6 +2,7 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../common/format.dart';
 import '../common/ui_kit.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -58,6 +59,8 @@ class _ResourcesDialog extends StatelessWidget {
                           '${blockade.supplyLossPercent}%.',
                     ),
                   ],
+                  const SizedBox(height: 10),
+                  _ExportCard(controller: controller),
                   const SizedBox(height: 14),
                   for (final kind in sim.ResourceKind.values) ...[
                     _ResourceCard(controller: controller, kind: kind),
@@ -162,6 +165,123 @@ class _SupplyHeader extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExportCard extends StatelessWidget {
+  const _ExportCard({required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final breakdown = controller.resourceExportOf(
+      controller.state.playerCountryId,
+    );
+    final total = breakdown.total;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E8E5A).withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFF1E8E5A).withValues(alpha: 0.2),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.sell_outlined,
+                color: Color(0xFF1E8E5A),
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Экспорт ресурсов',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                '+${formatMoney(total)}/день',
+                style: const TextStyle(
+                  color: Color(0xFF1E8E5A),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          if (breakdown.streams.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Страна не экспортирует ресурсы: своих месторождений и '
+                'отраслей пока нет.',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.55),
+                  fontSize: 11,
+                  height: 1.35,
+                ),
+              ),
+            )
+          else ...[
+            const SizedBox(height: 6),
+            for (final stream in breakdown.streams)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        stream.kind.label,
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '+${formatMoney(stream.income)}',
+                          style: const TextStyle(
+                            color: Color(0xFF1E8E5A),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'спрос ${(stream.demand * 100).round()}% · '
+                          'партнёров: ${stream.partners}',
+                          style: TextStyle(
+                            color: AppColors.text.withValues(alpha: 0.5),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Доход уже входит в бюджет страны. Войны, эмбарго, санкции '
+                'и морская блокада уменьшают экспорт.',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.5),
+                  fontSize: 11,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

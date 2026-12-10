@@ -1081,6 +1081,20 @@ class _CreateAllianceDialogState extends State<_CreateAllianceDialog> {
                       });
                     },
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _type == sim.AllianceType.trade
+                        ? 'Торговый союз: торговый доход, '
+                              '+0,2 п.п. роста ВВП за участника '
+                              'и 8% снабжения ресурсами.'
+                        : 'Военный союз: совместная оборона и вступление '
+                              'в войны на стороне союзника.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.55),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _name,

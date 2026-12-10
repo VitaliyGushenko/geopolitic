@@ -74,6 +74,7 @@ void main() {
       expect(result.state.influence, 9);
       expect(relationBetween(result.state, 'AAA', 'BBB'), 8);
       expect(result.state.player.treasury, lessThan(before.player.treasury));
+      expect(result.message, contains('Делегация стоила'));
       expect(result.state.news.first.type, 'diplomacy');
     });
 
@@ -82,6 +83,7 @@ void main() {
       expect(result.ok, isTrue);
       expect(relationBetween(result.state, 'AAA', 'BBB'), 15);
       expect(result.state.player.treasury, lessThan(20));
+      expect(result.message, contains('Из казны ушло'));
     });
 
     test('осуждение ухудшает отношения и добавляет стабильность', () {

@@ -364,11 +364,7 @@ double _resourceSupplyInternal(
 
   if (market > 0.001) {
     collector?.add(
-      ResourceSupplySource(
-        kind: kind,
-        share: market,
-        label: 'Мировой рынок',
-      ),
+      ResourceSupplySource(kind: kind, share: market, label: 'Мировой рынок'),
     );
   }
 
@@ -406,6 +402,220 @@ double resourceGrowthBonus(WorldState state, String countryId) {
   if (security >= 0.999) return 0;
   return -((1 - security) * 0.02).clamp(0.0, 0.02).toDouble();
 }
+
+/// Базовая доля ВВП в год, которую даёт экспорт одного типа ресурса.
+const double _resourceExportAnnualShare = 0.004;
+
+/// Насколько дороже/ценнее ресурс на мировом рынке.
+const Map<ResourceKind, double> _resourceExportPrice = {
+  ResourceKind.energy: 1.2,
+  ResourceKind.food: 0.9,
+  ResourceKind.metals: 1.0,
+  ResourceKind.technology: 1.5,
+};
+
+/// Бонус за каждого активного торгового партнёра, которому нужен ресурс.
+const double _resourceExportPartnerBonus = 0.08;
+const double _resourceExportPartnerBonusCap = 0.8;
+
+final Expando<Map<ResourceKind, double>> _resourceDemandCache =
+    Expando<Map<ResourceKind, double>>('resourceDemand');
+
+Map<ResourceKind, double> _worldResourceDemand(WorldState state) {
+  final cached = _resourceDemandCache[state];
+  if (cached != null) return cached;
+
+  var totalGdp = 0.0;
+  final importerGdp = <ResourceKind, double>{
+    for (final kind in ResourceKind.values) kind: 0.0,
+  };
+  for (final country in state.countries.values) {
+    if (country.collapsed) continue;
+    final gdp = math.max(0.0, country.gdp);
+    totalGdp += gdp;
+    final exports = resourceExports(country.id, state: state);
+    for (final kind in ResourceKind.values) {
+      if (!exports.contains(kind)) {
+        importerGdp[kind] = (importerGdp[kind] ?? 0) + gdp;
+      }
+    }
+  }
+
+  final result = <ResourceKind, double>{};
+  for (final kind in ResourceKind.values) {
+    final share = totalGdp > 0 ? (importerGdp[kind] ?? 0) / totalGdp : 0.0;
+    // Спрос выше, когда большая часть мирового ВВП вынуждена импортировать
+    // этот ресурс. Диапазон фактора — примерно 0,8…1,3.
+    result[kind] = (0.8 + share * 0.5).clamp(0.8, 1.3).toDouble();
+  }
+  _resourceDemandCache[state] = result;
+  return result;
+}
+
+bool _exportRouteBlocked(
+  WorldState state,
+  String a,
+  String b,
+  ResourceKind kind,
+) {
+  if (state.wars.any(
+    (war) =>
+        (war.isAttackerSide(a) && war.isDefenderSide(b)) ||
+        (war.isDefenderSide(a) && war.isAttackerSide(b)),
+  )) {
+    return true;
+  }
+  if (state.embargoes.any(
+    (embargo) =>
+        embargo.isActiveOn(state.day) &&
+        embargo.covers(kind) &&
+        ((embargo.senderId == a && embargo.targetId == b) ||
+            (embargo.senderId == b && embargo.targetId == a)),
+  )) {
+    return true;
+  }
+  return state.sanctions.any(
+    (sanction) =>
+        sanction.isActiveOn(state.day) &&
+        ((sanction.senderId == a && sanction.targetId == b) ||
+            (sanction.senderId == b && sanction.targetId == a)),
+  );
+}
+
+/// Партнёры, которым страна реально может продать ресурс [kind].
+List<String> resourceExportPartners(
+  WorldState state,
+  String countryId,
+  ResourceKind kind,
+) {
+  final partners = <String>{};
+
+  void add(String partnerId) {
+    if (partnerId == countryId) return;
+    final partner = state.countries[partnerId];
+    if (partner == null || partner.collapsed) return;
+    if (resourceExports(partnerId, state: state).contains(kind)) return;
+    if (_exportRouteBlocked(state, countryId, partnerId, kind)) return;
+    partners.add(partnerId);
+  }
+
+  for (final treaty in state.treaties) {
+    if (!treaty.isActiveOn(state.day) || !treaty.involves(countryId)) continue;
+    if (treaty.type != TreatyType.tradeAgreement &&
+        treaty.type != TreatyType.economicUnion) {
+      continue;
+    }
+    add(treaty.other(countryId));
+  }
+  for (final alliance in state.alliances) {
+    if (alliance.type != AllianceType.trade || !alliance.involves(countryId)) {
+      continue;
+    }
+    for (final partnerId in alliance.members) {
+      add(partnerId);
+    }
+  }
+  return partners.toList(growable: false);
+}
+
+/// Один ресурсный экспортный поток страны.
+class ResourceExportStream {
+  const ResourceExportStream({
+    required this.kind,
+    required this.baseIncome,
+    required this.demand,
+    required this.priceFactor,
+    required this.partners,
+    required this.partnerFactor,
+    required this.blockadeFactor,
+    required this.income,
+  });
+
+  final ResourceKind kind;
+  final double baseIncome;
+  final double demand;
+  final double priceFactor;
+  final int partners;
+  final double partnerFactor;
+  final double blockadeFactor;
+  final double income;
+}
+
+/// Расшифровка экспорта ресурсов: сколько даёт каждый ресурс и почему.
+class ResourceExportBreakdown {
+  const ResourceExportBreakdown({required this.streams});
+
+  final List<ResourceExportStream> streams;
+
+  double get total =>
+      streams.fold<double>(0, (sum, stream) => sum + stream.income);
+
+  double incomeFor(ResourceKind kind) {
+    for (final stream in streams) {
+      if (stream.kind == kind) return stream.income;
+    }
+    return 0;
+  }
+
+  int get partnerTotal =>
+      streams.fold<int>(0, (sum, stream) => sum + stream.partners);
+}
+
+/// Ежедневный доход от экспорта ресурсов.
+///
+/// Простой вариант: страна экспортирует все типы ресурсов, которые у неё есть.
+/// Мировой рынок даёт базовый спрос, а торговые партнёры — надбавку. Войны,
+/// эмбарго, санкции и морская блокада уменьшают доход.
+ResourceExportBreakdown resourceExportBreakdown(
+  WorldState state,
+  String countryId,
+) {
+  final country = state.countries[countryId];
+  if (country == null || country.collapsed) {
+    return const ResourceExportBreakdown(streams: []);
+  }
+  final exports = resourceExports(countryId, state: state);
+  if (exports.isEmpty) return const ResourceExportBreakdown(streams: []);
+
+  final demandByKind = _worldResourceDemand(state);
+  final blockade = blockadeAgainst(state, countryId);
+  final blockadeFactor = blockade?.supplyMultiplier ?? 1.0;
+  final streams = <ResourceExportStream>[];
+  for (final kind in exports) {
+    final priceFactor = _resourceExportPrice[kind] ?? 1.0;
+    final demand = demandByKind[kind] ?? 1.0;
+    final partners = resourceExportPartners(state, countryId, kind);
+    final partnerFactor =
+        (1 +
+                math.min(
+                  _resourceExportPartnerBonusCap,
+                  partners.length * _resourceExportPartnerBonus,
+                ))
+            .toDouble();
+    final baseIncome =
+        country.gdp * _resourceExportAnnualShare / 365 * priceFactor;
+    final income = baseIncome * demand * partnerFactor * blockadeFactor;
+    if (income <= 0) continue;
+    streams.add(
+      ResourceExportStream(
+        kind: kind,
+        baseIncome: baseIncome,
+        demand: demand,
+        priceFactor: priceFactor,
+        partners: partners.length,
+        partnerFactor: partnerFactor,
+        blockadeFactor: blockadeFactor,
+        income: income,
+      ),
+    );
+  }
+  streams.sort((a, b) => b.income.compareTo(a.income));
+  return ResourceExportBreakdown(streams: streams);
+}
+
+/// Суммарный ежедневный доход от экспорта ресурсов.
+double resourceExportIncome(WorldState state, String countryId) =>
+    resourceExportBreakdown(state, countryId).total;
 
 /// Сильнейшая морская блокада против страны, если она есть.
 BlockadeInfo? blockadeAgainst(WorldState state, String countryId) {

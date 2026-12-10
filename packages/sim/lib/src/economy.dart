@@ -274,6 +274,7 @@ CountryDayResult applyCountryDay(
   double extraRevenue = 0,
   double extraSpending = 0,
   double tradeRevenue = 0,
+  double resourceRevenue = 0,
   double occupationRevenue = 0,
   double occupationSpending = 0,
   double rebelSpending = 0,
@@ -314,7 +315,8 @@ CountryDayResult applyCountryDay(
 
   // Разница между полным дополнительным доходом/расходом и его
   // расшифровкой попадает в «прочие» статьи, чтобы отчёт всегда сходился.
-  final otherRevenue = extraRevenue - tradeRevenue - occupationRevenue;
+  final otherRevenue =
+      extraRevenue - tradeRevenue - resourceRevenue - occupationRevenue;
   final otherSpending = extraSpending - occupationSpending - rebelSpending;
 
   var debt = country.debt;
@@ -563,6 +565,7 @@ CountryDayResult applyCountryDay(
   final revenueLines = lines([
     EconomyLine('taxes', 'Налоги и сборы', taxRevenue),
     EconomyLine('trade', 'Торговля', tradeRevenue),
+    EconomyLine('resources', 'Экспорт ресурсов', resourceRevenue),
     EconomyLine('occupation', 'Доходы с оккупации', occupationRevenue),
     EconomyLine('other_revenue', 'Прочие доходы', otherRevenue),
   ]);
@@ -691,6 +694,7 @@ DaySummary previewCountryDay(
   double extraRevenue = 0,
   double extraSpending = 0,
   double tradeRevenue = 0,
+  double resourceRevenue = 0,
   double occupationRevenue = 0,
   double occupationSpending = 0,
   double rebelSpending = 0,
@@ -706,6 +710,7 @@ DaySummary previewCountryDay(
     extraRevenue: extraRevenue,
     extraSpending: extraSpending,
     tradeRevenue: tradeRevenue,
+    resourceRevenue: resourceRevenue,
     occupationRevenue: occupationRevenue,
     occupationSpending: occupationSpending,
     rebelSpending: rebelSpending,
