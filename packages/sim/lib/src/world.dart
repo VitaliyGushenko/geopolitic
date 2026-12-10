@@ -30,6 +30,10 @@ class WorldTickResult {
 }
 
 WorldTickResult advanceDay(WorldState state) {
+  final playerId = state.playerCountryId;
+  final openingTreasury = state.countries[playerId]?.treasury ?? 0;
+  final openingDebt = state.countries[playerId]?.debt ?? 0;
+
   state = autoResolvePendingEvent(state);
   state = decayMemories(state);
   state = advanceRegionalUnrest(state);
@@ -47,17 +51,18 @@ WorldTickResult advanceDay(WorldState state) {
     if (region.isOccupied) {
       occupationIncomeByCountry[region.occupierId] =
           (occupationIncomeByCountry[region.occupierId] ?? 0) +
-          region.gdp * 0.30 / 365;
+          region.gdp * occupationIncomeDailyShare;
       occupationLossByCountry[region.ownerId] =
           (occupationLossByCountry[region.ownerId] ?? 0) +
-          region.gdp * 0.30 / 365;
+          region.gdp * occupationLossDailyShare;
       occupationUpkeepByCountry[region.occupierId] =
           (occupationUpkeepByCountry[region.occupierId] ?? 0) +
-          region.gdp * 0.025 / 365;
+          region.gdp * occupationUpkeepDailyShare;
     }
     if (region.rebelControl) {
       rebelLossByCountry[region.ownerId] =
-          (rebelLossByCountry[region.ownerId] ?? 0) + region.gdp * 0.50 / 365;
+          (rebelLossByCountry[region.ownerId] ?? 0) +
+          region.gdp * rebelLossDailyShare;
     }
     unrestSumByCountry[region.ownerId] =
         (unrestSumByCountry[region.ownerId] ?? 0) + region.unrest;
@@ -78,6 +83,12 @@ WorldTickResult advanceDay(WorldState state) {
       continue;
     }
     final atWar = state.wars.any((war) => war.involves(country.id));
+    final occupationRevenue = occupationIncomeByCountry[country.id] ?? 0;
+    final tradeRevenue = tradeIncome(state, country.id);
+    final occupationSpending =
+        (occupationLossByCountry[country.id] ?? 0) +
+        (occupationUpkeepByCountry[country.id] ?? 0);
+    final rebelSpending = rebelLossByCountry[country.id] ?? 0;
     final result = applyCountryDay(
       country,
       state.config,
@@ -97,13 +108,12 @@ WorldTickResult advanceDay(WorldState state) {
                   state.ambition == NationalAmbition.survival
               ? 0.01
               : 0),
-      extraRevenue:
-          (occupationIncomeByCountry[country.id] ?? 0) +
-          tradeIncome(state, country.id),
-      extraSpending:
-          (occupationLossByCountry[country.id] ?? 0) +
-          (occupationUpkeepByCountry[country.id] ?? 0) +
-          (rebelLossByCountry[country.id] ?? 0),
+      extraRevenue: occupationRevenue + tradeRevenue,
+      extraSpending: occupationSpending + rebelSpending,
+      tradeRevenue: tradeRevenue,
+      occupationRevenue: occupationRevenue,
+      occupationSpending: occupationSpending,
+      rebelSpending: rebelSpending,
       armyShareCap: atWar ? wartimeArmyShare : peacetimeArmyShare,
     );
     countries[country.id] = result.country;
@@ -143,17 +153,20 @@ WorldTickResult advanceDay(WorldState state) {
     throw StateError('Страна игрока ${state.playerCountryId} не найдена');
   }
 
-  final summary = playerSummary;
+  var summary = playerSummary;
   final balancePrefix = summary.balance >= 0 ? '+' : '';
   final newsItem = NewsItem(
     day: state.day + 1,
     title: 'Экономический отчёт',
     body:
         'Доходы: ${summary.revenue.toStringAsFixed(2)} млрд, '
-        'расходы: ${summary.spending.toStringAsFixed(2)} млрд, '
-        'баланс: $balancePrefix${summary.balance.toStringAsFixed(2)} млрд.\n'
+        'расходы: ${(summary.spending + summary.interest).toStringAsFixed(2)} '
+        'млрд, операционный баланс: '
+        '$balancePrefix${summary.balance.toStringAsFixed(2)} млрд.\n'
         'ВВП: ${summary.gdp.toStringAsFixed(1)} млрд, '
-        'стабильность: ${summary.stability.toStringAsFixed(0)}.',
+        'стабильность: ${summary.stability.toStringAsFixed(0)}. '
+        'События, войны и политика могут изменить казну после расчёта — '
+        'подробности в «Итогах дня».',
     type: 'economy',
   );
 
@@ -186,30 +199,98 @@ WorldTickResult advanceDay(WorldState state) {
     history: history,
     influence: influence,
   );
+
+  // Сверка казны: всё, что происходит после налогово-бюджетного расчёта,
+  // тоже должно попадать в отчёт. Иначе игрок видит «+40 млн», а казна
+  // уменьшается из-за событий, пленных или решений ИИ.
+  final postDayLines = <EconomyLine>[];
+  if ((summary.treasuryBeforeEconomy - openingTreasury).abs() >= 1e-9) {
+    postDayLines.add(
+      EconomyLine(
+        'pre_day',
+        'Решения и события до расчёта',
+        summary.treasuryBeforeEconomy - openingTreasury,
+      ),
+    );
+  }
+
+  double playerTreasury(WorldState value) =>
+      value.countries[playerId]?.treasury ?? 0;
+
+  void recordPhase(
+    String code,
+    String label,
+    WorldState before,
+    WorldState after,
+  ) {
+    final delta = playerTreasury(after) - playerTreasury(before);
+    if (delta.abs() >= 1e-9) {
+      postDayLines.add(EconomyLine(code, label, delta));
+    }
+  }
+
+  var phaseBefore = next;
   next = _expireDiplomacy(next, nextDay);
   next = _expireIntel(next, nextDay);
+
+  phaseBefore = next;
   next = advancePowDay(next);
+  recordPhase('pows', 'Содержание пленных', phaseBefore, next);
+
+  phaseBefore = next;
   next = advanceArmyMovements(next);
   next = resolveNavalLandings(next);
+  recordPhase('army_orders', 'Приказы армии', phaseBefore, next);
+
+  phaseBefore = next;
   next = advanceWarDay(next, nextDay);
+  recordPhase('war', 'Война и оккупация', phaseBefore, next);
+
+  phaseBefore = next;
   next = advanceAlliances(
     next,
     threatenedIds: {..._threatenedIds(next), ..._coalitionThreatenedIds(next)},
   );
   next = advanceAllianceWarJoins(next);
   next = maybeAiOffensiveAllianceJoins(next);
+  recordPhase('alliances', 'Союзы и совместные операции', phaseBefore, next);
+
+  phaseBefore = next;
   next = advanceAi(next);
+  recordPhase('ai', 'Действия держав и ИИ-дипломатия', phaseBefore, next);
+
+  phaseBefore = next;
   next = advanceWarCouncils(next);
+  recordPhase('war_councils', 'Военные советы', phaseBefore, next);
+
+  phaseBefore = next;
   next = maybeCoalitionWar(next);
+  recordPhase('coalitions', 'Коалиции', phaseBefore, next);
+
+  phaseBefore = next;
   next = advanceCivilWar(next);
+  recordPhase('civil_war', 'Гражданская война', phaseBefore, next);
+
+  phaseBefore = next;
   next = advanceInternalPolitics(next);
+  recordPhase('politics', 'Внутренняя политика', phaseBefore, next);
+
+  phaseBefore = next;
   next = expireNegotiations(next);
+  recordPhase('negotiations', 'Переговоры', phaseBefore, next);
+
   if (next.day % 2 == 0) {
+    phaseBefore = next;
     next = advancePostures(next);
+    recordPhase('postures', 'Военные приготовления', phaseBefore, next);
   }
+
+  phaseBefore = next;
   next = maybeTriggerEvent(next);
   next = maybeStartEventChain(next);
   next = advanceEventChains(next);
+  recordPhase('events', 'Случайные события', phaseBefore, next);
+
   final digest = weeklyDigestFor(next);
   if (digest != null) {
     next = next.copyWith(
@@ -220,6 +301,47 @@ WorldTickResult advanceDay(WorldState state) {
   next = _archiveChronicle(next);
   next = markCollapsedCountries(next);
   next = _recordWorldHistory(next);
+
+  final closingTreasury = next.countries[playerId]?.treasury ?? openingTreasury;
+  final closingDebt = next.countries[playerId]?.debt ?? openingDebt;
+
+  // Страховка: если между фазами что-то изменило казну напрямую, показываем
+  // это отдельной строкой, а не прячем в расхождении.
+  final accounted =
+      openingTreasury +
+      summary.treasuryChangeFromEconomy +
+      postDayLines.fold<double>(0, (sum, line) => sum + line.amount);
+  final unaccounted = closingTreasury - accounted;
+  if (unaccounted.abs() >= 1e-7) {
+    postDayLines.add(EconomyLine('other', 'Прочие операции', unaccounted));
+  }
+
+  summary = summary.copyWith(
+    treasuryOpening: openingTreasury,
+    treasuryClosing: closingTreasury,
+    debtOpening: openingDebt,
+    debtClosing: closingDebt,
+    postDayLines: postDayLines,
+  );
+
+  // История должна хранить казну на конец дня, а не промежуточное значение
+  // сразу после налогово-бюджетного расчёта.
+  if (next.history.isNotEmpty) {
+    final last = next.history.last;
+    final player = next.countries[playerId];
+    final corrected = HistoryPoint(
+      day: last.day,
+      gdp: player?.gdp ?? last.gdp,
+      treasury: closingTreasury,
+      debt: closingDebt,
+      stability: player?.stability ?? last.stability,
+      army: player?.army ?? last.army,
+      influence: last.influence,
+    );
+    next = next.copyWith(
+      history: [...next.history.take(next.history.length - 1), corrected],
+    );
+  }
 
   return WorldTickResult(state: next, summary: summary);
 }

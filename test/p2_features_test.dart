@@ -344,6 +344,72 @@ void main() {
     expect(controller.advisorHint, isNull);
   });
 
+  test('советник предупреждает о низкой казне', () {
+    final base = WorldFactory.create(testMap(), 'AAA');
+    final player = base.player.copyWith(treasury: base.player.gdp * 0.001);
+    final controller = GameController(
+      base.copyWith(countries: {...base.countries, 'AAA': player}),
+    );
+
+    final hints = controller.advisorHints;
+    final treasuryHint = hints.where((hint) => hint.id == 'treasury_low');
+    expect(treasuryHint, isNotEmpty);
+    expect(treasuryHint.first.severity, AdvisorSeverity.critical);
+    expect(treasuryHint.first.action, AdvisorAction.budget);
+  });
+
+  test('советник замечает санкции против страны', () {
+    final base = WorldFactory.create(testMap(), 'AAA');
+    final controller = GameController(
+      base.copyWith(
+        sanctions: const [
+          sim.Sanction(
+            senderId: 'BBB',
+            targetId: 'AAA',
+            startDay: 0,
+            expiresDay: 365,
+            severity: 3,
+          ),
+        ],
+      ),
+    );
+
+    final hints = controller.advisorHints;
+    final sanctionHint = hints.where((hint) => hint.id == 'sanctions');
+    expect(sanctionHint, isNotEmpty);
+    expect(sanctionHint.first.action, AdvisorAction.diplomacy);
+    expect(sanctionHint.first.details, isNotEmpty);
+  });
+
+  test('советник показывает несколько приоритетных рекомендаций', () {
+    final base = WorldFactory.create(testMap(), 'AAA');
+    final player = base.player.copyWith(
+      treasury: base.player.gdp * 0.001,
+      stability: 25,
+      socialShare: 0.06,
+    );
+    final controller = GameController(
+      base.copyWith(
+        countries: {...base.countries, 'AAA': player},
+        sanctions: const [
+          sim.Sanction(
+            senderId: 'BBB',
+            targetId: 'AAA',
+            startDay: 0,
+            expiresDay: 365,
+            severity: 3,
+          ),
+        ],
+      ),
+    );
+
+    final hints = controller.advisorHints;
+    expect(hints.length, greaterThan(2));
+    expect(hints.map((hint) => hint.id), contains('treasury_low'));
+    expect(hints.map((hint) => hint.id), contains('sanctions'));
+    expect(hints.first.severity, AdvisorSeverity.critical);
+  });
+
   testWidgets('справочник «Как играть» ищет разделы', (tester) async {
     await tester.binding.setSurfaceSize(const Size(640, 360));
     addTearDown(() => tester.binding.setSurfaceSize(null));

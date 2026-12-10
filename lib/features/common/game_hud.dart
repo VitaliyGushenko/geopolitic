@@ -148,6 +148,8 @@ class GameAdvisorCard extends StatelessWidget {
     required this.actionLabel,
     required this.onAction,
     required this.onDismiss,
+    this.onOpenAll,
+    this.accentColor,
     this.checklist,
   });
 
@@ -156,10 +158,17 @@ class GameAdvisorCard extends StatelessWidget {
   final String actionLabel;
   final VoidCallback onAction;
   final VoidCallback onDismiss;
+
+  /// Открыть полный список рекомендаций советника.
+  final VoidCallback? onOpenAll;
+
+  /// Цвет приоритета: критично, внимание или обычный совет.
+  final Color? accentColor;
   final String? checklist;
 
   @override
   Widget build(BuildContext context) {
+    final accent = accentColor ?? AppColors.primary;
     return Semantics(
       container: true,
       label: 'Советник: $title. $body',
@@ -168,7 +177,7 @@ class GameAdvisorCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+          border: Border.all(color: accent.withValues(alpha: 0.3)),
           boxShadow: [
             BoxShadow(
               color: AppColors.shadow,
@@ -180,11 +189,7 @@ class GameAdvisorCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.tips_and_updates_outlined,
-              color: AppColors.primary,
-              size: 22,
-            ),
+            Icon(Icons.tips_and_updates_outlined, color: accent, size: 22),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -204,6 +209,21 @@ class GameAdvisorCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (onOpenAll != null)
+                        IconButton(
+                          onPressed: onOpenAll,
+                          icon: const Icon(
+                            Icons.format_list_bulleted,
+                            size: 16,
+                          ),
+                          tooltip: 'Все советы',
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 32,
+                            height: 32,
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
                       IconButton(
                         onPressed: onDismiss,
                         icon: const Icon(Icons.close, size: 16),

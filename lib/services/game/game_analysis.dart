@@ -37,6 +37,25 @@ class FactionReaction {
   double get delta => after - before;
 }
 
+/// Насколько срочна рекомендация советника.
+enum AdvisorSeverity { critical, warning, advice, positive }
+
+extension AdvisorSeverityLabel on AdvisorSeverity {
+  String get label => switch (this) {
+    AdvisorSeverity.critical => 'Критично',
+    AdvisorSeverity.warning => 'Внимание',
+    AdvisorSeverity.advice => 'Совет',
+    AdvisorSeverity.positive => 'Всё хорошо',
+  };
+
+  int get weight => switch (this) {
+    AdvisorSeverity.critical => 0,
+    AdvisorSeverity.warning => 1,
+    AdvisorSeverity.advice => 2,
+    AdvisorSeverity.positive => 3,
+  };
+}
+
 /// Одна рекомендация советника на карте.
 class AdvisorHint {
   const AdvisorHint({
@@ -44,12 +63,28 @@ class AdvisorHint {
     required this.body,
     required this.actionLabel,
     required this.action,
+    this.id = '',
+    this.severity = AdvisorSeverity.advice,
+    this.details = const [],
+    this.metric = '',
   });
 
   final String title;
   final String body;
   final String actionLabel;
   final AdvisorAction action;
+
+  /// Стабильный код рекомендации. Нужен для ключей списка и будущей
+  /// аналитики, в отличие от локализованного заголовка.
+  final String id;
+
+  final AdvisorSeverity severity;
+
+  /// Короткие факты, из которых советник сделал вывод.
+  final List<String> details;
+
+  /// Главный показатель ситуации, например «−1,2 млрд за день».
+  final String metric;
 }
 
 /// Приоритет входящего сообщения. Чем выше, тем раньше оно показывается.
@@ -149,6 +184,10 @@ List<BudgetForecast> forecastBudget(
   double stabilityBonus = 0,
   double extraRevenue = 0,
   double extraSpending = 0,
+  double tradeRevenue = 0,
+  double occupationRevenue = 0,
+  double occupationSpending = 0,
+  double rebelSpending = 0,
   double armyShareCap = sim.peacetimeArmyShare,
   int startDay = 0,
 }) {
@@ -164,6 +203,10 @@ List<BudgetForecast> forecastBudget(
       stabilityBonus: stabilityBonus,
       extraRevenue: extraRevenue,
       extraSpending: extraSpending,
+      tradeRevenue: tradeRevenue,
+      occupationRevenue: occupationRevenue,
+      occupationSpending: occupationSpending,
+      rebelSpending: rebelSpending,
       armyShareCap: armyShareCap,
     );
 

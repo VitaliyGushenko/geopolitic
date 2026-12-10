@@ -1416,11 +1416,19 @@ double diplomacyGrowthBonus(WorldState state, String countryId) {
   }
 
   bonus += allianceGrowthBonus(state, countryId);
+  bonus += sanctionGrowthPenalty(state, countryId);
+  return bonus.clamp(-0.05, 0.05);
+}
 
+/// Вклад санкций (против страны и её собственных) в годовой рост ВВП.
+///
+/// Возвращает отрицательную долю, например −0.03 = минус 3 п.п. в год.
+double sanctionGrowthPenalty(WorldState state, String countryId) {
+  var penalty = 0.0;
   for (final sanction in state.sanctions) {
     if (!sanction.isActiveOn(state.day)) continue;
     if (sanction.targetId == countryId) {
-      bonus -=
+      penalty -=
           sanction.severity *
           0.01 *
           resourceSanctionMultiplier(
@@ -1430,53 +1438,159 @@ double diplomacyGrowthBonus(WorldState state, String countryId) {
           );
     }
     if (sanction.senderId == countryId) {
-      bonus -= 0.005;
+      penalty -= 0.005;
     }
   }
-  return bonus.clamp(-0.05, 0.05);
+  return penalty;
 }
 
-/// Ежедневный доход от торговых связей: договоры и торговые союзы.
-double tradeIncome(WorldState state, String countryId) {
-  final country = state.countries[countryId];
-  if (country == null) return 0;
-  var income = 0.0;
+/// Санкции, действующие против страны на текущий день.
+List<Sanction> activeSanctionsAgainst(WorldState state, String countryId) {
+  return state.sanctions
+      .where(
+        (sanction) =>
+            sanction.targetId == countryId &&
+            sanction.senderId != countryId &&
+            sanction.isActiveOn(state.day),
+      )
+      .toList(growable: false);
+}
 
-  bool blocked(String partnerId) {
-    if (state.wars.any(
-      (war) =>
-          war.isAttackerSide(countryId) && war.isDefenderSide(partnerId) ||
-          war.isDefenderSide(countryId) && war.isAttackerSide(partnerId),
-    )) {
-      return true;
-    }
-    if (hasEmbargoBy(state, countryId, partnerId) ||
-        hasEmbargoBy(state, partnerId, countryId)) {
-      return true;
-    }
-    return state.sanctions.any(
-      (sanction) =>
-          sanction.isActiveOn(state.day) &&
-          ((sanction.senderId == countryId && sanction.targetId == partnerId) ||
-              (sanction.senderId == partnerId &&
-                  sanction.targetId == countryId)),
+/// Санкции, которые страна ввела против других.
+List<Sanction> activeSanctionsBy(WorldState state, String countryId) {
+  return state.sanctions
+      .where(
+        (sanction) =>
+            sanction.senderId == countryId &&
+            sanction.targetId != countryId &&
+            sanction.isActiveOn(state.day),
+      )
+      .toList(growable: false);
+}
+
+/// Один торговый маршрут: партнёр, канал и сумма дохода.
+class TradeRoute {
+  const TradeRoute({
+    required this.partnerId,
+    required this.partnerName,
+    required this.channel,
+    required this.potential,
+    required this.actual,
+    this.blockedReason,
+  });
+
+  final String partnerId;
+  final String partnerName;
+
+  /// Договор о торговле, экономический союз или торговый альянс.
+  final String channel;
+
+  /// Доход без учёта войн, эмбарго и санкций.
+  final double potential;
+
+  /// Фактический доход с учётом блокировок.
+  final double actual;
+
+  /// `war`, `embargo`, `sanctions` или null.
+  final String? blockedReason;
+
+  bool get blocked => blockedReason != null;
+
+  String get blockedLabel => switch (blockedReason) {
+    'war' => 'Война',
+    'embargo' => 'Эмбарго',
+    'sanctions' => 'Санкции',
+    _ => '',
+  };
+}
+
+/// Расшифровка торговли: потенциальный доход, факт и потери по причинам.
+class TradeBreakdown {
+  const TradeBreakdown({required this.routes});
+
+  final List<TradeRoute> routes;
+
+  double get potential =>
+      routes.fold<double>(0, (sum, route) => sum + route.potential);
+
+  double get actual =>
+      routes.fold<double>(0, (sum, route) => sum + route.actual);
+
+  double lossFor(String reason) => routes
+      .where((route) => route.blockedReason == reason)
+      .fold<double>(0, (sum, route) => sum + route.potential);
+
+  double get sanctionLoss => lossFor('sanctions');
+  double get embargoLoss => lossFor('embargo');
+  double get warLoss => lossFor('war');
+  double get totalLoss => potential - actual;
+}
+
+/// Причина блокировки торговли между двумя странами.
+String? _tradeBlockReason(WorldState state, String a, String b) {
+  if (state.wars.any(
+    (war) =>
+        war.isAttackerSide(a) && war.isDefenderSide(b) ||
+        war.isDefenderSide(a) && war.isAttackerSide(b),
+  )) {
+    return 'war';
+  }
+  if (hasEmbargoBy(state, a, b) || hasEmbargoBy(state, b, a)) {
+    return 'embargo';
+  }
+  if (state.sanctions.any(
+    (sanction) =>
+        sanction.isActiveOn(state.day) &&
+        ((sanction.senderId == a && sanction.targetId == b) ||
+            (sanction.senderId == b && sanction.targetId == a)),
+  )) {
+    return 'sanctions';
+  }
+  return null;
+}
+
+/// Полная расшифровка торговых маршрутов страны.
+TradeBreakdown tradeBreakdown(WorldState state, String countryId) {
+  final country = state.countries[countryId];
+  if (country == null) return const TradeBreakdown(routes: []);
+  final routes = <TradeRoute>[];
+  final tradePowerMultiplier =
+      countryId == state.playerCountryId &&
+          state.ambition == NationalAmbition.tradePower
+      ? 1.10
+      : 1.0;
+
+  void addRoute(String partnerId, String channel, double coefficient) {
+    final partner = state.countries[partnerId];
+    if (partner == null || partner.collapsed) return;
+    final volume = math.min(country.gdp, partner.gdp) / 365;
+    final potential =
+        volume *
+        coefficient *
+        resourceComplementarity(countryId, partnerId, state: state) *
+        tradePowerMultiplier;
+    final reason = _tradeBlockReason(state, countryId, partnerId);
+    routes.add(
+      TradeRoute(
+        partnerId: partnerId,
+        partnerName: partner.name,
+        channel: channel,
+        potential: potential,
+        actual: reason == null ? potential : 0,
+        blockedReason: reason,
+      ),
     );
   }
 
   for (final treaty in state.treaties) {
     if (!treaty.isActiveOn(state.day) || !treaty.involves(countryId)) continue;
-    if (treaty.type != TreatyType.tradeAgreement &&
-        treaty.type != TreatyType.economicUnion) {
-      continue;
-    }
-    final partnerId = treaty.other(countryId);
-    final partner = state.countries[partnerId];
-    if (partner == null || blocked(partnerId)) continue;
-    final volume = math.min(country.gdp, partner.gdp) / 365;
-    income +=
-        volume *
-        0.00002 *
-        resourceComplementarity(countryId, partnerId, state: state);
+    final channel = switch (treaty.type) {
+      TreatyType.tradeAgreement => 'Договор о торговле',
+      TreatyType.economicUnion => 'Экономический союз',
+      _ => null,
+    };
+    if (channel == null) continue;
+    addRoute(treaty.other(countryId), channel, 0.00002);
   }
 
   for (final alliance in state.alliances) {
@@ -1485,22 +1599,15 @@ double tradeIncome(WorldState state, String countryId) {
     }
     for (final partnerId in alliance.members) {
       if (partnerId == countryId) continue;
-      final partner = state.countries[partnerId];
-      if (partner == null || blocked(partnerId)) continue;
-      final volume = math.min(country.gdp, partner.gdp) / 365;
-      income +=
-          volume *
-          0.000008 *
-          resourceComplementarity(countryId, partnerId, state: state);
+      addRoute(partnerId, 'Торговый союз', 0.000008);
     }
   }
-  // Торговая держава получает небольшой бонус к торговому доходу.
-  if (countryId == state.playerCountryId &&
-      state.ambition == NationalAmbition.tradePower) {
-    income *= 1.10;
-  }
-  return income;
+  return TradeBreakdown(routes: routes);
 }
+
+/// Ежедневный доход от торговых связей: договоры и торговые союзы.
+double tradeIncome(WorldState state, String countryId) =>
+    tradeBreakdown(state, countryId).actual;
 
 /// Вклад дипломатии в технологии (экономический союз).
 double diplomacyTechBonus(WorldState state, String countryId) {

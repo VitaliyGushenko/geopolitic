@@ -20,10 +20,12 @@ import '../news/news_details_dialog.dart';
 import '../settings/settings_dialog.dart';
 import '../tutorial/glossary_dialog.dart';
 import '../tutorial/help_reference_sheet.dart';
+import 'advisor_sheet.dart';
 import 'command_center.dart';
 import 'budget_draft_dialog.dart';
 import 'day_summary_sheet.dart';
 import 'diplomacy_desk_sheet.dart';
+import 'economy_breakdown_sheet.dart';
 import 'diplomacy_overview_sheet.dart';
 import 'game_flow.dart';
 import 'history_dialog.dart';
@@ -401,6 +403,40 @@ class _GameScreenState extends State<GameScreen> {
     showHelpReference(context, controller: _controller);
   }
 
+  Future<void> _openAdvisor() async {
+    final controller = _controller;
+    if (controller == null) return;
+    await showAdvisorSheet(
+      context,
+      controller: controller,
+      onAction: (hint) {
+        switch (hint.action) {
+          case AdvisorAction.inbox:
+            _openInbox();
+            return;
+          case AdvisorAction.diplomacy:
+            _openDiplomacy();
+            return;
+          case AdvisorAction.war:
+            _openWar();
+            return;
+          case AdvisorAction.politics:
+            showPoliticsDialog(context, controller);
+            return;
+          case AdvisorAction.resources:
+            showResourcesDialog(context, controller);
+            return;
+          case AdvisorAction.budget:
+            setState(() => _economyTab = 1);
+            return;
+          case AdvisorAction.finishGame:
+            _finishGame();
+            return;
+        }
+      },
+    );
+  }
+
   void _onSection(GameSection section) {
     switch (section) {
       case GameSection.map:
@@ -575,6 +611,11 @@ class _GameScreenState extends State<GameScreen> {
           label: 'Загрузить',
           icon: Icons.folder_open,
           onSelected: _load,
+        ),
+        GameTopBarItem(
+          label: 'Советник',
+          icon: Icons.tips_and_updates_outlined,
+          onSelected: _openAdvisor,
         ),
         GameTopBarItem(
           label: 'Настройки',
@@ -847,6 +888,17 @@ class _GameScreenState extends State<GameScreen> {
     final ranking = controller.worldRanking;
     final score = ranking.scoreOf(country.id);
     final goal = controller.ambitionProgress;
+    final sanctionsAgainst = sim.activeSanctionsAgainst(
+      controller.state,
+      country.id,
+    );
+    final sanctionPenalty = sim.sanctionGrowthPenalty(
+      controller.state,
+      country.id,
+    );
+    final taxRevenue = preview.revenueLines
+        .where((line) => line.code == 'taxes')
+        .fold<double>(0, (sum, line) => sum + line.amount);
 
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -943,6 +995,15 @@ class _GameScreenState extends State<GameScreen> {
                     '${controller.state.influence}/${sim.WorldState.maxInfluence}',
               ),
             ],
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () =>
+                  showEconomyBreakdown(context, controller: controller),
+              icon: const Icon(Icons.receipt_long_outlined, size: 16),
+              label: const Text('Расшифровка экономики'),
+            ),
           ),
           if (controller.armyRecruitPlan.maxThousands > 0)
             Align(
@@ -1077,6 +1138,7 @@ class _GameScreenState extends State<GameScreen> {
                   label: 'Доходы в день',
                   value: _money(preview.revenue),
                 ),
+                _InfoRow(label: 'Из них налоги', value: _money(taxRevenue)),
                 _InfoRow(
                   label: 'Из них торговля',
                   value: _money(sim.tradeIncome(controller.state, country.id)),
@@ -1096,10 +1158,18 @@ class _GameScreenState extends State<GameScreen> {
                   value: _money(preview.interest),
                 ),
                 _InfoRow(
-                  label: 'Баланс',
+                  label: 'Операционный баланс',
                   value:
                       '${preview.balance >= 0 ? '+' : ''}${_money(preview.balance)}',
                   accent: preview.balance >= 0,
+                ),
+                _InfoRow(
+                  label: 'Санкции против вас',
+                  value: sanctionsAgainst.isEmpty
+                      ? 'нет'
+                      : '${sanctionsAgainst.length} · рост '
+                            '${(sanctionPenalty * 100).toStringAsFixed(1)} п.п.',
+                  accent: sanctionsAgainst.isEmpty,
                 ),
                 _InfoRow(
                   label: 'Рост ВВП',

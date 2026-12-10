@@ -90,6 +90,69 @@ void main() {
       expect(result.country.debt, lessThan(before.debt));
     });
 
+    test('расшифровка доходов и расходов сходится с итогами', () {
+      final before = country('AAA', gdp: 1200, treasury: 20);
+      final result = applyCountryDay(
+        before,
+        EconomyConfig.defaults,
+        day: 1,
+        extraRevenue: 0.10 + 0.04,
+        tradeRevenue: 0.04,
+        occupationRevenue: 0.10,
+        extraSpending: 0.03 + 0.02,
+        occupationSpending: 0.03,
+        rebelSpending: 0.02,
+      );
+      final summary = result.summary;
+
+      expect(
+        summary.revenueLines.fold<double>(0, (sum, line) => sum + line.amount),
+        closeTo(summary.revenue, 1e-9),
+      );
+      expect(
+        summary.spendingLines.fold<double>(0, (sum, line) => sum + line.amount),
+        closeTo(summary.totalSpending, 1e-9),
+      );
+      expect(summary.hasReconciliation, isTrue);
+      expect(
+        summary.treasuryChangeFromEconomy,
+        closeTo(result.country.treasury - before.treasury, 1e-9),
+      );
+      expect(
+        summary.balance,
+        closeTo(summary.revenue - summary.totalSpending, 1e-9),
+      );
+    });
+
+    test('итоги дня сверяют фактическое изменение казны', () {
+      final before = world();
+      final opening = before.player.treasury;
+      final result = advanceDay(before);
+      final summary = result.summary!;
+      final closing = result.state.player.treasury;
+
+      expect(summary.hasReconciliation, isTrue);
+      expect(summary.treasuryOpening, closeTo(opening, 1e-9));
+      expect(summary.treasuryClosing, closeTo(closing, 1e-9));
+      expect(summary.treasuryChange, closeTo(closing - opening, 1e-9));
+
+      final flows = summary.postDayLines.fold<double>(
+        0,
+        (sum, line) => sum + line.amount,
+      );
+      expect(
+        summary.treasuryChangeFromEconomy + flows,
+        closeTo(summary.treasuryChange, 1e-7),
+      );
+      expect(
+        summary.treasuryChangeFromEconomy,
+        closeTo(
+          summary.treasuryAfterEconomy - summary.treasuryBeforeEconomy,
+          1e-9,
+        ),
+      );
+    });
+
     test('армия автоматически пополняется из людских ресурсов', () {
       final before = country(
         'AAA',

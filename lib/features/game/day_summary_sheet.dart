@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
 import '../common/format.dart';
+import 'economy_breakdown_sheet.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
 
@@ -42,6 +43,17 @@ class _DaySummarySheet extends StatelessWidget {
         .take(4)
         .toList(growable: false);
     final decisions = controller.recentAiDecisions.take(2).toList();
+    final treasuryDelta = summary == null
+        ? null
+        : (summary.hasReconciliation
+              ? summary.treasuryChange
+              : summary.balance);
+    final postTotal = summary == null
+        ? 0.0
+        : summary.postDayLines.fold<double>(
+            0,
+            (sum, line) => sum + line.amount,
+          );
 
     return FractionallySizedBox(
       heightFactor: 0.62,
@@ -96,11 +108,11 @@ class _DaySummarySheet extends StatelessWidget {
                       children: [
                         _Delta(
                           label: 'Казна',
-                          value: summary == null
+                          value: treasuryDelta == null
                               ? formatMoney(player.treasury)
-                              : '${summary.balance >= 0 ? '+' : ''}'
-                                    '${formatMoney(summary.balance)}',
-                          positive: summary == null || summary.balance >= 0,
+                              : '${treasuryDelta >= 0 ? '+' : ''}'
+                                    '${formatMoney(treasuryDelta)}',
+                          positive: treasuryDelta == null || treasuryDelta >= 0,
                         ),
                         _Delta(
                           label: 'ВВП',
@@ -135,6 +147,79 @@ class _DaySummarySheet extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (summary != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.text.withValues(alpha: 0.07),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.receipt_long_outlined,
+                                  size: 16,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Операционный баланс: '
+                                    '${_signedMoney(summary.balance)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => showEconomyBreakdown(
+                                    context,
+                                    controller: controller,
+                                  ),
+                                  child: const Text('Расшифровка'),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              'Доходы ${formatMoney(summary.revenue)} · '
+                              'расходы ${formatMoney(summary.totalSpending)}',
+                              style: TextStyle(
+                                color: AppColors.text.withValues(alpha: 0.55),
+                                fontSize: 11,
+                              ),
+                            ),
+                            if (summary.hasReconciliation &&
+                                summary.debtRepaid > 0)
+                              Text(
+                                'Из профицита на погашение долга: '
+                                '${formatMoney(summary.debtRepaid)}',
+                                style: TextStyle(
+                                  color: AppColors.text.withValues(alpha: 0.5),
+                                  fontSize: 11,
+                                ),
+                              ),
+                            if (summary.hasReconciliation &&
+                                postTotal.abs() >= 0.0000001)
+                              Text(
+                                'После расчёта: ${_signedMoney(postTotal)} '
+                                '(события, войны, политика и ИИ)',
+                                style: TextStyle(
+                                  color: AppColors.text.withValues(alpha: 0.55),
+                                  fontSize: 11,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     const Text(
                       'Мир',
@@ -231,6 +316,9 @@ class _DaySummarySheet extends StatelessWidget {
 
   String _signed(double value) =>
       '${value >= 0 ? '+' : ''}${value.toStringAsFixed(1)}';
+
+  String _signedMoney(double value) =>
+      '${value >= 0 ? '+' : ''}${formatMoney(value)}';
 }
 
 class _Delta extends StatelessWidget {

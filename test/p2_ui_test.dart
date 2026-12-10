@@ -1,3 +1,4 @@
+import 'package:geopolitica/features/game/advisor_sheet.dart';
 import 'package:geopolitica/features/game/day_summary_sheet.dart';
 import 'package:geopolitica/features/map/garrison_dialog.dart';
 import 'package:geopolitica/features/map/map_data.dart';
@@ -213,6 +214,75 @@ void main() {
     await tester.tap(find.text('Хроника'));
     await tester.pumpAndSettle();
     expect(find.text('Хроника мира'), findsOneWidget);
+  });
+
+  testWidgets('расшифровка экономики открывается из итогов дня', (
+    tester,
+  ) async {
+    final map = p2Map();
+    final state = WorldFactory.create(map, 'AAA');
+    final controller = GameController(state);
+    controller.advanceDay();
+
+    await pumpHarness(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () =>
+              showDaySummary(context, controller: controller, before: state),
+          child: const Text('Итоги'),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Итоги'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Расшифровка'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Расшифровка экономики'), findsOneWidget);
+    expect(find.text('Доходы'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Торговля'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Санкции'), findsOneWidget);
+    expect(find.text('Торговля'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('шторка советника показывает приоритетные рекомендации', (
+    tester,
+  ) async {
+    final base = WorldFactory.create(p2Map(), 'AAA');
+    final player = base.player.copyWith(treasury: base.player.gdp * 0.001);
+    final controller = GameController(
+      base.copyWith(countries: {...base.countries, 'AAA': player}),
+    );
+
+    await pumpHarness(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showAdvisorSheet(
+            context,
+            controller: controller,
+            onAction: (_) {},
+          ),
+          child: const Text('Открыть советника'),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Открыть советника'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Казна на исходе'), findsOneWidget);
+    expect(find.text('Критично'), findsWidgets);
+    expect(find.textContaining('Открыть бюджет'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   test('слой напряжённости имеет легенду', () {

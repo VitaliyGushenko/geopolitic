@@ -3,6 +3,43 @@ import 'dart:math' as math;
 import 'models.dart';
 import 'politics.dart';
 
+/// Одна строка экономического отчёта: доход, расход или движение казны.
+class EconomyLine {
+  const EconomyLine(this.code, this.label, this.amount);
+
+  /// Стабильный машинный код статьи (не зависит от языка интерфейса).
+  final String code;
+
+  /// Готовая подпись для интерфейса и новостей.
+  final String label;
+
+  /// Сумма в млрд. Для доходов и расходов — положительная; для движений
+  /// казны после расчёта дня — со знаком.
+  final double amount;
+
+  Map<String, dynamic> toJson() => {
+    'code': code,
+    'label': label,
+    'amount': amount,
+  };
+
+  factory EconomyLine.fromJson(Map<String, dynamic> json) {
+    return EconomyLine(
+      json['code']?.toString() ?? '',
+      json['label']?.toString() ?? '',
+      (json['amount'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+List<EconomyLine> _readLines(dynamic value) {
+  if (value is! List) return const [];
+  return [
+    for (final item in value)
+      if (item is Map<String, dynamic>) EconomyLine.fromJson(item),
+  ];
+}
+
 class DaySummary {
   const DaySummary({
     required this.day,
@@ -19,6 +56,18 @@ class DaySummary {
     required this.debtRatio,
     required this.gdpPerCapita,
     this.armyRecruited = 0,
+    this.revenueLines = const [],
+    this.spendingLines = const [],
+    this.postDayLines = const [],
+    this.debtRepaid = 0,
+    this.debtAdded = 0,
+    this.treasuryBeforeEconomy = 0,
+    this.treasuryAfterEconomy = 0,
+    this.treasuryOpening = 0,
+    this.treasuryClosing = 0,
+    this.debtOpening = 0,
+    this.debtClosing = 0,
+    this.hasReconciliation = false,
   });
 
   final int day;
@@ -26,6 +75,10 @@ class DaySummary {
   final double revenue;
   final double spending;
   final double interest;
+
+  /// Операционный баланс: доходы − расходы − проценты. Ещё не движение
+  /// казны: половина профицита уходит на погашение долга, а события,
+  /// войны и политика могут списать средства уже после расчёта.
   final double balance;
   final double gdp;
   final double growthAnnual;
@@ -35,6 +88,105 @@ class DaySummary {
   final double debtRatio;
   final double gdpPerCapita;
   final double armyRecruited;
+
+  /// Расшифровка доходов. Сумма строк равна [revenue].
+  final List<EconomyLine> revenueLines;
+
+  /// Расшифровка расходов. Сумма строк равна [spending] + [interest].
+  final List<EconomyLine> spendingLines;
+
+  /// Движения казны после основного расчёта дня: пленные, приказы армии,
+  /// войны, ИИ-дипломатия, внутренняя политика, события и т. п.
+  final List<EconomyLine> postDayLines;
+
+  /// Сколько профицита ушло на погашение долга.
+  final double debtRepaid;
+
+  /// Сколько дефицита пришлось добавить в долг (казна уже пуста).
+  final double debtAdded;
+
+  /// Казна непосредственно до и после `applyCountryDay`.
+  final double treasuryBeforeEconomy;
+  final double treasuryAfterEconomy;
+
+  /// Казна на начало и конец полного дня (события, войны и политика учтены).
+  final double treasuryOpening;
+  final double treasuryClosing;
+
+  final double debtOpening;
+  final double debtClosing;
+
+  /// true, если отчёт содержит сверку казны (а не только прогноз).
+  final bool hasReconciliation;
+
+  /// Фактическое изменение казны за день.
+  double get treasuryChange => treasuryClosing - treasuryOpening;
+
+  /// Изменение казны только от налогово-бюджетного расчёта.
+  double get treasuryChangeFromEconomy =>
+      treasuryAfterEconomy - treasuryBeforeEconomy;
+
+  /// Итоговые расходы с процентами.
+  double get totalSpending => spending + interest;
+
+  DaySummary copyWith({
+    int? day,
+    String? countryId,
+    double? revenue,
+    double? spending,
+    double? interest,
+    double? balance,
+    double? gdp,
+    double? growthAnnual,
+    double? stability,
+    double? debt,
+    double? treasury,
+    double? debtRatio,
+    double? gdpPerCapita,
+    double? armyRecruited,
+    List<EconomyLine>? revenueLines,
+    List<EconomyLine>? spendingLines,
+    List<EconomyLine>? postDayLines,
+    double? debtRepaid,
+    double? debtAdded,
+    double? treasuryBeforeEconomy,
+    double? treasuryAfterEconomy,
+    double? treasuryOpening,
+    double? treasuryClosing,
+    double? debtOpening,
+    double? debtClosing,
+    bool? hasReconciliation,
+  }) {
+    return DaySummary(
+      day: day ?? this.day,
+      countryId: countryId ?? this.countryId,
+      revenue: revenue ?? this.revenue,
+      spending: spending ?? this.spending,
+      interest: interest ?? this.interest,
+      balance: balance ?? this.balance,
+      gdp: gdp ?? this.gdp,
+      growthAnnual: growthAnnual ?? this.growthAnnual,
+      stability: stability ?? this.stability,
+      debt: debt ?? this.debt,
+      treasury: treasury ?? this.treasury,
+      debtRatio: debtRatio ?? this.debtRatio,
+      gdpPerCapita: gdpPerCapita ?? this.gdpPerCapita,
+      armyRecruited: armyRecruited ?? this.armyRecruited,
+      revenueLines: revenueLines ?? this.revenueLines,
+      spendingLines: spendingLines ?? this.spendingLines,
+      postDayLines: postDayLines ?? this.postDayLines,
+      debtRepaid: debtRepaid ?? this.debtRepaid,
+      debtAdded: debtAdded ?? this.debtAdded,
+      treasuryBeforeEconomy:
+          treasuryBeforeEconomy ?? this.treasuryBeforeEconomy,
+      treasuryAfterEconomy: treasuryAfterEconomy ?? this.treasuryAfterEconomy,
+      treasuryOpening: treasuryOpening ?? this.treasuryOpening,
+      treasuryClosing: treasuryClosing ?? this.treasuryClosing,
+      debtOpening: debtOpening ?? this.debtOpening,
+      debtClosing: debtClosing ?? this.debtClosing,
+      hasReconciliation: hasReconciliation ?? this.hasReconciliation,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'day': day,
@@ -51,6 +203,18 @@ class DaySummary {
     'debtRatio': debtRatio,
     'gdpPerCapita': gdpPerCapita,
     'armyRecruited': armyRecruited,
+    'revenueLines': [for (final line in revenueLines) line.toJson()],
+    'spendingLines': [for (final line in spendingLines) line.toJson()],
+    'postDayLines': [for (final line in postDayLines) line.toJson()],
+    'debtRepaid': debtRepaid,
+    'debtAdded': debtAdded,
+    'treasuryBeforeEconomy': treasuryBeforeEconomy,
+    'treasuryAfterEconomy': treasuryAfterEconomy,
+    'treasuryOpening': treasuryOpening,
+    'treasuryClosing': treasuryClosing,
+    'debtOpening': debtOpening,
+    'debtClosing': debtClosing,
+    'hasReconciliation': hasReconciliation,
   };
 
   factory DaySummary.fromJson(Map<String, dynamic> json) {
@@ -70,6 +234,18 @@ class DaySummary {
       debtRatio: read('debtRatio'),
       gdpPerCapita: read('gdpPerCapita'),
       armyRecruited: read('armyRecruited'),
+      revenueLines: _readLines(json['revenueLines']),
+      spendingLines: _readLines(json['spendingLines']),
+      postDayLines: _readLines(json['postDayLines']),
+      debtRepaid: read('debtRepaid'),
+      debtAdded: read('debtAdded'),
+      treasuryBeforeEconomy: read('treasuryBeforeEconomy'),
+      treasuryAfterEconomy: read('treasuryAfterEconomy'),
+      treasuryOpening: read('treasuryOpening'),
+      treasuryClosing: read('treasuryClosing'),
+      debtOpening: read('debtOpening'),
+      debtClosing: read('debtClosing'),
+      hasReconciliation: json['hasReconciliation'] == true,
     );
   }
 }
@@ -97,6 +273,10 @@ CountryDayResult applyCountryDay(
   double stabilityBonus = 0,
   double extraRevenue = 0,
   double extraSpending = 0,
+  double tradeRevenue = 0,
+  double occupationRevenue = 0,
+  double occupationSpending = 0,
+  double rebelSpending = 0,
   double armyShareCap = peacetimeArmyShare,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
@@ -108,36 +288,53 @@ CountryDayResult applyCountryDay(
   final civilWarFactor = country.civilWar ? 0.72 : 1.0;
   final mobilizationSpending =
       country.gdp * country.mobilization.spendingShare / 365;
-  final revenue =
+  final taxRevenue =
       country.gdp *
-          country.taxRate /
-          365 *
-          stabilityFactor *
-          legitimacyFactor *
-          corruptionFactor *
-          civilWarFactor +
-      extraRevenue;
-  final spending =
-      country.gdp * country.totalSpendingShare / 365 +
-      mobilizationSpending +
-      extraSpending;
+      country.taxRate /
+      365 *
+      stabilityFactor *
+      legitimacyFactor *
+      corruptionFactor *
+      civilWarFactor;
+  final revenue = taxRevenue + extraRevenue;
+  final militarySpending = country.gdp * country.militaryShare / 365;
+  final socialSpending = country.gdp * country.socialShare / 365;
+  final intelSpending = country.gdp * country.intelShare / 365;
+  final infraSpending = country.gdp * country.infraShare / 365;
+  final researchSpending = country.gdp * country.researchShare / 365;
+  final baseSpending =
+      militarySpending +
+      socialSpending +
+      intelSpending +
+      infraSpending +
+      researchSpending;
+  final spending = baseSpending + mobilizationSpending + extraSpending;
   final interest = country.debt * config.interestRate / 365;
   final rawBalance = revenue - spending - interest;
 
+  // Разница между полным дополнительным доходом/расходом и его
+  // расшифровкой попадает в «прочие» статьи, чтобы отчёт всегда сходился.
+  final otherRevenue = extraRevenue - tradeRevenue - occupationRevenue;
+  final otherSpending = extraSpending - occupationSpending - rebelSpending;
+
   var debt = country.debt;
   var treasury = country.treasury;
+  var debtRepaid = 0.0;
+  var debtAdded = 0.0;
 
   if (rawBalance >= 0) {
     // Половина профицита идёт на долг, половина остаётся в казне.
     // Иначе любое случайное событие снова обнуляет резерв.
     final repay = math.min(rawBalance * 0.5, debt);
     debt -= repay;
+    debtRepaid = repay;
     treasury += rawBalance - repay;
   } else {
     final deficit = -rawBalance;
     final fromTreasury = math.min(deficit, treasury);
     treasury -= fromTreasury;
-    debt += deficit - fromTreasury;
+    debtAdded = deficit - fromTreasury;
+    debt += debtAdded;
   }
 
   final debtRatio = country.gdp > 0 ? debt / country.gdp : 0.0;
@@ -358,6 +555,31 @@ CountryDayResult applyCountryDay(
     researchPoints: researchPoints,
   );
 
+  List<EconomyLine> lines(Iterable<EconomyLine> source) => [
+    for (final line in source)
+      if (line.amount.abs() >= 0.0000001) line,
+  ];
+
+  final revenueLines = lines([
+    EconomyLine('taxes', 'Налоги и сборы', taxRevenue),
+    EconomyLine('trade', 'Торговля', tradeRevenue),
+    EconomyLine('occupation', 'Доходы с оккупации', occupationRevenue),
+    EconomyLine('other_revenue', 'Прочие доходы', otherRevenue),
+  ]);
+
+  final spendingLines = lines([
+    EconomyLine('military', 'Армия', militarySpending),
+    EconomyLine('social', 'Социальная сфера', socialSpending),
+    EconomyLine('intel', 'Разведка', intelSpending),
+    EconomyLine('infrastructure', 'Инфраструктура', infraSpending),
+    EconomyLine('research', 'Наука', researchSpending),
+    EconomyLine('mobilization', 'Мобилизация', mobilizationSpending),
+    EconomyLine('occupation_cost', 'Оккупация и гарнизоны', occupationSpending),
+    EconomyLine('rebels', 'Мятежники и потерянные регионы', rebelSpending),
+    EconomyLine('other_spending', 'Прочие расходы', otherSpending),
+    EconomyLine('interest', 'Проценты по долгу', interest),
+  ]);
+
   final summary = DaySummary(
     day: day,
     countryId: country.id,
@@ -373,6 +595,17 @@ CountryDayResult applyCountryDay(
     debtRatio: updated.debtRatio,
     gdpPerCapita: updated.gdpPerCapita,
     armyRecruited: armyRecruited,
+    revenueLines: revenueLines,
+    spendingLines: spendingLines,
+    debtRepaid: debtRepaid,
+    debtAdded: debtAdded,
+    treasuryBeforeEconomy: country.treasury,
+    treasuryAfterEconomy: treasury,
+    treasuryOpening: country.treasury,
+    treasuryClosing: treasury,
+    debtOpening: country.debt,
+    debtClosing: debt,
+    hasReconciliation: true,
   );
 
   return CountryDayResult(country: updated, summary: summary);
@@ -457,6 +690,10 @@ DaySummary previewCountryDay(
   double stabilityBonus = 0,
   double extraRevenue = 0,
   double extraSpending = 0,
+  double tradeRevenue = 0,
+  double occupationRevenue = 0,
+  double occupationSpending = 0,
+  double rebelSpending = 0,
   double armyShareCap = peacetimeArmyShare,
 }) {
   return applyCountryDay(
@@ -468,6 +705,10 @@ DaySummary previewCountryDay(
     stabilityBonus: stabilityBonus,
     extraRevenue: extraRevenue,
     extraSpending: extraSpending,
+    tradeRevenue: tradeRevenue,
+    occupationRevenue: occupationRevenue,
+    occupationSpending: occupationSpending,
+    rebelSpending: rebelSpending,
     armyShareCap: armyShareCap,
   ).summary;
 }

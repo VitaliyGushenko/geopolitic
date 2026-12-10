@@ -3772,11 +3772,23 @@ double warWeariness(WorldState state, String countryId) {
   return math.min(1.5, 0.5 * count);
 }
 
+/// Доля ВВП оккупированного региона, которую ежедневно получает оккупант.
+const double occupationIncomeDailyShare = 0.30 / 365;
+
+/// Доля ВВП оккупированного региона, которую ежедневно теряет владелец.
+const double occupationLossDailyShare = 0.30 / 365;
+
+/// Доля ВВП оккупированного региона на содержание гарнизона.
+const double occupationUpkeepDailyShare = 0.015 / 365;
+
+/// Доля ВВП региона под контролем мятежников, которую теряет владелец.
+const double rebelLossDailyShare = 0.50 / 365;
+
 double occupationIncome(WorldState state, String countryId) {
   var income = 0.0;
   for (final region in state.regions.values) {
     if (region.isOccupied && region.occupierId == countryId) {
-      income += region.gdp * 0.30 / 365;
+      income += region.gdp * occupationIncomeDailyShare;
     }
   }
   return income;
@@ -3788,7 +3800,7 @@ double occupationLoss(WorldState state, String countryId) {
     if (region.isOccupied &&
         region.ownerId == countryId &&
         region.occupierId != countryId) {
-      loss += region.gdp * 0.30 / 365;
+      loss += region.gdp * occupationLossDailyShare;
     }
   }
   return loss;
@@ -3799,10 +3811,21 @@ double occupationUpkeep(WorldState state, String countryId) {
   var cost = 0.0;
   for (final region in state.regions.values) {
     if (region.isOccupied && region.occupierId == countryId) {
-      cost += region.gdp * 0.015 / 365;
+      cost += region.gdp * occupationUpkeepDailyShare;
     }
   }
   return cost;
+}
+
+/// Потери казны от регионов под контролем мятежников.
+double rebelLoss(WorldState state, String countryId) {
+  var loss = 0.0;
+  for (final region in state.regions.values) {
+    if (region.rebelControl && region.ownerId == countryId) {
+      loss += region.gdp * rebelLossDailyShare;
+    }
+  }
+  return loss;
 }
 
 class RegionRecoveryOutcome {

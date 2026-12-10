@@ -19,6 +19,7 @@ import '../common/game_hud.dart';
 import '../common/ui_kit.dart';
 import '../endgame/ambition_dialog.dart';
 import '../endgame/goal_progress_sheet.dart';
+import '../game/advisor_sheet.dart';
 import '../game/command_center.dart';
 import '../game/day_summary_sheet.dart';
 import '../game/game_flow.dart';
@@ -2474,6 +2475,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             onSelected: _openDaySummary,
           ),
           GameTopBarItem(
+            label: 'Советник',
+            icon: Icons.tips_and_updates_outlined,
+            onSelected: _openAdvisor,
+          ),
+          GameTopBarItem(
             label: 'Озвучить обзор',
             icon: Icons.record_voice_over_outlined,
             onSelected: () {
@@ -2724,9 +2730,26 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
+  Future<void> _openAdvisor() async {
+    final game = _game;
+    if (game == null) return;
+    await showAdvisorSheet(
+      context,
+      controller: game,
+      onAction: (hint) => _runAdvisorAction(hint.action),
+    );
+  }
+
   Widget _buildAdvisorCard(GameController game) {
-    final hint = game.advisorHint;
-    if (hint == null || _advisorDismissedDay == game.state.day) {
+    if (_advisorDismissedDay == game.state.day) {
+      return const SizedBox.shrink();
+    }
+    final hints = game.advisorHints;
+    if (hints.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final hint = hints.first;
+    if (game.hasSeenHint('advisor:${hint.title}')) {
       return const SizedBox.shrink();
     }
     return Positioned(
@@ -2743,12 +2766,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               title: hint.title,
               body: hint.body,
               actionLabel: hint.actionLabel,
+              accentColor: switch (hint.severity) {
+                AdvisorSeverity.critical => AppColors.danger,
+                AdvisorSeverity.warning => AppColors.warning,
+                AdvisorSeverity.advice => AppColors.primary,
+                AdvisorSeverity.positive => AppColors.positive,
+              },
               checklist: game.state.day < 7 && !game.onboardingComplete
                   ? 'Первая неделя: ${game.onboardingCompletedCount}/5'
                   : null,
               onAction: () => _runAdvisorAction(hint.action),
+              onOpenAll: _openAdvisor,
               onDismiss: () {
-                game.markHintSeen('advisor:${hint.title}');
                 setState(() => _advisorDismissedDay = game.state.day);
               },
             ),

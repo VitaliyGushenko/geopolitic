@@ -48,6 +48,8 @@ class GameController extends ChangeNotifier {
   String _rankingSignature = '';
   sim.WorldState? _forecastState;
   List<BudgetForecast>? _forecastCache;
+  sim.WorldState? _advisorState;
+  List<AdvisorHint>? _advisorCache;
   sim.WorldState? _savedState;
 
   sim.WorldState get state => _state;
@@ -110,29 +112,40 @@ class GameController extends ChangeNotifier {
 
   sim.DaySummary get preview => _previewForPlayer(_state.player);
 
-  sim.DaySummary _previewForPlayer(sim.CountryState player) =>
-      sim.previewCountryDay(
-        player,
-        _state.config,
-        day: _state.day + 1,
-        growthBonus:
-            sim.diplomacyGrowthBonus(_state, _state.playerCountryId) -
-            sim.intelGrowthPenalty(_state, _state.playerCountryId) +
-            sim.resourceGrowthBonus(_state, _state.playerCountryId),
-        techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
-        stabilityBonus:
-            -sim.intelStabilityPenalty(_state, _state.playerCountryId) -
-            sim.warWeariness(_state, _state.playerCountryId) -
-            sim.regionalUnrestPenalty(_state, _state.playerCountryId),
-        extraRevenue:
-            sim.occupationIncome(_state, _state.playerCountryId) +
-            sim.tradeIncome(_state, _state.playerCountryId),
-        extraSpending: sim.occupationLoss(_state, _state.playerCountryId),
-        armyShareCap:
-            _state.wars.any((war) => war.involves(_state.playerCountryId))
-            ? sim.wartimeArmyShare
-            : sim.peacetimeArmyShare,
-      );
+  sim.DaySummary _previewForPlayer(sim.CountryState player) {
+    final id = _state.playerCountryId;
+    final tradeRevenue = sim.tradeIncome(_state, id);
+    final occupationRevenue = sim.occupationIncome(_state, id);
+    final occupationSpending =
+        sim.occupationLoss(_state, id) + sim.occupationUpkeep(_state, id);
+    final rebelSpending = sim.rebelLoss(_state, id);
+    return sim.previewCountryDay(
+      player,
+      _state.config,
+      day: _state.day + 1,
+      growthBonus:
+          sim.diplomacyGrowthBonus(_state, id) -
+          sim.intelGrowthPenalty(_state, id) +
+          sim.resourceGrowthBonus(_state, id) -
+          (player.civilWar ? 0.02 : 0),
+      techBonus: sim.diplomacyTechBonus(_state, id),
+      stabilityBonus:
+          -sim.intelStabilityPenalty(_state, id) -
+          sim.warWeariness(_state, id) -
+          sim.regionalUnrestPenalty(_state, id) -
+          (player.civilWar ? 0.05 : 0) +
+          (_state.ambition == sim.NationalAmbition.survival ? 0.01 : 0),
+      extraRevenue: occupationRevenue + tradeRevenue,
+      extraSpending: occupationSpending + rebelSpending,
+      tradeRevenue: tradeRevenue,
+      occupationRevenue: occupationRevenue,
+      occupationSpending: occupationSpending,
+      rebelSpending: rebelSpending,
+      armyShareCap: _state.wars.any((war) => war.involves(id))
+          ? sim.wartimeArmyShare
+          : sim.peacetimeArmyShare,
+    );
+  }
 
   /// Эффект изменения бюджета: сравнивает текущий день с гипотетическим.
   BudgetImpact budgetImpactOf(sim.CountryState candidate) {
@@ -147,24 +160,34 @@ class GameController extends ChangeNotifier {
       return _forecastCache!;
     }
     _forecastState = _state;
+    final id = _state.playerCountryId;
+    final tradeRevenue = sim.tradeIncome(_state, id);
+    final occupationRevenue = sim.occupationIncome(_state, id);
+    final occupationSpending =
+        sim.occupationLoss(_state, id) + sim.occupationUpkeep(_state, id);
+    final rebelSpending = sim.rebelLoss(_state, id);
     _forecastCache = forecastBudget(
       _state.player,
       _state.config,
       growthBonus:
-          sim.diplomacyGrowthBonus(_state, _state.playerCountryId) -
-          sim.intelGrowthPenalty(_state, _state.playerCountryId) +
-          sim.resourceGrowthBonus(_state, _state.playerCountryId),
-      techBonus: sim.diplomacyTechBonus(_state, _state.playerCountryId),
+          sim.diplomacyGrowthBonus(_state, id) -
+          sim.intelGrowthPenalty(_state, id) +
+          sim.resourceGrowthBonus(_state, id) -
+          (_state.player.civilWar ? 0.02 : 0),
+      techBonus: sim.diplomacyTechBonus(_state, id),
       stabilityBonus:
-          -sim.intelStabilityPenalty(_state, _state.playerCountryId) -
-          sim.warWeariness(_state, _state.playerCountryId) -
-          sim.regionalUnrestPenalty(_state, _state.playerCountryId),
-      extraRevenue:
-          sim.occupationIncome(_state, _state.playerCountryId) +
-          sim.tradeIncome(_state, _state.playerCountryId),
-      extraSpending: sim.occupationLoss(_state, _state.playerCountryId),
-      armyShareCap:
-          _state.wars.any((war) => war.involves(_state.playerCountryId))
+          -sim.intelStabilityPenalty(_state, id) -
+          sim.warWeariness(_state, id) -
+          sim.regionalUnrestPenalty(_state, id) -
+          (_state.player.civilWar ? 0.05 : 0) +
+          (_state.ambition == sim.NationalAmbition.survival ? 0.01 : 0),
+      extraRevenue: occupationRevenue + tradeRevenue,
+      extraSpending: occupationSpending + rebelSpending,
+      tradeRevenue: tradeRevenue,
+      occupationRevenue: occupationRevenue,
+      occupationSpending: occupationSpending,
+      rebelSpending: rebelSpending,
+      armyShareCap: _state.wars.any((war) => war.involves(id))
           ? sim.wartimeArmyShare
           : sim.peacetimeArmyShare,
       startDay: _state.day,
@@ -1014,16 +1037,58 @@ class GameController extends ChangeNotifier {
   }
 
   /// Одна следующая рекомендация для карты.
+  ///
+  /// Возвращает только верхнюю рекомендацию. Если игрок скрыл её, карточка
+  /// не показывается до следующего дня, но полный список остаётся доступен
+  /// в шторке советника.
   AdvisorHint? get advisorHint {
-    final hint = _nextAdvisorHint;
-    if (hint == null) return null;
+    final hints = advisorHints;
+    if (hints.isEmpty) return null;
+    final hint = hints.first;
     if (_state.seenHints.contains('advisor:${hint.title}')) return null;
     return hint;
   }
 
-  AdvisorHint? get _nextAdvisorHint {
-    if (_state.gameEnd != null) return null;
+  /// Полный список актуальных рекомендаций, отсортированный по срочности.
+  ///
+  /// Советник оценивает не только бюджет, но и последствия прошедшего дня:
+  /// падение казны из-за событий, санкции, заблокированную торговлю,
+  /// недовольство, долг, армию и снабжение.
+  List<AdvisorHint> get advisorHints {
+    if (identical(_advisorState, _state) && _advisorCache != null) {
+      return _advisorCache!;
+    }
+    _advisorState = _state;
+    final result = _buildAdvisorHints();
+    _advisorCache = result;
+    return result;
+  }
+
+  List<AdvisorHint> _buildAdvisorHints() {
+    if (_state.gameEnd != null) return const [];
+    final hints = <AdvisorHint>[];
     final playerId = _state.playerCountryId;
+    final p = _state.player;
+    final preview = this.preview;
+    final last = _lastSummary;
+    final actualDelta = last != null && last.hasReconciliation
+        ? last.treasuryChange
+        : null;
+    final postTotal = last == null
+        ? 0.0
+        : last.postDayLines.fold<double>(0, (sum, line) => sum + line.amount);
+    final sanctions = sim.activeSanctionsAgainst(_state, playerId);
+    final ownSanctions = sim.activeSanctionsBy(_state, playerId);
+    final trade = sim.tradeBreakdown(_state, playerId);
+    final sanctionPenalty = sim.sanctionGrowthPenalty(_state, playerId);
+    final unrest = averageUnrestOf(playerId);
+    final security = resourceSecurityOf(playerId);
+    final interestBurden = preview.revenue > 0
+        ? preview.interest / preview.revenue
+        : 0.0;
+    final recruit = armyRecruitPlan;
+    final blockade = sim.blockadeAgainst(_state, playerId);
+
     final pendingDecisions = inboxItems.where(
       (item) =>
           item.requiresAction &&
@@ -1032,98 +1097,556 @@ class GameController extends ChangeNotifier {
           item.kind != InboxKind.election,
     );
     if (pendingDecisions.isNotEmpty) {
-      return const AdvisorHint(
-        title: 'Есть решения',
-        body:
-            'Письма, события или переговоры ждут ответа. '
-            'Пропущенное решение может стоить стабильности.',
-        actionLabel: 'Открыть входящие',
-        action: AdvisorAction.inbox,
+      hints.add(
+        AdvisorHint(
+          id: 'pending_decisions',
+          title: 'Есть решения',
+          body:
+              'Письма, события или переговоры ждут ответа. '
+              'Пропущенное решение может стоить стабильности.',
+          actionLabel: 'Открыть входящие',
+          action: AdvisorAction.inbox,
+          severity: AdvisorSeverity.warning,
+          metric: '${pendingDecisions.length} ждут ответа',
+          details: [for (final item in pendingDecisions.take(3)) item.title],
+        ),
       );
     }
+
     if (activeWars.isNotEmpty) {
-      return const AdvisorHint(
-        title: 'Идёт война',
-        body:
-            'Проверь фронты, снабжение и мораль. '
-            'Иногда выгоднее начать переговоры, чем ждать истощения.',
-        actionLabel: 'В штаб войны',
-        action: AdvisorAction.war,
+      final weariness = sim.warWeariness(_state, playerId);
+      hints.add(
+        AdvisorHint(
+          id: 'war',
+          title: 'Идёт война',
+          body:
+              'Проверь фронты, снабжение и мораль. '
+              'Иногда выгоднее начать переговоры, чем ждать истощения.',
+          actionLabel: 'В штаб войны',
+          action: AdvisorAction.war,
+          severity: AdvisorSeverity.warning,
+          metric: '${activeWars.length} войн(ы)',
+          details: [
+            if (weariness.abs() > 0.0001)
+              'Усталость от войны: ${(weariness * 100).toStringAsFixed(1)} п.п. к стабильности',
+            'Армия: ${_advisorNumber(p.army)} тыс. · резерв: ${_advisorNumber(armyReserve)} тыс.',
+          ],
+        ),
       );
     }
+
     if (playerCrisis != null) {
-      return const AdvisorHint(
-        title: 'Политический кризис',
-        body:
-            'Кризис снижает стабильность и доходы. '
-            'Выбери ответ: реформы, сила или уступки.',
-        actionLabel: 'Открыть политику',
-        action: AdvisorAction.politics,
+      hints.add(
+        const AdvisorHint(
+          id: 'political_crisis',
+          title: 'Политический кризис',
+          body:
+              'Кризис снижает стабильность и доходы. '
+              'Выбери ответ: реформы, сила или уступки.',
+          actionLabel: 'Открыть политику',
+          action: AdvisorAction.politics,
+          severity: AdvisorSeverity.critical,
+          details: [
+            'Без ответа кризис продолжит давить на легитимность и экономику.',
+          ],
+        ),
       );
     }
+
+    final lowTreasury =
+        p.treasury <= p.gdp * 0.004 ||
+        (actualDelta != null && p.treasury + actualDelta * 7 <= 0);
+    if (lowTreasury) {
+      hints.add(
+        AdvisorHint(
+          id: 'treasury_low',
+          title: 'Казна на исходе',
+          body:
+              'Денег хватит меньше чем на неделю привычных расходов. '
+              'Сократи расходы, подними доходы или проверь, что списывает казну.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.critical,
+          metric:
+              '${_advisorMoney(p.treasury)} · ${_advisorMoney(preview.treasuryChangeFromEconomy)}/день',
+          details: [
+            'Долг: ${_advisorMoney(p.debt)} '
+                '(${(p.debtRatio * 100).toStringAsFixed(0)}% ВВП)',
+            if (preview.balance < 0)
+              'Дефицит бюджета: ${_advisorMoney(preview.balance)} в день',
+          ],
+        ),
+      );
+    }
+
+    if (actualDelta != null && actualDelta < 0 && preview.balance > 0) {
+      hints.add(
+        AdvisorHint(
+          id: 'treasury_after_day',
+          title: 'Баланс плюс, а казна уменьшилась',
+          body:
+              'Бюджет рассчитан с профицитом, но после него деньги списали '
+              'события, войны, пленные, приказы армии или политика.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.warning,
+          metric: '${_advisorMoney(actualDelta)} за день',
+          details: [
+            'Операционный баланс: +${_advisorMoney(preview.balance)}',
+            if (postTotal.abs() > 0.0001)
+              'После расчёта: ${_advisorMoney(postTotal)}',
+            if (last != null && last.debtRepaid > 0)
+              'На погашение долга ушло ${_advisorMoney(last.debtRepaid)}',
+            'Открой «Расшифровку экономики» в итогах дня, чтобы увидеть статьи.',
+          ],
+        ),
+      );
+    }
+
     if (preview.balance < 0) {
-      return AdvisorHint(
-        title: 'Дефицит бюджета',
-        body:
-            'Минус ${preview.balance.abs().toStringAsFixed(2)} млрд в день. '
-            'Подними налог, сократи расходы или проверь долг.',
-        actionLabel: 'Открыть бюджет',
-        action: AdvisorAction.budget,
+      hints.add(
+        AdvisorHint(
+          id: 'budget_deficit',
+          title: 'Дефицит бюджета',
+          body: 'Расходы больше доходов. Сначала тратится казна, затем растёт долг.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.warning,
+          metric: '${_advisorMoney(preview.balance)}/день',
+          details: [
+            'Доходы: ${_advisorMoney(preview.revenue)} · расходы: ${_advisorMoney(preview.totalSpending)}',
+            if (p.debtRatio > 0.5)
+              'Долг уже ${(p.debtRatio * 100).toStringAsFixed(0)}% ВВП',
+          ],
+        ),
       );
     }
-    final unrest = averageUnrestOf(playerId);
+
+    if (p.debtRatio > 0.8 || interestBurden > 0.18) {
+      hints.add(
+        AdvisorHint(
+          id: 'debt_burden',
+          title: 'Долговая нагрузка',
+          body:
+              'Проценты съедают заметную часть доходов. '
+              'Сократи расходы или направь профицит на долг.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.warning,
+          metric: '${(p.debtRatio * 100).toStringAsFixed(0)}% ВВП',
+          details: [
+            'Долг: ${_advisorMoney(p.debt)}',
+            'Проценты: ${_advisorMoney(preview.interest)} в день '
+                '(${(interestBurden * 100).toStringAsFixed(0)}% доходов)',
+          ],
+        ),
+      );
+    }
+
+    if (sanctions.isNotEmpty) {
+      final heavy = sanctionPenalty <= -0.015 || sanctions.length >= 3;
+      hints.add(
+        AdvisorHint(
+          id: 'sanctions',
+          title: 'Санкции против страны',
+          body:
+              'Санкции замедляют рост ВВП и блокируют торговые маршруты. '
+              'Попробуй снять их через переговоры или найти новых партнёров.',
+          actionLabel: 'Открыть дипломатию',
+          action: AdvisorAction.diplomacy,
+          severity: heavy ? AdvisorSeverity.warning : AdvisorSeverity.advice,
+          metric:
+              '${sanctions.length} · рост ${(sanctionPenalty * 100).toStringAsFixed(1)} п.п.',
+          details: [
+            for (final sanction in sanctions.take(3))
+              '• ${_state.countries[sanction.senderId]?.name ?? sanction.senderId}: '
+                  'уровень ${sanction.severity}',
+            if (trade.sanctionLoss > 0)
+              'Потери торговли: ${_advisorMoney(trade.sanctionLoss)} в день',
+          ],
+        ),
+      );
+    }
+
+    if (trade.totalLoss > 0.0001) {
+      hints.add(
+        AdvisorHint(
+          id: 'trade_blocked',
+          title: 'Торговые маршруты заблокированы',
+          body:
+              'Часть договоров не приносит доход из-за войн, эмбарго или санкций. '
+              'Проверь, какие маршруты можно восстановить.',
+          actionLabel: 'Открыть дипломатию',
+          action: AdvisorAction.diplomacy,
+          severity: AdvisorSeverity.advice,
+          metric: '−${_advisorMoney(trade.totalLoss)}/день',
+          details: [
+            if (trade.sanctionLoss > 0)
+              'Санкции: −${_advisorMoney(trade.sanctionLoss)}',
+            if (trade.embargoLoss > 0)
+              'Эмбарго: −${_advisorMoney(trade.embargoLoss)}',
+            if (trade.warLoss > 0) 'Войны: −${_advisorMoney(trade.warLoss)}',
+            'Фактический торговый доход: ${_advisorMoney(trade.actual)} в день',
+          ],
+        ),
+      );
+    }
+
+    if (ownSanctions.isNotEmpty) {
+      hints.add(
+        AdvisorHint(
+          id: 'own_sanctions',
+          title: 'Ваши санкции бьют и по вам',
+          body:
+              'Каждые собственные санкции немного замедляют вашу экономику. '
+              'Если выгода уже получена, их можно снять.',
+          actionLabel: 'Открыть дипломатию',
+          action: AdvisorAction.diplomacy,
+          severity: AdvisorSeverity.advice,
+          metric: '${ownSanctions.length} санкций',
+          details: [
+            'Штраф к росту ВВП: '
+                '${(ownSanctions.length * 0.5).toStringAsFixed(1)} п.п. в год',
+          ],
+        ),
+      );
+    }
+
     if (unrest >= 55) {
-      return AdvisorHint(
-        title: 'Недовольство регионов',
-        body:
-            'Среднее недовольство ${unrest.round()}%. '
-            'Это риск сепаратизма, восстаний и кризиса.',
-        actionLabel: 'Открыть политику',
-        action: AdvisorAction.politics,
+      hints.add(
+        AdvisorHint(
+          id: 'unrest',
+          title: 'Недовольство регионов',
+          body:
+              'Это риск сепаратизма, восстаний и политического кризиса. '
+              'Помогают социальные расходы, развитие регионов и порядок.',
+          actionLabel: 'Открыть политику',
+          action: AdvisorAction.politics,
+          severity: AdvisorSeverity.warning,
+          metric: '${unrest.round()}%',
+          details: [
+            'Стабильность: ${p.stability.toStringAsFixed(0)}',
+            'Социальные расходы: ${(p.socialShare * 100).toStringAsFixed(1)}% ВВП',
+          ],
+        ),
       );
     }
-    if (resourceSecurityOf(playerId) < 0.7) {
-      return const AdvisorHint(
-        title: 'Снабжение под угрозой',
-        body:
-            'Зависимость от импорта высокая. '
-            'Проверь поставки, эмбарго и торговые договоры.',
-        actionLabel: 'Открыть ресурсы',
-        action: AdvisorAction.resources,
+
+    if (p.stability < 40) {
+      hints.add(
+        AdvisorHint(
+          id: 'stability_low',
+          title: 'Стабильность падает',
+          body:
+              'Низкая стабильность снижает доходы и повышает риск переворота.',
+          actionLabel: 'Открыть политику',
+          action: AdvisorAction.politics,
+          severity: AdvisorSeverity.critical,
+          metric: p.stability.toStringAsFixed(0),
+          details: [
+            'Легитимность: ${p.legitimacy.toStringAsFixed(0)} · '
+                'элиты: ${p.eliteSupport.toStringAsFixed(0)}',
+            if (p.corruption > 45)
+              'Коррупция: ${p.corruption.toStringAsFixed(0)}',
+          ],
+        ),
       );
     }
+
+    if (p.legitimacy < 30) {
+      hints.add(
+        AdvisorHint(
+          id: 'legitimacy_low',
+          title: 'Низкая легитимность',
+          body:
+              'Власть теряет опору. Реформы, социальные расходы и успехи '
+              'в экономике повышают легитимность.',
+          actionLabel: 'Открыть политику',
+          action: AdvisorAction.politics,
+          severity: AdvisorSeverity.warning,
+          metric: p.legitimacy.toStringAsFixed(0),
+          details: [
+            'Стабильность: ${p.stability.toStringAsFixed(0)}',
+            'Высокие налоги и слабая социальная политика ускоряют падение.',
+          ],
+        ),
+      );
+    }
+
+    if (p.corruption > 55) {
+      hints.add(
+        AdvisorHint(
+          id: 'corruption',
+          title: 'Высокая коррупция',
+          body: 'Коррупция снижает доходы и подрывает легитимность.',
+          actionLabel: 'Открыть политику',
+          action: AdvisorAction.politics,
+          severity: AdvisorSeverity.advice,
+          metric: p.corruption.toStringAsFixed(0),
+          details: ['Каждый день коррупция уменьшает собираемость налогов.'],
+        ),
+      );
+    }
+
+    if (p.inflation > 12) {
+      hints.add(
+        AdvisorHint(
+          id: 'inflation',
+          title: 'Высокая инфляция',
+          body:
+              'Инфляция ухудшает уровень жизни и стабильность. '
+              'Помогает сбалансированный бюджет и снижение дефицита.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.warning,
+          metric: '${p.inflation.toStringAsFixed(1)}%',
+          details: [
+            'Ориентир: 2–8% в год.',
+            if (preview.balance < 0)
+              'Дефицит: ${_advisorMoney(preview.balance)} в день',
+          ],
+        ),
+      );
+    }
+
+    if (p.unemployment > 12) {
+      hints.add(
+        AdvisorHint(
+          id: 'unemployment',
+          title: 'Высокая безработица',
+          body:
+              'Безработица давит на стабильность и легитимность. '
+              'Помогают инфраструктура, социальные программы и рост экономики.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.warning,
+          metric: '${p.unemployment.toStringAsFixed(1)}%',
+          details: [
+            'Инфраструктура: ${p.infrastructure.toStringAsFixed(0)}',
+            'Социальные расходы: ${(p.socialShare * 100).toStringAsFixed(1)}% ВВП',
+          ],
+        ),
+      );
+    }
+
+    if (p.inequality > 0.55) {
+      hints.add(
+        AdvisorHint(
+          id: 'inequality',
+          title: 'Растёт неравенство',
+          body: 'Сильное неравенство снижает стабильность и доверие к власти.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.advice,
+          metric: '${(p.inequality * 100).toStringAsFixed(0)}%',
+          details: [
+            'Смягчить эффект помогают социальные расходы и низкая инфляция.',
+          ],
+        ),
+      );
+    }
+
+    if (p.taxRate > 0.35 && (p.stability < 55 || p.legitimacy < 50)) {
+      hints.add(
+        AdvisorHint(
+          id: 'tax_pressure',
+          title: 'Высокие налоги давят на общество',
+          body:
+              'Ставка выше 35% ВВП даёт деньги, но ускоряет падение '
+              'стабильности и легитимности.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.advice,
+          metric: '${(p.taxRate * 100).toStringAsFixed(0)}% ВВП',
+          details: [
+            'Можно сократить второстепенные расходы вместо роста налогов.',
+          ],
+        ),
+      );
+    }
+
+    if (p.socialShare < 0.08) {
+      hints.add(
+        const AdvisorHint(
+          id: 'social_low',
+          title: 'Мало социальных расходов',
+          body:
+              'При социальных расходах ниже 8% ВВП растёт недовольство, '
+              'падает легитимность и ускоряется коррупция.',
+          actionLabel: 'Открыть бюджет',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.advice,
+          details: [
+            'Социальная сфера — не только благосостояние, но и устойчивость власти.',
+          ],
+        ),
+      );
+    }
+
+    if (blockade != null) {
+      hints.add(
+        AdvisorHint(
+          id: 'blockade',
+          title: 'Морская блокада',
+          body:
+              'Противник блокирует морские поставки. Снабжение и торговля '
+              'будут падать, пока блокада действует.',
+          actionLabel: 'В штаб войны',
+          action: AdvisorAction.war,
+          severity: AdvisorSeverity.warning,
+          metric: '−${blockade.supplyLossPercent}% снабжения',
+          details: [
+            'Блокирует: ${_state.countries[blockade.enemyId]?.name ?? blockade.enemyId}',
+            'Ослабь флот противника или заверши войну переговорами.',
+          ],
+        ),
+      );
+    }
+
+    if (security < 0.7) {
+      hints.add(
+        AdvisorHint(
+          id: 'resource_security',
+          title: 'Снабжение под угрозой',
+          body:
+              'Зависимость от импорта высокая. Проверь поставки, эмбарго '
+              'и торговые договоры.',
+          actionLabel: 'Открыть ресурсы',
+          action: AdvisorAction.resources,
+          severity: AdvisorSeverity.warning,
+          metric: '${(security * 100).round()}%',
+          details: [
+            'Низкое снабжение замедляет рост ВВП и ослабляет армию.',
+            'Торговые договоры и союзы повышают устойчивость поставок.',
+          ],
+        ),
+      );
+    }
+
+    final peaceArmyTarget = p.population * 1.1;
+    if (activeWars.isEmpty &&
+        recruit.maxThousands > 0 &&
+        p.army < peaceArmyTarget) {
+      hints.add(
+        AdvisorHint(
+          id: 'army_low',
+          title: 'Армия меньше мирного ориентира',
+          body: 'Слабая армия повышает риск нападения и снижает вес в переговорах.',
+          actionLabel: 'Открыть страну',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.advice,
+          metric: '${_advisorNumber(p.army)} тыс.',
+          details: [
+            'Можно пополнить армию за казну и людские ресурсы.',
+            'Резерв: ${_advisorNumber(armyReserve)} тыс. · '
+                'население: ${_advisorNumber(p.population)} млн',
+          ],
+        ),
+      );
+    }
+
     final election = daysToElection;
     if (election != null && election <= 60) {
-      return AdvisorHint(
-        title: 'Скоро выборы',
-        body:
-            'До выборов $election дн. '
-            'Поддержи легитимность и элиты или готовься к смене курса.',
-        actionLabel: 'Открыть политику',
-        action: AdvisorAction.politics,
+      hints.add(
+        AdvisorHint(
+          id: 'election',
+          title: 'Скоро выборы',
+          body: 'Поддержи легитимность и элиты или готовься к смене курса.',
+          actionLabel: 'Открыть политику',
+          action: AdvisorAction.politics,
+          severity: AdvisorSeverity.advice,
+          metric: '$election дн.',
+          details: [
+            'Легитимность: ${p.legitimacy.toStringAsFixed(0)} · '
+                'элиты: ${p.eliteSupport.toStringAsFixed(0)}',
+          ],
+        ),
       );
     }
-    if (canFinishEarly) {
-      return const AdvisorHint(
-        title: 'Можно подвести итоги',
-        body:
-            'Партия уже дала достаточно материала для финала. '
-            'Можно завершить досрочно или продолжить.',
-        actionLabel: 'Открыть страну',
-        action: AdvisorAction.finishGame,
-      );
-    }
+
     if (_state.influence >= 2) {
-      return const AdvisorHint(
-        title: 'Есть влияние',
-        body:
-            'Потрать очки на отношения, договор или разведку. '
-            'Влияние не копится выше лимита.',
-        actionLabel: 'Открыть дипломатию',
-        action: AdvisorAction.diplomacy,
+      hints.add(
+        AdvisorHint(
+          id: 'influence',
+          title: 'Есть влияние',
+          body:
+              'Потрать очки на отношения, договор или разведку. '
+              'Влияние не копится выше лимита.',
+          actionLabel: 'Открыть дипломатию',
+          action: AdvisorAction.diplomacy,
+          severity: AdvisorSeverity.advice,
+          metric: '${_state.influence}/${sim.WorldState.maxInfluence}',
+        ),
       );
     }
-    return null;
+
+    if (canFinishEarly) {
+      hints.add(
+        const AdvisorHint(
+          id: 'finish_early',
+          title: 'Можно подвести итоги',
+          body:
+              'Партия уже дала достаточно материала для финала. '
+              'Можно завершить досрочно или продолжить.',
+          actionLabel: 'Открыть страну',
+          action: AdvisorAction.finishGame,
+          severity: AdvisorSeverity.advice,
+        ),
+      );
+    }
+
+    if (hints.isEmpty) {
+      hints.add(
+        AdvisorHint(
+          id: 'stable',
+          title: 'Ситуация стабильна',
+          body:
+              'Критичных сигналов нет. Можно развивать экономику, '
+              'заключать договоры или готовиться к следующему ходу.',
+          actionLabel: 'Открыть страну',
+          action: AdvisorAction.budget,
+          severity: AdvisorSeverity.positive,
+          metric: '${_advisorMoney(p.treasury)} в казне',
+          details: [
+            'Операционный баланс: ${_advisorMoney(preview.balance)} в день',
+            'Стабильность: ${p.stability.toStringAsFixed(0)} · '
+                'долг: ${(p.debtRatio * 100).toStringAsFixed(0)}% ВВП',
+          ],
+        ),
+      );
+    }
+
+    // Стабильная сортировка: срочность важнее, но внутри одной группы
+    // сохраняем порядок, в котором советник проверял ситуацию.
+    final indexed = hints.asMap().entries.toList(growable: false);
+    indexed.sort((a, b) {
+      final bySeverity = a.value.severity.weight.compareTo(
+        b.value.severity.weight,
+      );
+      return bySeverity != 0 ? bySeverity : a.key.compareTo(b.key);
+    });
+    return [for (final entry in indexed) entry.value]
+        .take(10)
+        .toList(growable: false);
+  }
+
+  String _advisorMoney(double billions) {
+    final abs = billions.abs();
+    final sign = billions < 0 ? '−' : '';
+    if (abs < 0.001) {
+      return '$sign${(abs * 1000000).toStringAsFixed(0)} тыс.';
+    }
+    if (abs < 1) {
+      return '$sign${(abs * 1000).toStringAsFixed(1).replaceAll('.', ',')} млн';
+    }
+    return '$sign${abs.toStringAsFixed(2).replaceAll('.', ',')} млрд';
+  }
+
+  String _advisorNumber(double value) {
+    if (value.abs() >= 1000) {
+      return (value / 1000).toStringAsFixed(1).replaceAll('.', ',');
+    }
+    return value.toStringAsFixed(0);
   }
 
   int relationWith(String other) =>
