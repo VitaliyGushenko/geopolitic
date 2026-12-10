@@ -493,7 +493,17 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                             country.id,
                           ),
                     icon: const Icon(Icons.swap_horiz, size: 18),
-                    label: const Text('Обменять пленных'),
+                    label: const Text('Быстрый обмен'),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Деньги за пленных и другие условия — в разделе '
+                    '«Переговоры» ниже.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.5),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 18),
@@ -1368,7 +1378,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
           }
         }
       } else {
-        game.openTreatyNegotiation(countryId, sim.TreatyType.tradeAgreement);
+        game.openTreatyNegotiation(countryId, null);
         for (final item in game.negotiations) {
           if (item.isOpen &&
               item.context == sim.NegotiationContext.treaty &&

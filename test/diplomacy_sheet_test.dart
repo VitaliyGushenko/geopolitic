@@ -171,9 +171,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Обменять пленных'), 300);
-    expect(find.text('Обменять пленных'), findsOneWidget);
-    await tester.tap(find.text('Обменять пленных'));
+    await tester.scrollUntilVisible(find.text('Быстрый обмен'), 300);
+    expect(find.text('Быстрый обмен'), findsOneWidget);
+    await tester.tap(find.text('Быстрый обмен'));
     await tester.pumpAndSettle();
 
     expect(find.text('Обмен пленными'), findsOneWidget);

@@ -309,7 +309,7 @@ Deal _dealFromPendingPeace(WorldState state, War war, PendingPeace pending) {
 WorldState openTreatyNegotiation(
   WorldState state,
   String otherId,
-  TreatyType type,
+  TreatyType? type,
 ) {
   final other = state.countries[otherId];
   if (other == null) return state;
@@ -318,12 +318,13 @@ WorldState openTreatyNegotiation(
     context: NegotiationContext.treaty,
     createdDay: state.day,
     items: [
-      DealItem(
-        type: DealItemType.treaty,
-        fromId: state.playerCountryId,
-        toId: otherId,
-        treatyCode: type.code,
-      ),
+      if (type != null)
+        DealItem(
+          type: DealItemType.treaty,
+          fromId: state.playerCountryId,
+          toId: otherId,
+          treatyCode: type.code,
+        ),
     ],
   );
   final session = NegotiationSession(
@@ -1052,12 +1053,17 @@ NegotiationOutcome _applyDeal(
           );
         }
       case DealItemType.prisonerRelease:
-        final released = releasePows(
-          next,
-          holderId: item.fromId,
-          originId: item.toId,
-        );
-        if (released.ok) next = released.state;
+        final held = powsHeldBy(next, item.fromId, origins: {item.toId});
+        final amount = item.count > 0 ? math.min(item.count, held) : held;
+        if (amount > 0.001) {
+          next = exchangePows(
+            next,
+            aId: item.toId,
+            bId: item.fromId,
+            aReceivesFromB: amount,
+            bReceivesFromA: 0,
+          );
+        }
       case DealItemType.sanctionLift:
         next = liftSanctionsBetween(next, item.fromId, item.toId);
       case DealItemType.sanctionImpose:

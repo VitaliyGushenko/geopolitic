@@ -35,7 +35,14 @@ class NegotiationSheet extends StatefulWidget {
   State<NegotiationSheet> createState() => _NegotiationSheetState();
 }
 
-enum _NegotiationTab { peace, territories, thirdParties, treaties, sanctions }
+enum _NegotiationTab {
+  peace,
+  prisoners,
+  territories,
+  thirdParties,
+  treaties,
+  sanctions,
+}
 
 class _NegotiationSheetState extends State<NegotiationSheet> {
   final Set<String> _demandRegions = {};
@@ -57,7 +64,8 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   bool _thirdWarEnd = false;
   String _thirdWarEndTarget = '';
   bool _whitePeace = true;
-  double _powCount = 0;
+  double _powTake = 0;
+  double _powGive = 0;
   String _treatyCode = '';
   String? _message;
   bool _messageOk = true;
@@ -75,7 +83,13 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       for (final item in current.deal.items) {
         if (item.type == sim.DealItemType.treaty) {
           _treatyCode = item.treatyCode;
-          break;
+        }
+        if (item.type == sim.DealItemType.prisonerRelease) {
+          if (item.fromId == current.responderId) {
+            _powTake = item.count;
+          } else {
+            _powGive = item.count;
+          }
         }
       }
     }
@@ -145,6 +159,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     final counter = session.deal;
     final availableTabs = [
       if (isPeace) _NegotiationTab.peace,
+      if (_hasPows) _NegotiationTab.prisoners,
       _NegotiationTab.territories,
       _NegotiationTab.thirdParties,
       _NegotiationTab.treaties,
@@ -175,6 +190,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               for (final tab in availableTabs)
                 UiTab(switch (tab) {
                   _NegotiationTab.peace => 'Мир',
+                  _NegotiationTab.prisoners => 'Пленные',
                   _NegotiationTab.territories => 'Территории',
                   _NegotiationTab.thirdParties => 'Третьи страны',
                   _NegotiationTab.treaties => 'Договоры',
@@ -433,6 +449,11 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           const SizedBox(height: 12),
           _section('Мирные пункты'),
           _peaceOptions(),
+        ] else if (tab == _NegotiationTab.prisoners) ...[
+          _prisonersTab(session),
+          const SizedBox(height: 12),
+          _section('Деньги'),
+          _cashCard(maxCash),
         ] else if (tab == _NegotiationTab.territories) ...[
           _territoryPicker(session, gainRegions, giveRegions),
           const SizedBox(height: 12),
@@ -502,7 +523,6 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   }
 
   Widget _peaceOptions() {
-    final pows = _availablePowCount;
     return _responsiveGrid([
       _optionTile(
         title: 'Белый мир / прекращение огня',
@@ -510,14 +530,6 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         value: _whitePeace,
         onChanged: (value) => setState(() => _whitePeace = value),
       ),
-      if (pows > 0.01)
-        _optionTile(
-          title: 'Обмен пленными',
-          subtitle: '${pows.toStringAsFixed(0)} тыс.',
-          icon: Icons.groups_outlined,
-          value: _powCount > 0,
-          onChanged: (value) => setState(() => _powCount = value ? 5 : 0),
-        ),
     ], minItemWidth: 220);
   }
 
@@ -837,14 +849,155 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     ], minItemWidth: 240);
   }
 
-  double get _availablePowCount {
+  /// Наши пленные, которых держит вторая сторона.
+  double get _ourPowsHeldByEnemy {
     final session = this.session;
     if (session == null) return 0;
     final state = controller.state;
-    final playerId = state.playerCountryId;
-    final enemyId = session.responderId;
-    return sim.powsHeldBy(state, playerId, origins: {enemyId}) +
-        sim.powsHeldBy(state, enemyId, origins: {playerId});
+    return sim.powsHeldBy(
+      state,
+      session.responderId,
+      origins: {state.playerCountryId},
+    );
+  }
+
+  /// Пленные второй стороны, которых держим мы.
+  double get _theirPowsHeldByUs {
+    final session = this.session;
+    if (session == null) return 0;
+    final state = controller.state;
+    return sim.powsHeldBy(
+      state,
+      state.playerCountryId,
+      origins: {session.responderId},
+    );
+  }
+
+  bool get _hasPows =>
+      _ourPowsHeldByEnemy > 0.001 || _theirPowsHeldByUs > 0.001;
+
+  Widget _prisonersTab(sim.NegotiationSession session) {
+    final enemyName =
+        controller.state.countries[session.responderId]?.name ??
+        session.responderId;
+    final ourPows = _ourPowsHeldByEnemy;
+    final theirPows = _theirPowsHeldByUs;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Наши у $enemyName: ${ourPows.toStringAsFixed(1)} тыс. · '
+          'их у нас: ${theirPows.toStringAsFixed(1)} тыс.',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.7),
+            fontSize: 12,
+            height: 1.35,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (ourPows > 0.001)
+          _powSlider(
+            label: 'Вернуть наших',
+            value: _powTake.clamp(0.0, ourPows),
+            max: ourPows,
+            onChanged: (value) => setState(() => _powTake = value),
+          ),
+        if (theirPows > 0.001)
+          _powSlider(
+            label: 'Передать их',
+            value: _powGive.clamp(0.0, theirPows),
+            max: theirPows,
+            onChanged: (value) => setState(() => _powGive = value),
+          ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            OutlinedButton(
+              onPressed: () => setState(() {
+                _powTake = ourPows;
+                _powGive = theirPows;
+              }),
+              child: const Text('Все на всех'),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() {
+                _powTake = ourPows;
+                _powGive = 0;
+              }),
+              child: const Text('Только наших'),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() {
+                _powTake = 0;
+                _powGive = theirPows;
+              }),
+              child: const Text('Только их'),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() {
+                _powTake = 0;
+                _powGive = 0;
+              }),
+              child: const Text('Сбросить'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Чтобы попросить деньги за возврат пленных, добавь сумму в разделе '
+          '«Деньги»: отрицательное значение означает, что платят нам.',
+          style: TextStyle(
+            color: AppColors.text.withValues(alpha: 0.55),
+            fontSize: 11,
+            height: 1.35,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _powSlider({
+    required String label,
+    required double value,
+    required double max,
+    required ValueChanged<double> onChanged,
+  }) {
+    final safeMax = math.max(max, 0.1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              '${value.toStringAsFixed(1)} / ${max.toStringAsFixed(1)} тыс.',
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.55),
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          value: value.clamp(0.0, safeMax),
+          min: 0,
+          max: safeMax,
+          divisions: 20,
+          label: '${value.toStringAsFixed(1)} тыс.',
+          onChanged: (next) => onChanged(next.clamp(0.0, max)),
+        ),
+      ],
+    );
   }
 
   Widget _optionTile({
@@ -1290,13 +1443,23 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         ),
       );
     }
-    if (_powCount > 0) {
+    if (_powTake > 0.001) {
       items.add(
         sim.DealItem(
-          type: sim.DealItemType.prisonerExchange,
+          type: sim.DealItemType.prisonerRelease,
+          fromId: enemyId,
+          toId: playerId,
+          count: _powTake,
+        ),
+      );
+    }
+    if (_powGive > 0.001) {
+      items.add(
+        sim.DealItem(
+          type: sim.DealItemType.prisonerRelease,
           fromId: playerId,
           toId: enemyId,
-          count: _powCount,
+          count: _powGive,
         ),
       );
     }

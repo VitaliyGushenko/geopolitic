@@ -517,4 +517,51 @@ void main() {
     expect(warBetween(result.state, 'BBB', 'CCC'), isNull);
     expect(result.state.countries['BBB']!.army, lessThanOrEqualTo(10));
   });
+
+  test('в переговорах можно вернуть часть пленных за деньги', () {
+    final base = world().copyWith(
+      pows: const [
+        PowCohort(
+          id: 'pow|BBB|AAA',
+          holderId: 'BBB',
+          originId: 'AAA',
+          count: 10,
+          officers: 1,
+          sinceDay: 0,
+        ),
+      ],
+    );
+    final deal = Deal(
+      id: 'pow-deal',
+      context: NegotiationContext.treaty,
+      createdDay: base.day,
+      items: const [
+        DealItem(
+          type: DealItemType.prisonerRelease,
+          fromId: 'BBB',
+          toId: 'AAA',
+          count: 5,
+        ),
+        DealItem(
+          type: DealItemType.cash,
+          fromId: 'AAA',
+          toId: 'BBB',
+          amount: 2,
+        ),
+      ],
+    );
+
+    final result = applyDealBetween(
+      base,
+      initiatorId: 'AAA',
+      responderId: 'BBB',
+      deal: deal,
+      context: NegotiationContext.treaty,
+    );
+
+    expect(result.ok, isTrue);
+    expect(powsHeldBy(result.state, 'BBB', origins: {'AAA'}), closeTo(5, 1e-9));
+    expect(result.state.countries['AAA']!.treasury, lessThan(1000));
+    expect(result.state.countries['BBB']!.treasury, greaterThan(100));
+  });
 }

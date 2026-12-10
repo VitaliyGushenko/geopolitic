@@ -2255,7 +2255,7 @@ class GameController extends ChangeNotifier {
     return null;
   }
 
-  void openTreatyNegotiation(String otherId, sim.TreatyType type) {
+  void openTreatyNegotiation(String otherId, sim.TreatyType? type) {
     _state = sim.openTreatyNegotiation(_state, otherId, type);
     notifyListeners();
   }

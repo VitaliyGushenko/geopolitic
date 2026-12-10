@@ -254,4 +254,63 @@ void main() {
     expect(find.text('Эмбарго против страны'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('в мирных переговорах есть вкладка пленных и деньги', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final base = sim.WorldState(
+      seed: 42,
+      day: 3,
+      playerCountryId: 'AAA',
+      countries: {
+        'AAA': country('AAA', gdp: 5000),
+        'BBB': country('BBB', gdp: 500),
+      },
+      regions: {
+        'AAA-1': region('AAA-1', owner: 'AAA', capital: true),
+        'BBB-1': region('BBB-1', owner: 'BBB', capital: true),
+      },
+      news: const [],
+      config: sim.EconomyConfig.defaults,
+      influence: 10,
+      pows: const [
+        sim.PowCohort(
+          id: 'pow|BBB|AAA',
+          holderId: 'BBB',
+          originId: 'AAA',
+          count: 8,
+          officers: 1,
+          sinceDay: 0,
+        ),
+        sim.PowCohort(
+          id: 'pow|AAA|BBB',
+          holderId: 'AAA',
+          originId: 'BBB',
+          count: 4,
+          officers: 1,
+          sinceDay: 0,
+        ),
+      ],
+    );
+    final state = sim.openTreatyNegotiation(
+      base,
+      'BBB',
+      sim.TreatyType.tradeAgreement,
+    );
+    final session = state.negotiations.single;
+    final controller = GameController(state);
+    await pumpNegotiation(tester, controller, session);
+
+    await tester.tap(find.text('Пленные'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Вернуть наших'), findsOneWidget);
+    expect(find.text('Передать их'), findsOneWidget);
+    expect(find.text('Все на всех'), findsOneWidget);
+    expect(find.text('Деньги'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 }
