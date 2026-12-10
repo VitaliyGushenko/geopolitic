@@ -13,6 +13,7 @@ import '../common/labels.dart';
 import '../common/ui_kit.dart';
 import '../diplomacy/official_letter_dialog.dart';
 import '../diplomacy/negotiation_sheet.dart';
+import '../war/pow_exchange_dialog.dart';
 import 'intel_section.dart';
 import 'map_data.dart';
 
@@ -74,6 +75,17 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
               final relation = game.relationWith(countryId);
               final continent = continentLabel(meta?.continent ?? '');
               final influence = game.influence;
+              final activeWar = game.warWith(countryId);
+              final ourPows = sim.powsHeldBy(
+                game.state,
+                country.id,
+                origins: {game.state.playerCountryId},
+              );
+              final theirPows = sim.powsHeldBy(
+                game.state,
+                game.state.playerCountryId,
+                origins: {country.id},
+              );
               final revealed = game.isIntelRevealed(countryId);
               final crisis = game.politicalCrisisOf(country.id);
               final chain = game.eventChainOf(country.id);
@@ -458,6 +470,32 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                     height: 1.35,
                   ),
                 ),
+                if (ourPows > 0.001 || theirPows > 0.001) ...[
+                  const SizedBox(height: 18),
+                  _SectionTitle('Пленные'),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Наши у ${country.name}: ${_num(ourPows, 1)} тыс. · '
+                    'их у нас: ${_num(theirPows, 1)} тыс.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.65),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  OutlinedButton.icon(
+                    onPressed: () => activeWar != null
+                        ? showPowExchangeDialog(context, game, activeWar)
+                        : showPeacetimePowExchangeDialog(
+                            context,
+                            game,
+                            country.id,
+                          ),
+                    icon: const Icon(Icons.swap_horiz, size: 18),
+                    label: const Text('Обменять пленных'),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 _SectionTitle('Переговоры'),
                 const SizedBox(height: 8),

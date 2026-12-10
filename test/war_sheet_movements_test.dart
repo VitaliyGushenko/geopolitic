@@ -247,7 +247,7 @@ void main() {
     await tester.tap(find.text('Обмен пленными'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Наши у противника'), findsOneWidget);
+    expect(find.textContaining('Наши у них'), findsOneWidget);
     expect(find.text('Все на всех'), findsOneWidget);
     expect(find.text('Предложить обмен'), findsOneWidget);
     expect(tester.takeException(), isNull);

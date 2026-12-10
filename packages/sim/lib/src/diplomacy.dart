@@ -5,6 +5,7 @@ import 'decisions.dart';
 import 'memory.dart';
 import 'models.dart';
 import 'notes.dart';
+import 'pows.dart';
 import 'resources.dart';
 import 'rng.dart';
 
@@ -410,6 +411,112 @@ DiplomacyOutcome condemn(WorldState state, String other) {
   return _success(
     next,
     'Отношения с ${_countryName(next, other)}: $value. Стабильность +2.',
+  );
+}
+
+/// Шанс мирного обмена пленными без войны.
+///
+/// Чем больше своих пленных мы отдаём за каждого возвращаемого, тем выше
+/// шанс согласия. Отношения тоже помогают, но не заменяют равноценный обмен.
+int peacetimePowExchangeChance(
+  WorldState state,
+  String otherId, {
+  required double takeFromOther,
+  required double giveToOther,
+}) {
+  final playerId = state.playerCountryId;
+  if (otherId == playerId) return 0;
+  final ourAvailable = powsHeldBy(state, otherId, origins: {playerId});
+  final theirAvailable = powsHeldBy(state, playerId, origins: {otherId});
+  final take = takeFromOther.clamp(0.0, ourAvailable);
+  final give = giveToOther.clamp(0.0, theirAvailable);
+  if (take <= 0.001 && give <= 0.001) return 0;
+  final allForAll =
+      (take - ourAvailable).abs() <= 0.01 &&
+      (give - theirAvailable).abs() <= 0.01;
+  if (allForAll) return 100;
+  final relation = relationBetween(state, playerId, otherId);
+  final ratio = give / math.max(take, 0.01);
+  return (ratio * 50 + relation * 0.2 + 20).clamp(0, 95).round();
+}
+
+/// Обмен пленными в мирное время.
+DiplomacyOutcome proposePeacetimePowExchange(
+  WorldState state,
+  String otherId, {
+  required double takeFromOther,
+  required double giveToOther,
+}) {
+  final playerId = state.playerCountryId;
+  if (otherId == playerId) {
+    return _failure(state, 'Нельзя обменяться пленными с собой');
+  }
+  final other = state.countries[otherId];
+  if (other == null || other.collapsed) {
+    return _failure(state, 'Страна недоступна для обмена');
+  }
+  if (state.wars.any(
+    (war) => war.involves(playerId) && war.involves(otherId),
+  )) {
+    return _failure(state, 'Идёт война: обмен доступен в штабе войны');
+  }
+
+  final ourAvailable = powsHeldBy(state, otherId, origins: {playerId});
+  final theirAvailable = powsHeldBy(state, playerId, origins: {otherId});
+  final take = takeFromOther.clamp(0.0, ourAvailable);
+  final give = giveToOther.clamp(0.0, theirAvailable);
+  if (take <= 0.001 && give <= 0.001) {
+    return _failure(state, 'Не выбрано количество пленных для обмена');
+  }
+
+  final chance = peacetimePowExchangeChance(
+    state,
+    otherId,
+    takeFromOther: take,
+    giveToOther: give,
+  );
+  final accepted =
+      random01(
+        state.seed,
+        state.day,
+        'peace-pow-exchange|$playerId|$otherId|$take|$give',
+      ) <
+      chance / 100;
+  if (!accepted) {
+    final next = _withNews(
+      state,
+      title: 'Обмен пленными отклонён',
+      body:
+          '${_countryName(state, otherId)} отклонила мирный обмен '
+          '${take.toStringAsFixed(1)} на ${give.toStringAsFixed(1)} тыс.',
+    );
+    return _success(
+      next,
+      '${_countryName(next, otherId)} отклонила обмен '
+      '(шанс был $chance%).',
+      accepted: false,
+    );
+  }
+
+  var next = exchangePows(
+    state,
+    aId: playerId,
+    bId: otherId,
+    aReceivesFromB: take,
+    bReceivesFromA: give,
+  );
+  next = _withNews(
+    next,
+    title: 'Обмен пленными',
+    body:
+        '${_countryName(next, playerId)} и ${_countryName(next, otherId)} '
+        'обменялись пленными: ${take.toStringAsFixed(1)} на '
+        '${give.toStringAsFixed(1)} тыс. без войны.',
+  );
+  return _success(
+    next,
+    'Обмен состоялся: возвращено ${take.toStringAsFixed(1)} наших '
+    'и передано ${give.toStringAsFixed(1)} их.',
   );
 }
 

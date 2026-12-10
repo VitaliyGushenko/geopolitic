@@ -157,6 +157,51 @@ void main() {
     expect(result.state.pows.single.condition, closeTo(45, 1e-9));
   });
 
+  test('мирный обмен пленными работает без войны', () {
+    final state = _world(
+      pows: [
+        _cohort(holderId: 'BBB', originId: 'AAA', count: 10),
+        _cohort(holderId: 'AAA', originId: 'BBB', count: 8),
+      ],
+    );
+
+    final chance = peacetimePowExchangeChance(
+      state,
+      'BBB',
+      takeFromOther: 10,
+      giveToOther: 8,
+    );
+    expect(chance, 100);
+
+    final result = proposePeacetimePowExchange(
+      state,
+      'BBB',
+      takeFromOther: 10,
+      giveToOther: 8,
+    );
+    expect(result.ok, isTrue);
+    expect(result.accepted, isTrue);
+    expect(result.state.pows, isEmpty);
+  });
+
+  test('без войны можно вернуть только часть пленных', () {
+    final state = _world(
+      pows: [
+        _cohort(holderId: 'BBB', originId: 'AAA', count: 10),
+        _cohort(holderId: 'AAA', originId: 'BBB', count: 10),
+      ],
+    );
+    final chance = peacetimePowExchangeChance(
+      state,
+      'BBB',
+      takeFromOther: 5,
+      giveToOther: 5,
+    );
+
+    expect(chance, inInclusiveRange(0, 100));
+    expect(chance, greaterThan(0));
+  });
+
   test('содержание и давление переживают сохранение', () {
     final state = advancePowDay(
       _world(

@@ -957,6 +957,38 @@ class GameController extends ChangeNotifier {
     ),
   );
 
+  /// Сколько наших пленных держит страна [otherId].
+  double powsHeldByCountry(String otherId) =>
+      sim.powsHeldBy(_state, otherId, origins: {_state.playerCountryId});
+
+  /// Сколько пленных страны [otherId] держим мы.
+  double powsHeldByPlayerFrom(String otherId) =>
+      sim.powsHeldBy(_state, _state.playerCountryId, origins: {otherId});
+
+  int peacetimePowExchangeChanceFor(
+    String otherId, {
+    required double takeFromOther,
+    required double giveToOther,
+  }) => sim.peacetimePowExchangeChance(
+    _state,
+    otherId,
+    takeFromOther: takeFromOther,
+    giveToOther: giveToOther,
+  );
+
+  sim.DiplomacyOutcome proposePeacetimePowExchange(
+    String otherId, {
+    required double takeFromOther,
+    required double giveToOther,
+  }) => _applyDiplomacy(
+    sim.proposePeacetimePowExchange(
+      _state,
+      otherId,
+      takeFromOther: takeFromOther,
+      giveToOther: giveToOther,
+    ),
+  );
+
   void rejectPeaceOffer() {
     _state = sim.rejectAiPeaceOffer(_state);
     notifyListeners();

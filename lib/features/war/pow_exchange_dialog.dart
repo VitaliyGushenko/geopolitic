@@ -46,16 +46,59 @@ Future<void> showPowExchangeDialog(
     ..showSnackBar(SnackBar(content: Text(outcome.message)));
 }
 
+Future<void> showPeacetimePowExchangeDialog(
+  BuildContext context,
+  GameController controller,
+  String otherId,
+) async {
+  final country = controller.state.countries[otherId];
+  if (country == null) return;
+  final ourPows = controller.powsHeldByCountry(otherId);
+  final theirPows = controller.powsHeldByPlayerFrom(otherId);
+  if (ourPows <= 0.001 && theirPows <= 0.001) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Пленных для обмена нет')));
+    return;
+  }
+
+  final selection = await showDialog<(double, double)>(
+    context: context,
+    builder: (context) => _PowExchangeDialog(
+      ourPows: ourPows,
+      theirPows: theirPows,
+      counterpartLabel: country.name,
+      chanceFor: (take, give) => controller.peacetimePowExchangeChanceFor(
+        otherId,
+        takeFromOther: take,
+        giveToOther: give,
+      ),
+    ),
+  );
+  if (selection == null || !context.mounted) return;
+
+  final outcome = controller.proposePeacetimePowExchange(
+    otherId,
+    takeFromOther: selection.$1,
+    giveToOther: selection.$2,
+  );
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(outcome.message)));
+}
+
 class _PowExchangeDialog extends StatefulWidget {
   const _PowExchangeDialog({
     required this.ourPows,
     required this.theirPows,
     required this.chanceFor,
+    this.counterpartLabel = 'противник',
   });
 
   final double ourPows;
   final double theirPows;
   final int Function(double take, double give) chanceFor;
+  final String counterpartLabel;
 
   @override
   State<_PowExchangeDialog> createState() => _PowExchangeDialogState();
@@ -78,7 +121,7 @@ class _PowExchangeDialogState extends State<_PowExchangeDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Наши у противника: ${_num(widget.ourPows)} тыс.\n'
+                'Наши у них: ${_num(widget.ourPows)} тыс.\n'
                 'Их у нас: ${_num(widget.theirPows)} тыс.',
                 style: const TextStyle(height: 1.35),
               ),
@@ -108,8 +151,8 @@ class _PowExchangeDialogState extends State<_PowExchangeDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Противник ценит своих пленных выше: чтобы получить больше '
-                'своих, придётся отдать больше чужих.',
+                '${widget.counterpartLabel} ценит своих пленных выше: '
+                'чтобы получить больше своих, придётся отдать больше чужих.',
                 style: TextStyle(
                   color: AppColors.text.withValues(alpha: 0.5),
                   fontSize: 11,

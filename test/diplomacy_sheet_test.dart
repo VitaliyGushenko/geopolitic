@@ -116,7 +116,7 @@ void main() {
 
     expect(find.text('Торговое соглашение'), findsOneWidget);
     expect(find.text('Договоры'), findsOneWidget);
-    expect(find.text('Пленные'), findsOneWidget);
+    expect(find.text('Пленные'), findsWidgets);
 
     await tester.tap(find.textContaining('Предложить').first);
     await tester.pumpAndSettle();
@@ -140,6 +140,44 @@ void main() {
     expect(game.state.treaties, isEmpty);
     await tester.scrollUntilVisible(find.text('Ваши санкции действуют'), 200);
     expect(find.text('Ваши санкции действуют'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('карточка страны предлагает мирный обмен пленными', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final game = GameController(world());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(
+          body: ForeignCountrySheet(
+            game: game,
+            data: testMap(),
+            countryId: 'BBB',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Обменять пленных'), 300);
+    expect(find.text('Обменять пленных'), findsOneWidget);
+    await tester.tap(find.text('Обменять пленных'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Обмен пленными'), findsOneWidget);
+    expect(find.textContaining('Наши у них'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
