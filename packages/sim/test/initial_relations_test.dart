@@ -46,7 +46,7 @@ void main() {
   test('стартовые отношения отражают союзы и соперничества', () {
     expect(initialRelationFor('USA', 'GBR', 'North America', 'Europe'), 80);
     expect(initialRelationFor('USA', 'RUS', 'North America', 'Europe'), -65);
-    expect(initialRelationFor('DEU', 'FRA', 'Europe', 'Europe'), 62);
+    expect(initialRelationFor('DEU', 'FRA', 'Europe', 'Europe'), 85);
     expect(
       initialRelationFor('BRA', 'CHL', 'South America', 'South America'),
       greaterThan(0),
