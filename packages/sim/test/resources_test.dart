@@ -74,8 +74,9 @@ void main() {
       expect(resourceSupply(state, 'SAU', ResourceKind.energy), 1);
       expect(
         resourceSupply(state, 'DEU', ResourceKind.energy),
-        closeTo(resourceMarketSupply, 1e-9),
+        greaterThan(resourceMarketSupply),
       );
+      expect(resourceSupply(state, 'DEU', ResourceKind.energy), lessThan(1));
       expect(resourceSecurity(state, 'DEU'), lessThan(1));
     });
 

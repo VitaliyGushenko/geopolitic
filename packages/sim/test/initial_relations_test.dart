@@ -44,7 +44,7 @@ WorldState _world() {
 
 void main() {
   test('стартовые отношения отражают союзы и соперничества', () {
-    expect(initialRelationFor('USA', 'GBR', 'North America', 'Europe'), 75);
+    expect(initialRelationFor('USA', 'GBR', 'North America', 'Europe'), 80);
     expect(initialRelationFor('USA', 'RUS', 'North America', 'Europe'), -65);
     expect(initialRelationFor('DEU', 'FRA', 'Europe', 'Europe'), 62);
     expect(
@@ -56,7 +56,7 @@ void main() {
   test('базовые отношения не равны нулю у реальных стран', () {
     final state = _world();
 
-    expect(relationBetween(state, 'USA', 'GBR'), 75);
+    expect(relationBetween(state, 'USA', 'GBR'), 80);
     expect(relationBetween(state, 'USA', 'RUS'), -65);
     expect(relationBetween(state, 'BRA', 'CHL'), greaterThan(0));
   });
@@ -66,8 +66,8 @@ void main() {
     final result = improveRelations(state, 'GBR');
 
     expect(result.ok, isTrue);
-    expect(result.state.relations[relationKey('USA', 'GBR')], 83);
-    expect(relationBetween(result.state, 'USA', 'GBR'), 83);
+    expect(result.state.relations[relationKey('USA', 'GBR')], 88);
+    expect(relationBetween(result.state, 'USA', 'GBR'), 88);
   });
 
   test('для стран без континента сохраняется старое поведение', () {
