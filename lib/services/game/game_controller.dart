@@ -2535,6 +2535,35 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Можно ли сокращать постоянную армию: только в мирное время.
+  bool get canDisbandArmy =>
+      _state.player.army > 0.001 &&
+      !_state.wars.any((war) => war.involves(_state.playerCountryId));
+
+  /// Дневное содержание армии игрока с учётом сложности.
+  double get armyUpkeepDaily => sim.armyUpkeepFor(
+    _state.player,
+    spendingMultiplier: sim.difficultyRulesFor(_state.aiDifficulty)
+        .spendingMultiplier,
+  );
+
+  double disbandArmy(double thousands) {
+    final outcome = sim.disbandArmy(
+      _state,
+      _state.playerCountryId,
+      thousands,
+      withNews: true,
+    );
+    final before = _state.player.army;
+    _state = outcome;
+    final actual = before - _state.player.army;
+    if (actual > 0) {
+      _markOnboardingStep('onboarding-army');
+      notifyListeners();
+    }
+    return actual;
+  }
+
   double get armyMovementRemaining => _state.player.armyMovementRemaining;
 
   double get armyMovementCapacity => _state.player.armyMovementCapacity;

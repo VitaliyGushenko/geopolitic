@@ -1226,23 +1226,99 @@ WorldState _aiBudget(
     }
   }
 
+  var taxOut = tax.clamp(0.15, 0.38).toDouble();
+  final militaryOut = military.clamp(0.01, 0.10).toDouble();
+  var socialOut = social.clamp(0.05, 0.25).toDouble();
+  var intelOut = intel.clamp(0.002, 0.02).toDouble();
+  var infraOut = infra.clamp(0.01, 0.08).toDouble();
+  var researchOut = research.clamp(0.002, 0.03).toDouble();
+
+  final extraRevenue =
+      tradeIncome(state, countryId) + resourceExportIncome(state, countryId);
+  CountryState candidate() => country.copyWith(
+    taxRate: taxOut,
+    militaryShare: militaryOut,
+    socialShare: socialOut,
+    intelShare: intelOut,
+    infraShare: infraOut,
+    researchShare: researchOut,
+  );
+  DaySummary project() => previewCountryDay(
+    candidate(),
+    state.config,
+    day: state.day,
+    extraRevenue: extraRevenue,
+  );
+
+  // Кабинет сначала проверяет, сходится ли бюджет с учётом содержания
+  // армии и процентов. До 38% налог поднимается настолько, насколько нужно
+  // для покрытия дефицита (выше 38% начинается уклонение).
+  var projected = project();
+  if (projected.balance < 0 && taxOut < 0.38) {
+    final taxRevenue = projected.revenue - extraRevenue;
+    final taxBase = taxOut > 0 ? taxRevenue / taxOut : 0.0;
+    if (taxBase > 0) {
+      final needed = -projected.balance / taxBase;
+      taxOut = math.min(0.38, taxOut + needed);
+      projected = project();
+    }
+  }
+
+  // Если налога не хватает — режет расходы по приоритетам: разведка,
+  // наука, инфраструктура, затем социальная сфера (не ниже 8%, ниже
+  // начинаются штрафы к стабильности и безработице). Военная доля не
+  // трогается: армию ИИ сокращает численно, сохраняя оборонную программу.
+  if (projected.balance < 0) {
+    final dailyPerShare = math.max(1e-9, country.gdp / 365);
+    var cut = -projected.balance / dailyPerShare;
+    double take(double available) {
+      final amount = math.min(available, cut);
+      if (amount <= 0) return 0;
+      cut -= amount;
+      return amount;
+    }
+
+    intelOut -= take(intelOut - 0.002);
+    researchOut -= take(researchOut - 0.002);
+    infraOut -= take(infraOut - 0.01);
+    socialOut -= take(socialOut - 0.10);
+    socialOut -= take(socialOut - 0.08);
+    projected = project();
+  }
+
+  // Если дефицит остался, ИИ в мирное время сокращает избыток армии
+  // сверх гарнизона мирного времени. В войне армия не сокращается.
+  var cutArmy = 0.0;
+  final garrisonFloor = country.population * 1000 * peacetimeArmyShare;
+  if (projected.balance < 0 &&
+      !atWar &&
+      country.stability >= 45 &&
+      country.army > garrisonFloor) {
+    final excess = country.army - garrisonFloor;
+    cutArmy = excess * (country.debtRatio > 1.0 ? 0.25 : 0.15);
+  }
+
   final focus = _researchFocusFor(country, plan, atWar: atWar);
   final composition = _armyCompositionForAi(state, country, plan, atWar: atWar);
 
-  return _updateCountry(
+  final next = _updateCountry(
     state,
     countryId,
     (current) => current.copyWith(
-      taxRate: tax.clamp(0.15, 0.45),
-      militaryShare: military.clamp(0.01, 0.10),
-      socialShare: social.clamp(0.05, 0.25),
-      intelShare: intel.clamp(0.002, 0.02),
-      infraShare: infra.clamp(0.01, 0.08),
-      researchShare: research.clamp(0.002, 0.03),
+      taxRate: taxOut,
+      militaryShare: militaryOut,
+      socialShare: socialOut,
+      intelShare: intelOut,
+      infraShare: infraOut,
+      researchShare: researchOut,
       researchFocus: focus,
       armyComposition: composition,
+      army: cutArmy > 0
+          ? math.max(garrisonFloor, current.army - cutArmy)
+          : current.army,
     ),
   );
+  return cutArmy > 0 ? normalizeArmyDeployment(next, countryId) : next;
 }
 
 ResearchFocus _researchFocusFor(

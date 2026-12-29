@@ -331,6 +331,101 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  Future<void> _openDisbandDialog(GameController controller) async {
+    final country = controller.country;
+    if (!controller.canDisbandArmy || country.army <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Сокращать армию можно только в мирное время.'),
+        ),
+      );
+      return;
+    }
+    final maxArmy = country.army;
+    var amount = maxArmy * 0.1;
+    if (amount < 1 || amount > maxArmy) amount = maxArmy;
+    final upkeepPerThousand =
+        maxArmy > 0 ? controller.armyUpkeepDaily / maxArmy : 0.0;
+    final selected = await showDialog<double>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocalState) {
+          final saving = amount * upkeepPerThousand;
+          return AlertDialog(
+            title: const Text('Сократить армию'),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'В армии: ${_num(maxArmy, 1)} тыс. · '
+                    'содержание: ${_money(controller.armyUpkeepDaily)}/день',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.72),
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Уволить: ${_num(amount, 1)} тыс. · '
+                    'останется ${_num(maxArmy - amount, 1)} тыс.',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Slider(
+                    value: amount.clamp(0, maxArmy),
+                    min: 0,
+                    max: maxArmy,
+                    divisions: maxArmy <= 1
+                        ? null
+                        : maxArmy.clamp(1, 50).round(),
+                    label: '${_num(amount, 1)} тыс.',
+                    onChanged: (value) => setLocalState(() => amount = value),
+                  ),
+                  Text(
+                    'Экономия на содержании: ${_money(saving)}/день. '
+                    'Уволенные вернутся в резерв; гарнизоны уменьшатся '
+                    'пропорционально.',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.72),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: amount <= 0
+                    ? null
+                    : () => Navigator.of(context).pop(amount),
+                child: const Text('Уволить'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (selected == null || selected <= 0 || !mounted) return;
+    final actual = controller.disbandArmy(selected);
+    if (actual > 0) _saves.autosave(controller.state);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Армия сокращена на ${_num(actual, 1)} тыс. '
+          '(осталось ${_num(controller.country.army, 1)} тыс.).',
+        ),
+      ),
+    );
+  }
+
   void _scheduleOverlays() {
     if (_overlayScheduled || _overlayBusy) return;
     _overlayScheduled = true;
@@ -1093,6 +1188,21 @@ class _GameScreenState extends State<GameScreen> {
                 onPressed: () => _openRecruitDialog(controller),
                 icon: const Icon(Icons.groups_outlined, size: 16),
                 label: const Text('Пополнить армию'),
+              ),
+            ),
+          if (controller.country.army > 0.001)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: controller.canDisbandArmy
+                    ? () => _openDisbandDialog(controller)
+                    : null,
+                icon: const Icon(Icons.remove_circle_outline, size: 16),
+                label: Text(
+                  controller.canDisbandArmy
+                      ? 'Сократить армию'
+                      : 'Сократить армию (только в мирное время)',
+                ),
               ),
             ),
           const SizedBox(height: 6),

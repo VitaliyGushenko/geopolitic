@@ -221,6 +221,12 @@ class _EconomyBreakdownSheetState extends State<_EconomyBreakdownSheet> {
                               amount: -summary.debtAdded,
                               note: 'казна уже пуста',
                             ),
+                          if (summary.debtRestructured > 0)
+                            _MoneyRow(
+                              label: 'Реструктуризация долга',
+                              amount: summary.debtRestructured,
+                              note: 'списано 30% долга при кризисе платежей',
+                            ),
                           _MoneyRow(
                             label: _forecast
                                 ? 'Ожидаемое изменение казны от бюджета'
@@ -330,6 +336,9 @@ class _EconomyBreakdownSheetState extends State<_EconomyBreakdownSheet> {
         '${(share * 100).toStringAsFixed(1)}% ВВП в год';
     return switch (code) {
       'military' => pct(country.militaryShare),
+      'army_upkeep' =>
+        '${country.army.toStringAsFixed(0)} тыс. солдат · '
+            '${(sim.armyUpkeepFor(country) * 365 / country.gdp * 100).toStringAsFixed(1)}% ВВП в год',
       'social' => pct(country.socialShare),
       'intel' => pct(country.intelShare),
       'infrastructure' => pct(country.infraShare),

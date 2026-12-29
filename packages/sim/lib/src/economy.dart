@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'army_orders.dart';
 import 'models.dart';
 import 'politics.dart';
 
@@ -61,6 +62,7 @@ class DaySummary {
     this.postDayLines = const [],
     this.debtRepaid = 0,
     this.debtAdded = 0,
+    this.debtRestructured = 0,
     this.treasuryBeforeEconomy = 0,
     this.treasuryAfterEconomy = 0,
     this.treasuryOpening = 0,
@@ -104,6 +106,9 @@ class DaySummary {
 
   /// Сколько дефицита пришлось добавить в долг (казна уже пуста).
   final double debtAdded;
+
+  /// Сколько долга списано в результате реструктуризации.
+  final double debtRestructured;
 
   /// Казна непосредственно до и после `applyCountryDay`.
   final double treasuryBeforeEconomy;
@@ -149,6 +154,7 @@ class DaySummary {
     List<EconomyLine>? postDayLines,
     double? debtRepaid,
     double? debtAdded,
+    double? debtRestructured,
     double? treasuryBeforeEconomy,
     double? treasuryAfterEconomy,
     double? treasuryOpening,
@@ -177,6 +183,7 @@ class DaySummary {
       postDayLines: postDayLines ?? this.postDayLines,
       debtRepaid: debtRepaid ?? this.debtRepaid,
       debtAdded: debtAdded ?? this.debtAdded,
+      debtRestructured: debtRestructured ?? this.debtRestructured,
       treasuryBeforeEconomy:
           treasuryBeforeEconomy ?? this.treasuryBeforeEconomy,
       treasuryAfterEconomy: treasuryAfterEconomy ?? this.treasuryAfterEconomy,
@@ -208,6 +215,7 @@ class DaySummary {
     'postDayLines': [for (final line in postDayLines) line.toJson()],
     'debtRepaid': debtRepaid,
     'debtAdded': debtAdded,
+    'debtRestructured': debtRestructured,
     'treasuryBeforeEconomy': treasuryBeforeEconomy,
     'treasuryAfterEconomy': treasuryAfterEconomy,
     'treasuryOpening': treasuryOpening,
@@ -239,6 +247,7 @@ class DaySummary {
       postDayLines: _readLines(json['postDayLines']),
       debtRepaid: read('debtRepaid'),
       debtAdded: read('debtAdded'),
+      debtRestructured: read('debtRestructured'),
       treasuryBeforeEconomy: read('treasuryBeforeEconomy'),
       treasuryAfterEconomy: read('treasuryAfterEconomy'),
       treasuryOpening: read('treasuryOpening'),
@@ -273,6 +282,28 @@ const double peacetimeArmyShare = 0.0022;
 
 /// Доля населения, до которой армия может пополняться автоматически на войне.
 const double wartimeArmyShare = 0.02;
+
+/// Годовая стоимость содержания одного солдата в единицах ВВП на душу.
+///
+/// Привязка к ВВП на душу не даёт большим по населению странам платить
+/// десятки процентов ВВП за одну и ту же долю армии. Типичная мирная армия
+/// обходится бюджету примерно в 0.3–2% ВВП в год.
+const double soldierAnnualGdpPerCapitaCost = 1.5;
+
+/// Дневное содержание армии страны в млрд.
+double armyUpkeepFor(
+  CountryState country, {
+  double spendingMultiplier = 1.0,
+}) {
+  final soldiers = math.max(0.0, country.army) * 1000;
+  final perCapita = math.max(0.0, country.gdpPerCapita);
+  return soldiers *
+      soldierAnnualGdpPerCapitaCost *
+      perCapita /
+      365 /
+      1000000000 *
+      spendingMultiplier;
+}
 
 CountryDayResult applyCountryDay(
   CountryState country,
@@ -330,11 +361,10 @@ CountryDayResult applyCountryDay(
   final researchSpending =
       country.gdp * country.researchShare / 365 * spendingMultiplier;
   // Содержание армии: чем больше солдат, тем дороже она обходится казне.
-  final armyUpkeep =
-      math.max(0.0, country.army) *
-      math.max(0.0, country.gdp) *
-      0.0000004 *
-      spendingMultiplier;
+  final armyUpkeep = armyUpkeepFor(
+    country,
+    spendingMultiplier: spendingMultiplier,
+  );
   final baseSpending =
       militarySpending +
       socialSpending +
@@ -348,8 +378,8 @@ CountryDayResult applyCountryDay(
   // Сложность сдвигает базовую ставку для страны игрока.
   final effectiveInterestRate =
       ((config.interestRate + interestRateDelta) *
-              (1 + country.debtRatio.clamp(0.0, 2.0).toDouble() * 0.75))
-          .clamp(0.01, 0.18)
+              (1 + country.debtRatio.clamp(0.0, 2.0).toDouble() * 0.35))
+          .clamp(0.01, 0.12)
           .toDouble();
   final interest = country.debt * effectiveInterestRate / 365;
   final rawBalance = revenue - spending - interest;
@@ -378,6 +408,20 @@ CountryDayResult applyCountryDay(
     treasury -= fromTreasury;
     debtAdded = deficit - fromTreasury;
     debt += debtAdded;
+  }
+
+  // Долговая реструктуризация: если долг выше 200% ВВП, а проценты
+  // съедают больше 45% доходов, часть долга списывается. Это лучше, чем
+  // бесконечная спираль, в которой страна никогда не выходит в плюс.
+  var debtRestructured = 0.0;
+  final preRestructureRatio = country.gdp > 0 ? debt / country.gdp : 0.0;
+  final interestShareOfRevenue = revenue > 0 ? interest / revenue : 0.0;
+  if (debt > 0 &&
+      rawBalance < 0 &&
+      preRestructureRatio > 2.0 &&
+      interestShareOfRevenue > 0.45) {
+    debtRestructured = debt * 0.30;
+    debt -= debtRestructured;
   }
 
   final debtRatio = country.gdp > 0 ? debt / country.gdp : 0.0;
@@ -491,6 +535,7 @@ CountryDayResult applyCountryDay(
   final gdp = math.max(0.1, country.gdp * (1 + growthAnnual / 365));
 
   var stability = country.stability;
+  if (debtRestructured > 0) stability -= 4;
   if (country.socialShare < 0.08) stability -= 0.05;
   if (country.taxRate > 0.35) stability -= 0.02;
   if (debtRatio > config.maxDebtRatioForPenalty) stability -= 0.03;
@@ -519,6 +564,7 @@ CountryDayResult applyCountryDay(
   stability = stability.clamp(0.0, 100.0);
 
   var legitimacy = country.legitimacy;
+  if (debtRestructured > 0) legitimacy -= 3;
   if (stability < 35) legitimacy -= 0.02;
   if (stability > 70) legitimacy += 0.01;
   if (legitimacy > 80) legitimacy -= 0.02;
@@ -678,6 +724,7 @@ CountryDayResult applyCountryDay(
     spendingLines: spendingLines,
     debtRepaid: debtRepaid,
     debtAdded: debtAdded,
+    debtRestructured: debtRestructured,
     treasuryBeforeEconomy: country.treasury,
     treasuryAfterEconomy: treasury,
     treasuryOpening: country.treasury,
@@ -1031,6 +1078,47 @@ RegionInvestmentOutcome investInRegion(
     state.playerCountryId,
     regionId,
     amount: amount,
+  );
+}
+
+/// Сокращает постоянную армию страны в мирное время.
+///
+/// Возвращает в резерв (manpower) столько же людей, сколько уволено из
+/// армии, и приводит гарнизоны к новой численности. Используется игроком
+/// для снижения расходов на содержание армии и ИИ при оздоровлении бюджета.
+WorldState disbandArmy(
+  WorldState state,
+  String countryId,
+  double thousands, {
+  bool withNews = false,
+}) {
+  final country = state.countries[countryId];
+  if (country == null) return state;
+  final actual = thousands.clamp(0.0, country.army).toDouble();
+  if (actual <= 0) return state;
+  final updated = country.copyWith(
+    army: math.max(0.0, country.army - actual),
+    manpower: math.min(
+      country.population * 0.02,
+      country.manpower + actual / 1000,
+    ),
+  );
+  final next = state.copyWith(
+    countries: {...state.countries, countryId: updated},
+  );
+  final normalized = normalizeArmyDeploymentFor(next, countryId);
+  if (!withNews) return normalized;
+  return normalized.copyWith(
+    news: [
+      NewsItem(
+        day: state.day,
+        title: 'Сокращение армии',
+        body: 'Уволено ${actual.toStringAsFixed(1)} тыс. солдат.',
+        type: 'military',
+        importance: NewsImportance.normal,
+      ),
+      ...normalized.news,
+    ].take(80).toList(growable: false),
   );
 }
 
