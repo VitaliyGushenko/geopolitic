@@ -254,6 +254,7 @@ class UiMetric extends StatelessWidget {
     this.danger = false,
     this.accent = false,
     this.width = 116,
+    this.tip,
   });
 
   final String label;
@@ -261,6 +262,9 @@ class UiMetric extends StatelessWidget {
   final bool danger;
   final bool accent;
   final double width;
+
+  /// Пояснение к показателю — показывается по нажатию на «?».
+  final String? tip;
 
   @override
   Widget build(BuildContext context) {
@@ -274,14 +278,34 @@ class UiMetric extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.65),
-              fontSize: 11,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.72),
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              if (tip != null)
+                Tooltip(
+                  message: tip!,
+                  triggerMode: TooltipTriggerMode.tap,
+                  showDuration: const Duration(seconds: 5),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 3),
+                    child: Icon(
+                      Icons.help_outline,
+                      size: 12,
+                      color: AppColors.text.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 1),
           Text(

@@ -76,6 +76,7 @@ class CountryArchetype {
 
   static const _landlockedStates = {
     'AFG',
+    'AND',
     'ARM',
     'AUT',
     'AZE',
@@ -93,6 +94,7 @@ class CountryArchetype {
     'KAZ',
     'KGZ',
     'LAO',
+    'LIE',
     'LSO',
     'LUX',
     'MKD',
@@ -102,12 +104,12 @@ class CountryArchetype {
     'MNG',
     'NPL',
     'NER',
-    'PRK',
     'PRY',
     'RWA',
+    'SMR',
     'SRB',
     'SVK',
-    'SSD',
+    'SDS',
     'SWZ',
     'CHE',
     'TJK',
@@ -116,6 +118,7 @@ class CountryArchetype {
     'UZB',
     'ZMB',
     'ZWE',
+    'KOS',
   };
 
   static const _guarantors = {'USA', 'GBR', 'FRA', 'DEU', 'JPN', 'AUS', 'CAN'};

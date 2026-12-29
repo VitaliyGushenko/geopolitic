@@ -46,6 +46,8 @@ class GameScreen extends StatefulWidget {
     this.continueGame = false,
     this.repository,
     this.controller,
+    this.initialTab = 0,
+    this.initialSheet,
   });
 
   final WorldMapData? mapData;
@@ -53,6 +55,13 @@ class GameScreen extends StatefulWidget {
   final bool continueGame;
   final SaveRepository? repository;
   final GameController? controller;
+
+  /// Начальная вкладка экрана страны: сводка, бюджет, отрасли.
+  final int initialTab;
+
+  /// Диалог, который нужно открыть поверх экрана страны:
+  /// 'politics', 'resources', 'finish', 'save' или 'budget'.
+  final String? initialSheet;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -75,13 +84,42 @@ class _GameScreenState extends State<GameScreen> {
   void initState() {
     super.initState();
     _saves = widget.repository ?? SaveRepository();
+    _economyTab = widget.initialTab.clamp(0, 2).toInt();
     if (widget.controller != null) {
       _controller = widget.controller;
       _ownsController = false;
       _loading = false;
+      _scheduleInitialSheet();
     } else {
       _init();
     }
+  }
+
+  void _scheduleInitialSheet() {
+    final sheet = widget.initialSheet;
+    if (sheet == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final controller = _controller;
+      if (controller == null) return;
+      switch (sheet) {
+        case 'politics':
+          showPoliticsDialog(context, controller);
+          return;
+        case 'resources':
+          showResourcesDialog(context, controller);
+          return;
+        case 'finish':
+          _finishGame();
+          return;
+        case 'save':
+          _save();
+          return;
+        case 'budget':
+          setState(() => _economyTab = 1);
+          return;
+      }
+    });
   }
 
   @override
@@ -127,6 +165,7 @@ class _GameScreenState extends State<GameScreen> {
         _loading = false;
       });
       _scheduleOverlays();
+      _scheduleInitialSheet();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -233,7 +272,7 @@ class _GameScreenState extends State<GameScreen> {
                     'Доступно людей: ${_num(plan.manpowerThousands, 0)} тыс. · '
                     'казна: ${_money(controller.country.treasury)}',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.55),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 11,
                     ),
                   ),
@@ -257,7 +296,7 @@ class _GameScreenState extends State<GameScreen> {
                     'Набор пополняет армию сразу. Ежедневно часть военного '
                     'бюджета также автоматически восстанавливает потери.',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.4),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 11,
                       height: 1.35,
                     ),
@@ -370,10 +409,12 @@ class _GameScreenState extends State<GameScreen> {
     final controller = _controller;
     if (controller == null) return;
     final data = widget.mapData;
-    await showFullScreenPage<void>(
+    final mapEnabled = data != null;
+    final focus = await showFullScreenPage<MapFocusRequest>(
       context,
       (context) => WarSheet(
         controller: controller,
+        mapEnabled: mapEnabled,
         initialIndex: 5,
         onOpenCountry: data == null
             ? null
@@ -387,6 +428,10 @@ class _GameScreenState extends State<GameScreen> {
               ),
       ),
     );
+    if (focus == null || !mounted) return;
+    if (mapEnabled) {
+      Navigator.of(context).pop(focus);
+    }
   }
 
   Future<void> _openInbox() async {
@@ -525,13 +570,13 @@ class _GameScreenState extends State<GameScreen> {
           Icon(
             Icons.error_outline,
             size: 48,
-            color: AppColors.text.withValues(alpha: 0.54),
+            color: AppColors.text.withValues(alpha: 0.72),
           ),
           const SizedBox(height: 12),
           Text(
             _error ?? 'Не удалось открыть игру',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.text.withValues(alpha: 0.7)),
+            style: TextStyle(color: AppColors.text.withValues(alpha: 0.72)),
           ),
           const SizedBox(height: 16),
           FilledButton(
@@ -742,7 +787,7 @@ class _GameScreenState extends State<GameScreen> {
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -761,7 +806,7 @@ class _GameScreenState extends State<GameScreen> {
                         Text(
                           '${point.years} год',
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.45),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 11,
                           ),
                         ),
@@ -777,8 +822,8 @@ class _GameScreenState extends State<GameScreen> {
                           'долг ${(point.debtRatio * 100).toStringAsFixed(0)}% ВВП',
                           style: TextStyle(
                             color: point.debtRatio > 0.8
-                                ? const Color(0xFFC0392B)
-                                : AppColors.text.withValues(alpha: 0.55),
+                                ? AppColors.danger
+                                : AppColors.text.withValues(alpha: 0.72),
                             fontSize: 11,
                           ),
                         ),
@@ -860,7 +905,7 @@ class _GameScreenState extends State<GameScreen> {
                           ? AppColors.positive
                           : faction.$2 <= 35
                           ? AppColors.danger
-                          : AppColors.text.withValues(alpha: 0.7),
+                          : AppColors.text.withValues(alpha: 0.72),
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -872,7 +917,7 @@ class _GameScreenState extends State<GameScreen> {
           Text(
             reaction,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.65),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
               height: 1.3,
             ),
@@ -933,42 +978,75 @@ class _GameScreenState extends State<GameScreen> {
               _Metric(
                 label: 'ВВП на душу',
                 value: '${_num(country.gdpPerCapita, 0)} \$',
+                tip:
+                    'ВВП страны на человека. Бедные страны растут быстрее '
+                    'богатых за счёт догоняющего эффекта.',
               ),
               _Metric(
                 label: 'Население',
                 value: '${_num(country.population, 1)} млн',
+                tip:
+                    'Рост зависит от стабильности и инфраструктуры; '
+                    'население задаёт людские резервы и размер рынка.',
               ),
               _Metric(
                 label: 'Недовольство',
                 value:
                     '${_averageUnrest(controller.state, country.id).toStringAsFixed(0)}%',
+                tip:
+                    'Среднее недовольство регионов. Выше 55% начинаются риск '
+                    'сепаратизма, восстаний и снижение стабильности.',
               ),
               _Metric(
                 label: 'Легитимность',
                 value: country.legitimacy.toStringAsFixed(0),
+                tip:
+                    'Законность власти. Влияет на доходы, стабильность и '
+                    'поддержку элит; ниже 25–30 растёт риск кризиса.',
               ),
               _Metric(
                 label: 'Коррупция',
                 value: country.corruption.toStringAsFixed(0),
+                tip:
+                    'Снижает собираемость налогов (до −20%) и рост. Растёт от '
+                    'высоких налогов, слабой социалки и низкой легитимности.',
               ),
               _Metric(label: 'Власть', value: country.government.label),
               _Metric(
                 label: 'Элиты',
                 value: country.eliteSupport.toStringAsFixed(0),
+                tip:
+                    'Поддержка армии, бизнеса, общества и регионов. Низкая '
+                    'поддержка ведёт к кризисам и переворотам.',
               ),
               _Metric(
                 label: 'Реваншизм',
                 value: country.revanchism.toStringAsFixed(0),
+                tip:
+                    'Желание вернуть утраченное. Выше 25 делает страну '
+                    'агрессивнее; выше 35 даёт повод к территориальным войнам.',
               ),
               _Metric(label: 'Долг', value: _money(country.debt)),
-              _Metric(label: 'Долг / ВВП', value: _pct(country.debtRatio)),
+              _Metric(
+                label: 'Долг / ВВП',
+                value: _pct(country.debtRatio),
+                tip:
+                    'Отношение долга к ВВП. Чем выше, тем дороже проценты: '
+                    'ставка растёт с долгом; выше 100% ВВП бьёт по росту.',
+              ),
               _Metric(
                 label: 'Инфраструктура',
                 value: country.infrastructure.toStringAsFixed(0),
+                tip:
+                    'Дороги, порты, связь и энергетика. Даёт от −1% до +1% '
+                    'роста в год и влияет на развитие регионов.',
               ),
               _Metric(
                 label: 'Технологии',
                 value: country.tech.toStringAsFixed(1),
+                tip:
+                    'Уровень науки и производства. Усиливает рост, армию, '
+                    'флот и разведку; растёт от расходов на науку.',
               ),
               _Metric(label: 'Армия', value: '${_num(country.army, 0)} тыс.'),
               _Metric(
@@ -993,6 +1071,9 @@ class _GameScreenState extends State<GameScreen> {
                 label: 'Влияние',
                 value:
                     '${controller.state.influence}/${sim.WorldState.maxInfluence}',
+                tip:
+                    'Очки дипломатии: +3 в день, максимум 12. Тратятся на '
+                    'отношения, договоры, санкции, переговоры и разведку.',
               ),
             ],
           ),
@@ -1039,7 +1120,7 @@ class _GameScreenState extends State<GameScreen> {
                           child: Text(
                             'Цель: ${goal.title}',
                             style: TextStyle(
-                              color: AppColors.text.withValues(alpha: 0.7),
+                              color: AppColors.text.withValues(alpha: 0.72),
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1086,7 +1167,7 @@ class _GameScreenState extends State<GameScreen> {
                   '${controller.state.horizonDays} дн.',
                 ].join(' · '),
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.55),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                 ),
               ),
@@ -1244,7 +1325,7 @@ class _GameScreenState extends State<GameScreen> {
           Text(
             'Бюджет',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.6),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
               fontWeight: FontWeight.w700,
             ),
@@ -1323,7 +1404,7 @@ class _GameScreenState extends State<GameScreen> {
           Text(
             'Развитие и безопасность',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.6),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
               fontWeight: FontWeight.w700,
             ),
@@ -1401,7 +1482,7 @@ class _GameScreenState extends State<GameScreen> {
           Text(
             'Всего расходов: ${_pct(country.totalSpendingShare)} ВВП',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),
@@ -1499,7 +1580,7 @@ class _GameScreenState extends State<GameScreen> {
                     child: Text(
                       entry.value,
                       style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.65),
+                        color: AppColors.text.withValues(alpha: 0.72),
                         fontSize: 11,
                       ),
                     ),
@@ -1538,7 +1619,7 @@ class _GameScreenState extends State<GameScreen> {
             '${country.tech.toStringAsFixed(1)} тех. · '
             '${country.researchPoints.toStringAsFixed(0)}/100 очков',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.6),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),
@@ -1616,7 +1697,7 @@ class _GameScreenState extends State<GameScreen> {
                   Text(
                     '${filtered.length}/${state.news.length}',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.45),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 12,
                     ),
                   ),
@@ -1664,7 +1745,7 @@ class _GameScreenState extends State<GameScreen> {
                           'В этой категории пока тихо.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.45),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 12,
                           ),
                         ),
@@ -1776,10 +1857,11 @@ class _Panel extends StatelessWidget {
 }
 
 class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value});
+  const _Metric({required this.label, required this.value, this.tip});
 
   final String label;
   final String value;
+  final String? tip;
 
   @override
   Widget build(BuildContext context) {
@@ -1788,12 +1870,34 @@ class _Metric extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
-              fontSize: 11,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.text.withValues(alpha: 0.72),
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              if (tip != null)
+                Tooltip(
+                  message: tip!,
+                  triggerMode: TooltipTriggerMode.tap,
+                  showDuration: const Duration(seconds: 5),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 3),
+                    child: Icon(
+                      Icons.help_outline,
+                      size: 12,
+                      color: AppColors.text.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 2),
           Text(
@@ -1827,7 +1931,7 @@ class _InfoRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
               ),
             ),
@@ -1837,7 +1941,7 @@ class _InfoRow extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: accent ? const Color(0xFF1E8E5A) : AppColors.text,
+              color: accent ? AppColors.positive : AppColors.text,
             ),
           ),
         ],
@@ -1904,7 +2008,7 @@ class _SliderRowState extends State<_SliderRow> {
             Text(
               label,
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.6),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
               ),
             ),
@@ -2322,7 +2426,7 @@ class _SaveSlotsSheetState extends State<_SaveSlotsSheet> {
       action = Text(
         'авто',
         style: TextStyle(
-          color: AppColors.text.withValues(alpha: 0.4),
+          color: AppColors.text.withValues(alpha: 0.72),
           fontSize: 11,
         ),
       );

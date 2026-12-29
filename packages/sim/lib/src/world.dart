@@ -41,7 +41,6 @@ WorldTickResult advanceDay(WorldState state) {
   final regions = <String, RegionState>{...state.regions};
   final regionsByOwner = <String, List<RegionState>>{};
   final occupationIncomeByCountry = <String, double>{};
-  final occupationLossByCountry = <String, double>{};
   final occupationUpkeepByCountry = <String, double>{};
   final rebelLossByCountry = <String, double>{};
   final unrestSumByCountry = <String, double>{};
@@ -52,9 +51,6 @@ WorldTickResult advanceDay(WorldState state) {
       occupationIncomeByCountry[region.occupierId] =
           (occupationIncomeByCountry[region.occupierId] ?? 0) +
           region.gdp * occupationIncomeDailyShare;
-      occupationLossByCountry[region.ownerId] =
-          (occupationLossByCountry[region.ownerId] ?? 0) +
-          region.gdp * occupationLossDailyShare;
       occupationUpkeepByCountry[region.occupierId] =
           (occupationUpkeepByCountry[region.occupierId] ?? 0) +
           region.gdp * occupationUpkeepDailyShare;
@@ -86,9 +82,7 @@ WorldTickResult advanceDay(WorldState state) {
     final occupationRevenue = occupationIncomeByCountry[country.id] ?? 0;
     final tradeRevenue = tradeIncome(state, country.id);
     final resourceRevenue = resourceExportIncome(state, country.id);
-    final occupationSpending =
-        (occupationLossByCountry[country.id] ?? 0) +
-        (occupationUpkeepByCountry[country.id] ?? 0);
+    final occupationSpending = occupationUpkeepByCountry[country.id] ?? 0;
     final rebelSpending = rebelLossByCountry[country.id] ?? 0;
     final result = applyCountryDay(
       country,
@@ -117,6 +111,7 @@ WorldTickResult advanceDay(WorldState state) {
       occupationSpending: occupationSpending,
       rebelSpending: rebelSpending,
       armyShareCap: atWar ? wartimeArmyShare : peacetimeArmyShare,
+      taxBaseShare: 1 - occupiedGdpShare(state, country.id),
     );
     countries[country.id] = result.country;
     if (country.id == state.playerCountryId) {

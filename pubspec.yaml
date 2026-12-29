@@ -1,7 +1,7 @@
 name: geopolitica
 description: "Геополитическая стратегия"
 publish_to: 'none'
-version: 1.0.11+10011
+version: 1.0.12+10012
 
 environment:
   sdk: ^3.14.0
@@ -26,4 +26,5 @@ flutter:
   assets:
     - assets/map/world.json
     - assets/map/strategic_sites.json
+    - assets/map/country_profiles.json
     - assets/flags/

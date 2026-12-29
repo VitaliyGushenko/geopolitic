@@ -125,9 +125,15 @@ class FortificationOutcome {
 }
 
 /// Максимальный уровень укреплений одного региона.
-const double maxFortification = 20;
+const double maxFortification = 12;
+
+/// Бонус к обороне за каждый уровень укреплений.
+const double fortificationBonus = 0.08;
 
 /// Стоимость одного шага укрепления региона.
+///
+/// Чем выше текущий уровень, тем дороже следующий шаг: максимальный рубеж
+/// требует вложений, сопоставимых с несколькими процентами ВВП.
 double fortificationCost(
   WorldState state,
   String regionId, {
@@ -138,7 +144,8 @@ double fortificationCost(
   final country = state.countries[countryId ?? state.playerCountryId];
   if (region == null || country == null) return 0;
   final share = (amount / 2).clamp(0.5, 10.0);
-  return math.max(0.001, country.gdp * 0.001 * share);
+  final levelFactor = 1 + region.fortification * 0.25;
+  return math.max(0.001, country.gdp * 0.002 * share * levelFactor);
 }
 
 /// Строит укрепления в своём регионе за счёт казны.
@@ -809,11 +816,17 @@ CasusBelli casusBelliFor(
       defenderExports.difference(attackerExports).isNotEmpty && relation <= -20;
   final historical =
       (attacker?.memory.grudgeOf(defenderId) ?? 0) >= 25 || relation <= -80;
+  final territorial =
+      sharesBorder(state, attackerId, defenderId) &&
+      relation <= -20 &&
+      (attacker?.revanchism ?? 0) >= 35;
 
   final type = defenderSanctioned || attackerSanctioned
       ? CasusBelliType.sanctions
       : historical
       ? CasusBelliType.historical
+      : territorial
+      ? CasusBelliType.territorial
       : relation <= -60 && sharesBorder(state, attackerId, defenderId)
       ? CasusBelliType.security
       : relation <= -30 && sharesBorder(state, attackerId, defenderId)
@@ -1592,7 +1605,7 @@ BattleEstimate battleEstimate(
     );
   }
 
-  if (frontId.isEmpty && war.lastBattleDay == state.day) {
+  if (war.lastBattleDay == state.day) {
     return BattleEstimate(
       regionId: region.id,
       regionName: region.name,
@@ -1664,7 +1677,7 @@ BattleEstimate battleEstimate(
   final defenseMorale = warMoraleFor(state, war, defender.id);
   final defenseStability = 0.8 + defender.stability / 250;
   final defenseTech = 1 + defender.tech * 0.03;
-  final defenseFort = 1 + region.fortification * 0.15;
+  final defenseFort = 1 + region.fortification * fortificationBonus;
   final defenseTerrain = 1 + region.terrain.defenseBonus;
   final defenseDevelopment = 1 + region.development / 100 * 0.05;
   final defenseSupplyFactor = 0.70 + defenseSupply / 100 * 0.30;
@@ -1672,6 +1685,8 @@ BattleEstimate battleEstimate(
   final defenseLine = supplyLineFactor(state, defender.id, region);
   final defenseInstitution = 1 + institutionDefenseBonus(state, defender.id);
   final defenseComposition = armyCompositionBonus(defender, attack: false);
+  final defenseDestruction =
+      1 - (region.destruction / 100).clamp(0.0, 1.0) * 0.3;
   final defensePower =
       math.max(0.5, region.troops) *
       defenseStability *
@@ -1683,13 +1698,16 @@ BattleEstimate battleEstimate(
       defenseMoraleFactor *
       defenseLine *
       defenseInstitution *
+      defenseDestruction *
       1.1 *
       defenseComposition *
       allyBonus;
 
   final threshold = defensePower * 1.2;
   final ratio = threshold <= 0 ? 2.0 : attackPower / threshold;
-  final winChance = ((ratio - 0.85) / 0.30 * 100).clamp(0, 100).round();
+  final winChance = (battleWinProbability(ratio) * 100)
+      .clamp(0, 100)
+      .round();
   final likelyWin = winChance >= 50;
   final attackerLossEstimate = committed * (likelyWin ? 0.055 : 0.14);
   final defenderLossEstimate = region.troops * (likelyWin ? 0.14 : 0.055);
@@ -1792,7 +1810,7 @@ WarOutcome attackRegion(
       message: 'Нет общей границы с выбранной областью',
     );
   }
-  if (frontId.isEmpty && war.lastBattleDay == state.day) {
+  if (war.lastBattleDay == state.day) {
     return WarOutcome(
       state: state,
       ok: false,
@@ -2296,6 +2314,10 @@ double warSupplyFor(WorldState state, War war, String countryId) {
   supply -= country.debtRatio * 8;
   supply += (country.treasury / math.max(1, country.gdp * 0.02)).clamp(0, 8);
   supply += (resourceSecurity(state, countryId) - 0.7) * 24;
+  // Военный бюджет влияет на снабжение: сытые и оснащённые войска
+  // держатся лучше, а недофинансированная армия теряет тыл.
+  supply +=
+      ((country.militaryShare - 0.02) / 0.02).clamp(-1.0, 2.0) * 6;
   final blockade = blockadeAgainst(state, countryId);
   if (blockade != null) supply -= blockade.pressure * 28;
   final capitalId = country.capitalRegionId;
@@ -2336,6 +2358,9 @@ double warMoraleFor(WorldState state, War war, String countryId) {
       lossPressure;
   if (country.mobilization == MobilizationLevel.full) morale += 4;
   if (country.mobilization == MobilizationLevel.partial) morale += 2;
+  // Военные расходы поднимают боевой дух, скудный бюджет — снижают.
+  morale +=
+      ((country.militaryShare - 0.02) / 0.02).clamp(-1.0, 2.0) * 3;
   return morale.clamp(5.0, 100.0).toDouble();
 }
 
@@ -2924,6 +2949,26 @@ WorldState _endWar(
     }
   }
   next = _restoreOccupations(next, war);
+  // После мира стороны возвращают всех пленных друг другу: содержание
+  // лагерей не должно продолжаться после окончания войны.
+  final attackerSide = war.sideOf(war.attackerId).toSet();
+  final defenderSide = war.sideOf(war.defenderId).toSet();
+  for (final a in attackerSide) {
+    for (final b in defenderSide) {
+      if (a == b) continue;
+      final heldByB = powsHeldBy(next, b, origins: {a});
+      final heldByA = powsHeldBy(next, a, origins: {b});
+      if (heldByB > 0.001 || heldByA > 0.001) {
+        next = exchangePows(
+          next,
+          aId: a,
+          bId: b,
+          aReceivesFromB: heldByB,
+          bReceivesFromA: heldByA,
+        );
+      }
+    }
+  }
   next = _removeWar(next, war);
   return _withNews(next, title: title, body: body, importance: importance);
 }
@@ -2983,22 +3028,56 @@ WorldState _transferRegion(
     manpower: newOwner.manpower + region.population * 0.005,
   );
 
-  return state.copyWith(
-    countries: countries,
-    regions: {
-      ...state.regions,
-      region.id: region.copyWith(
-        ownerId: newOwnerId,
-        occupierId: '',
-        // Гарнизон остаётся только у того, кто и так контролирует регион.
-        // Иначе после передачи региона у нового владельца появлялись бы
-        // «бесплатные» войска, не входящие в его армию.
-        troops: region.controllerId == newOwnerId ? region.troops : 0,
-        unrest: math.min(100.0, region.unrest + 10),
-        control: 100,
-      ),
-    },
+  final regions = <String, RegionState>{...state.regions};
+  final transferred = region.copyWith(
+    ownerId: newOwnerId,
+    occupierId: '',
+    // Гарнизон остаётся только у того, кто и так контролирует регион.
+    // Иначе после передачи региона у нового владельца появлялись бы
+    // «бесплатные» войска, не входящие в его армию.
+    troops: region.controllerId == newOwnerId ? region.troops : 0,
+    unrest: math.min(100.0, region.unrest + 10),
+    control: 100,
   );
+  regions[region.id] = transferred;
+
+  // Потеря столицы: прежний владелец назначает новую столицу среди
+  // оставшихся регионов, а переданный регион перестаёт быть столицей.
+  if (region.isCapital || oldOwner?.capitalRegionId == region.id) {
+    regions[region.id] = transferred.copyWith(isCapital: false);
+    if (oldOwner != null) {
+      final remaining =
+          state.regions.values
+              .where(
+                (item) => item.ownerId == oldOwner.id && item.id != region.id,
+              )
+              .toList(growable: false)
+            ..sort(
+              (a, b) => (b.gdp * b.population).compareTo(a.gdp * a.population),
+            );
+      if (remaining.isEmpty) {
+        countries[oldOwner.id] = countries[oldOwner.id]!.copyWith(
+          capitalRegionId: '',
+        );
+      } else {
+        final newCapital = remaining.first;
+        countries[oldOwner.id] = countries[oldOwner.id]!.copyWith(
+          capitalRegionId: newCapital.id,
+        );
+        regions[newCapital.id] = regions[newCapital.id]!.copyWith(
+          isCapital: true,
+        );
+      }
+    }
+  }
+  if (newOwner.capitalRegionId.isEmpty) {
+    countries[newOwnerId] = countries[newOwnerId]!.copyWith(
+      capitalRegionId: region.id,
+    );
+    regions[region.id] = regions[region.id]!.copyWith(isCapital: true);
+  }
+
+  return state.copyWith(countries: countries, regions: regions);
 }
 
 PeaceOutcome _peaceFailure(WorldState state, String message) {
@@ -3804,6 +3883,50 @@ double occupationLoss(WorldState state, String countryId) {
     }
   }
   return loss;
+}
+
+/// Вероятность победы в бою при двух независимых бросках 0.85…1.15.
+///
+/// Реальный бой выигрывается, если `attackPower * rollA > defensePower * rollD`.
+/// Раньше предпросмотр показывал линейную оценку и обещал 100% там, где
+/// на деле оставался заметный риск. Здесь считается точная вероятность.
+double battleWinProbability(double ratio) {
+  if (!ratio.isFinite || ratio <= 0) return 0;
+  const a = 0.85;
+  const b = 1.15;
+  const span = b - a;
+  final k = 1 / ratio; // нужно P(rollA > k * rollD)
+  if (k * b <= a) return 1;
+  if (k * a >= b) return 0;
+  if (k <= 1) {
+    final y1 = (a / k).clamp(a, b).toDouble();
+    final y2 = (b / k).clamp(a, b).toDouble();
+    double integral(double y) => (b * y - k * y * y / 2) / span;
+    final total = (y1 - a) + (integral(y2) - integral(y1));
+    return (total / span).clamp(0.0, 1.0);
+  }
+  final y2 = (b / k).clamp(a, b).toDouble();
+  double integral(double y) => (b * y - k * y * y / 2) / span;
+  final total = integral(y2) - integral(a);
+  return (total / span).clamp(0.0, 1.0);
+}
+
+/// Доля ВВП страны, приходящаяся на оккупированные регионы.
+///
+/// Налоговая база владельца уменьшается на эту долю: занятые регионы
+/// работают на оккупанта, а не на прежнюю столицу.
+double occupiedGdpShare(WorldState state, String countryId) {
+  var total = 0.0;
+  var occupied = 0.0;
+  for (final region in state.regions.values) {
+    if (region.ownerId != countryId) continue;
+    total += region.gdp;
+    if (region.isOccupied && region.occupierId != countryId) {
+      occupied += region.gdp;
+    }
+  }
+  if (total <= 0) return 0;
+  return (occupied / total).clamp(0.0, 1.0).toDouble();
 }
 
 /// Стоимость содержания оккупационных гарнизонов для оккупанта.

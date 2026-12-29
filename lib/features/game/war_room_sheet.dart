@@ -870,6 +870,12 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
             targetId,
             troops,
           );
+          final targetRegion = controller.state.regions[targetId];
+          final defenderId =
+              targetRegion?.controllerId ?? targetRegion?.ownerId ?? '';
+          final known =
+              defenderId == controller.state.playerCountryId ||
+              controller.isIntelRevealed(defenderId);
           return AlertDialog(
             title: const Text('Атака с фронта'),
             content: SingleChildScrollView(
@@ -922,9 +928,14 @@ class _WarRoomSheetState extends State<WarRoomSheet> {
                   ),
                   if (estimate != null)
                     Text(
-                      'Шанс: ${estimate.winChance}% · потери '
-                      '~${_num(estimate.attackerLossEstimate, 1)} / '
-                      '~${_num(estimate.defenderLossEstimate, 1)} тыс.',
+                      known
+                          ? 'Шанс: ${estimate.winChance}% · потери '
+                                '~${_num(estimate.attackerLossEstimate, 1)} / '
+                                '~${_num(estimate.defenderLossEstimate, 1)} тыс.'
+                          : 'Шанс: скрыт — проведите разведку. '
+                                'Оценка потерь: '
+                                '~${_num(estimate.attackerLossEstimate, 1)} / '
+                                '~${_num(estimate.defenderLossEstimate, 1)} тыс.',
                       style: const TextStyle(fontSize: 12),
                     )
                   else

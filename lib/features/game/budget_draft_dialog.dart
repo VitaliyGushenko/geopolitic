@@ -57,6 +57,8 @@ class _BudgetDraftDialogState extends State<_BudgetDraftDialog> {
   @override
   Widget build(BuildContext context) {
     final impact = widget.controller.budgetImpactOf(_draft);
+    final reactions = widget.controller.factionReactionOf(_draft);
+    final angry = reactions.where((reaction) => reaction.delta < -4).toList();
     return AlertDialog(
       title: const Text('Черновик бюджета'),
       content: SizedBox(
@@ -144,6 +146,50 @@ class _BudgetDraftDialogState extends State<_BudgetDraftDialog> {
                   style: const TextStyle(fontSize: 12, height: 1.4),
                 ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                'Реакция фракций',
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.72),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final reaction in reactions)
+                    Text(
+                      '${reaction.name}: '
+                      '${reaction.delta > 0 ? '+' : ''}'
+                      '${reaction.delta.toStringAsFixed(1)}',
+                      style: TextStyle(
+                        color: reaction.delta < -4
+                            ? AppColors.danger
+                            : reaction.delta > 4
+                            ? AppColors.positive
+                            : AppColors.text.withValues(alpha: 0.72),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+              if (angry.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Резкое недовольство элит: '
+                  '${angry.map((r) => r.name).join(', ')}. '
+                  'Это повышает риск кризиса и переворота.',
+                  style: TextStyle(
+                    color: AppColors.danger,
+                    fontSize: 11,
+                    height: 1.3,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

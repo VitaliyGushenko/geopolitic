@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/localization/app_strings.dart';
 import '../../services/settings/app_settings.dart';
 
 import 'package:geopolitica/features/common/app_colors.dart';
@@ -24,7 +25,7 @@ class SettingsDialog extends StatelessWidget {
           children: [
             Icon(Icons.tune, color: AppColors.primary),
             const SizedBox(width: 10),
-            const Text('Настройки'),
+            Expanded(child: Text(AppStrings.settingsTitle)),
           ],
         ),
         content: ConstrainedBox(
@@ -37,59 +38,78 @@ class SettingsDialog extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        AppStrings.settingsLanguage,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    DropdownButton<AppLanguage>(
+                      value: settings.language,
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        for (final language in AppLanguage.values)
+                          DropdownMenuItem(
+                            value: language,
+                            child: Text(language.label),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) settings.language = value;
+                      },
+                    ),
+                  ],
+                ),
+                const Divider(height: 16),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: settings.darkTheme,
                   onChanged: (value) => settings.darkTheme = value,
-                  title: const Text('Тёмная тема'),
-                  subtitle: const Text(
-                    'Карта, меню, карточки и диалоги в тёмной палитре.',
-                  ),
+                  title: Text(AppStrings.settingsDarkTheme),
+                  subtitle: Text(AppStrings.settingsDarkThemeBody),
                 ),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: settings.colorblind,
                   onChanged: (value) => settings.colorblind = value,
-                  title: const Text('Цветобезопасная карта'),
-                  subtitle: const Text(
-                    'Палитра и стороны конфликта различаются не только цветом.',
-                  ),
+                  title: Text(AppStrings.settingsColorblind),
+                  subtitle: Text(AppStrings.settingsColorblindBody),
                 ),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: settings.reduceMotion,
                   onChanged: (value) => settings.reduceMotion = value,
-                  title: const Text('Уменьшить движение'),
-                  subtitle: const Text(
-                    'Отключает пульсацию и лишние анимации карты.',
-                  ),
+                  title: Text(AppStrings.settingsReduceMotion),
+                  subtitle: Text(AppStrings.settingsReduceMotionBody),
                 ),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: settings.soundEnabled,
                   onChanged: (value) => settings.soundEnabled = value,
-                  title: const Text('Звук'),
-                  subtitle: const Text(
-                    'Системные клики и сигналы важных событий.',
-                  ),
+                  title: Text(AppStrings.settingsSound),
+                  subtitle: Text(AppStrings.settingsSoundBody),
                 ),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: settings.vibrationEnabled,
                   onChanged: (value) => settings.vibrationEnabled = value,
-                  title: const Text('Вибрация'),
-                  subtitle: const Text(
-                    'Короткий отклик на действия и важные события.',
-                  ),
+                  title: Text(AppStrings.settingsVibration),
+                  subtitle: Text(AppStrings.settingsVibrationBody),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Размер текста: ${(settings.textScale * 100).round()}%',
+                  '${AppStrings.settingsTextSize}: '
+                  '${(settings.textScale * 100).round()}%',
                   style: const TextStyle(fontSize: 12),
                 ),
                 Slider(
@@ -101,10 +121,9 @@ class SettingsDialog extends StatelessWidget {
                   onChanged: (value) => settings.textScale = value,
                 ),
                 Text(
-                  'Масштаб текста берётся из системных настроек Android. '
-                  'Интерфейс проверен на 640×360 и text scale 1,3.',
+                  AppStrings.settingsTextSizeBody,
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.35,
                   ),
@@ -116,7 +135,7 @@ class SettingsDialog extends StatelessWidget {
         actions: [
           FilledButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Закрыть'),
+            child: Text(AppStrings.settingsClose),
           ),
         ],
       ),

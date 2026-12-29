@@ -55,6 +55,14 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
     return null;
   }
 
+  bool _chanceKnown(sim.RegionState region) {
+    final defenderId = region.controllerId.isEmpty
+        ? region.ownerId
+        : region.controllerId;
+    return defenderId == controller.state.playerCountryId ||
+        controller.isIntelRevealed(defenderId);
+  }
+
   double _defaultTroops(sim.StrategicTarget target) {
     final estimate = controller.strategicAttackEstimate(
       widget.war.id,
@@ -165,7 +173,7 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                   'Резерв: ${_num(controller.armyReserve)} тыс. · '
                   'гарнизон цели: ${_num(selected.region.troops)} тыс.',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.55),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -189,7 +197,9 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                   runSpacing: 6,
                   children: [
                     Text(
-                      'Шанс: ${estimate.winChance}%',
+                      _chanceKnown(selected.region)
+                          ? 'Шанс: ${estimate.winChance}%'
+                          : 'Шанс: скрыт — проведите разведку',
                       style: const TextStyle(fontSize: 12),
                     ),
                     Text(
@@ -210,18 +220,18 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                 ),
                 if (estimate.winChance < 50) ...[
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Низкий шанс: для десанта нужно значительное '
                     'превосходство и больше войск.',
-                    style: TextStyle(color: Color(0xFFC0392B), fontSize: 11),
+                    style: TextStyle(color: AppColors.danger, fontSize: 11),
                   ),
                 ],
                 if (estimate.reason != null) ...[
                   const SizedBox(height: 6),
                   Text(
                     estimate.reason!,
-                    style: const TextStyle(
-                      color: Color(0xFFC0392B),
+                    style: TextStyle(
+                      color: AppColors.danger,
                       fontSize: 11,
                     ),
                   ),
@@ -235,7 +245,7 @@ class _StrategicAttackDialogState extends State<StrategicAttackDialog> {
                       : 'Экспедиция использует территорию военного союзника '
                             'как плацдарм и не требует вашей общей границы.',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.4),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.35,
                   ),

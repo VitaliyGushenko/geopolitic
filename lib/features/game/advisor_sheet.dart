@@ -92,7 +92,7 @@ class _AdvisorSheet extends StatelessWidget {
                                 '${_signedDay(state.day + 1)}-й день · '
                                 '${controller.country.name}',
                                 style: TextStyle(
-                                  color: AppColors.text.withValues(alpha: 0.5),
+                                  color: AppColors.text.withValues(alpha: 0.72),
                                   fontSize: 11,
                                 ),
                               ),
@@ -128,17 +128,13 @@ class _AdvisorSheet extends StatelessWidget {
                       const _EmptyAdvisorCard()
                     else ...[
                       const SizedBox(height: 4),
-                      for (final hint in hints)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _AdvisorHintCard(
-                            hint: hint,
-                            onAction: () {
-                              Navigator.of(context).pop();
-                              onAction(hint);
-                            },
-                          ),
-                        ),
+                      _AdvisorHintList(
+                        hints: hints,
+                        onAction: (hint) {
+                          Navigator.of(context).pop();
+                          onAction(hint);
+                        },
+                      ),
                     ],
                     const SizedBox(height: 4),
                     Text(
@@ -147,7 +143,7 @@ class _AdvisorSheet extends StatelessWidget {
                       'стабильность, армию и политику. Это рекомендации, '
                       'а не готовые решения: у каждой стратегии есть цена.',
                       style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.45),
+                        color: AppColors.text.withValues(alpha: 0.72),
                         fontSize: 11,
                         height: 1.4,
                       ),
@@ -163,6 +159,52 @@ class _AdvisorSheet extends StatelessWidget {
   }
 
   String _signedDay(int day) => day.toString();
+}
+
+class _AdvisorHintList extends StatefulWidget {
+  const _AdvisorHintList({required this.hints, required this.onAction});
+
+  final List<AdvisorHint> hints;
+  final ValueChanged<AdvisorHint> onAction;
+
+  @override
+  State<_AdvisorHintList> createState() => _AdvisorHintListState();
+}
+
+class _AdvisorHintListState extends State<_AdvisorHintList> {
+  bool _showAll = false;
+  static const int _collapsedCount = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final hints = widget.hints;
+    final visible = _showAll || hints.length <= _collapsedCount
+        ? hints
+        : hints.take(_collapsedCount).toList(growable: false);
+    final hidden = hints.length - visible.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final hint in visible)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _AdvisorHintCard(
+              hint: hint,
+              onAction: () => widget.onAction(hint),
+            ),
+          ),
+        if (hidden > 0)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _showAll = true),
+              icon: const Icon(Icons.expand_more, size: 18),
+              label: Text('Ещё $hidden'),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _AdvisorHintCard extends StatelessWidget {
@@ -259,7 +301,7 @@ class _AdvisorHintCard extends StatelessWidget {
                 child: Text(
                   detail.startsWith('•') ? detail : '• $detail',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.52),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.3,
                   ),

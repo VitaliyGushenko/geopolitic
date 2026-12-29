@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:geopolitica_sim/geopolitica_sim.dart';
 
 import '../../features/map/map_data.dart';
+import 'country_archetype.dart';
 
 enum WorldScenario {
   standard('Стандарт', 'Обычный мир без модификаторов.'),
@@ -47,81 +48,207 @@ class WorldFactory {
     final gdpWeights = <String, double>{};
     final countryPopulationWeights = <String, double>{};
     final countryGdpWeights = <String, double>{};
+    final urbanizationByRegion = <String, double>{};
     for (final entry in regionsByCountry.entries) {
+      final countryMeta = map.country(entry.key);
+      final countryPopulation = math.max(1.0, countryMeta?.population ?? 0.0);
       var populationTotal = 0.0;
       var gdpTotal = 0.0;
+      if (sites == null) {
+        // Запасной путь для тестов и карт без стратегических данных.
+        for (final region in entry.value) {
+          final populationWeight = 1.0 + (region.index % 5) * 0.08;
+          populationWeights[region.id] = populationWeight;
+          gdpWeights[region.id] = populationWeight;
+          populationTotal += populationWeight;
+          gdpTotal += populationWeight;
+        }
+        countryPopulationWeights[entry.key] = populationTotal;
+        countryGdpWeights[entry.key] = gdpTotal;
+        continue;
+      }
+
+      // Реалистичное распределение населения: городское население региона
+      // (крупнейший город) + сельское, размазанное по площади регионов.
+      // Раньше вес считался от площади в Mercator и завышал население
+      // отдельных регионов в разы (Аддис-Абеба, Джакарта и т.п.).
+      final areas = <String, double>{};
+      var areaTotal = 0.0;
       for (final region in entry.value) {
-        final profile = sites?.regionOf(region.id);
-        final populationWeight =
-            profile?.populationWeight ?? (1.0 + (region.index % 5) * 0.08);
-        final gdpWeight = profile?.gdpWeight ?? populationWeight;
-        populationWeights[region.id] = populationWeight;
-        gdpWeights[region.id] = gdpWeight;
-        populationTotal += populationWeight;
-        gdpTotal += gdpWeight;
+        final area = _approxRegionAreaKm2(region);
+        areas[region.id] = area;
+        areaTotal += area;
+      }
+      final urbanByRegion = <String, double>{};
+      var urbanTotal = 0.0;
+      for (final region in entry.value) {
+        final profile = sites.regionOf(region.id);
+        final urban = math.max(0.0, (profile?.cityPopulation ?? 0).toDouble());
+        urbanByRegion[region.id] = urban;
+        urbanTotal += urban;
+      }
+      final urbanScale = urbanTotal > countryPopulation * 0.9
+          ? (countryPopulation * 0.9) / urbanTotal
+          : 1.0;
+      urbanTotal *= urbanScale;
+      final rural = math.max(0.0, countryPopulation - urbanTotal);
+
+      for (final region in entry.value) {
+        final profile = sites.regionOf(region.id);
+        final urban = (urbanByRegion[region.id] ?? 0.0) * urbanScale;
+        final area = areas[region.id] ?? 0.0;
+        final ruralShare = areaTotal > 0 ? area / areaTotal : 0.0;
+        var weight = urban + rural * ruralShare;
+        if (!weight.isFinite || weight <= 0) {
+          weight = 1.0 + (region.index % 5) * 0.08;
+        }
+        final urbanShare = (urban / weight).clamp(0.02, 0.98).toDouble();
+        final profileUrban = (profile?.urbanization ?? 0.1)
+            .clamp(0.02, 0.5)
+            .toDouble();
+        final effectiveUrban = urban > 0 ? urbanShare : profileUrban;
+        urbanizationByRegion[region.id] = effectiveUrban;
+        populationWeights[region.id] = weight;
+
+        final isCapital = profile?.isCapital ?? false;
+        final isPort = profile?.isPort ?? false;
+        // ВВП на душу выше в столичных, городских и портовых регионах.
+        final productivity =
+            0.6 +
+            effectiveUrban * 0.9 +
+            (isCapital ? 0.35 : 0.0) +
+            (isPort ? 0.1 : 0.0);
+        gdpWeights[region.id] = weight * productivity;
+        populationTotal += weight;
+        gdpTotal += weight * productivity;
       }
       countryPopulationWeights[entry.key] = populationTotal;
       countryGdpWeights[entry.key] = gdpTotal;
     }
 
+    final profiles = map.countryProfiles;
     for (final country in map.countries.values) {
       final gdpBn = math.max(0.1, country.gdp / 1000);
       final populationM = math.max(0.01, country.population / 1000000);
       final gdpPerCapita = gdpBn * 1000 / populationM;
       final logIncome = math.log(gdpPerCapita) / math.ln10;
 
-      final stability = (50 + (logIncome - 2) * 12).clamp(35.0, 85.0);
-      final infrastructure = (30 + (logIncome - 2) * 20).clamp(10.0, 95.0);
-      final tech = (1 + (logIncome - 2) * 2.5).clamp(1.0, 10.0);
+      final profile = profiles?.profileOf(country.id);
+      final taxRate = (profile?.taxRate ?? 0.28).clamp(0.15, 0.45);
+      final militaryShare = (profile?.militaryShare ?? 0.02).clamp(
+        0.01,
+        0.10,
+      );
+      final socialShare = (profile?.socialShare ?? 0.12).clamp(0.05, 0.25);
+      final intelShare = (profile?.intelShare ?? 0.005).clamp(0.002, 0.02);
+      final infraShare = (profile?.infraShare ?? 0.03).clamp(0.01, 0.08);
+      final researchShare = (profile?.researchShare ?? 0.01).clamp(
+        0.002,
+        0.03,
+      );
+      final debtRatio = (profile?.debtRatio ?? 0.4).clamp(0.0, 3.0);
+      final treasuryRatio = (profile?.treasuryRatio ?? 0.03).clamp(0.0, 0.2);
+
+      final fallbackStability = (50 + (logIncome - 2) * 12).clamp(35.0, 85.0);
+      final fallbackInfrastructure = (30 + (logIncome - 2) * 20).clamp(
+        10.0,
+        95.0,
+      );
+      final fallbackTech = (1 + (logIncome - 2) * 2.5).clamp(1.0, 10.0);
+      final stability = (profile?.stability ?? fallbackStability).clamp(
+        15.0,
+        95.0,
+      );
+      final infrastructure =
+          (profile?.infrastructure ?? fallbackInfrastructure).clamp(
+            5.0,
+            100.0,
+          );
+      final tech = (profile?.tech ?? fallbackTech).clamp(1.0, 10.0);
+      final corruption = (profile?.corruption ??
+              ((100 - stability) * 0.35).clamp(5.0, 45.0))
+          .clamp(0.0, 100.0);
+      final armyShare = (profile?.armyShare ?? 0.002).clamp(0.0005, 0.03);
+      final manpowerShare = (profile?.manpowerShare ?? 0.005).clamp(
+        0.001,
+        0.03,
+      );
+
       // Не устраиваем выборы во всех демократиях в один день: иначе
       // новостная лента превращается в сорок одинаковых заголовков.
       final electionOffset =
           country.id.codeUnits.fold<int>(0, (sum, code) => sum * 31 + code) %
           365;
-      final government = governmentFor(country.id);
+      final government = switch (profile?.government) {
+        'democracy' => GovernmentType.democracy,
+        'authoritarian' => GovernmentType.authoritarian,
+        'hybrid' => GovernmentType.hybrid,
+        _ => governmentFor(country.id),
+      };
+      final researchFocus = switch (profile?.researchFocus) {
+        'technology' => ResearchFocus.technology,
+        'economy' => ResearchFocus.economy,
+        'infrastructure' => ResearchFocus.infrastructure,
+        'military' => ResearchFocus.military,
+        'intelligence' => ResearchFocus.intelligence,
+        _ => ResearchFocus.balanced,
+      };
       final partySupport = _partySupportFor(
         government,
         stability,
         gdpPerCapita,
-        0.12,
+        socialShare,
       );
 
+      // Код мира меняет и правителей: один и тот же мир воспроизводится,
+      // а другой seed даёт других лидеров при той же стране.
+      final leader = leaderFor(
+        country.id,
+        government,
+        salt: effectiveSeed & 0xffff,
+      );
       final base = CountryState(
         id: country.id,
         name: country.nameRu,
         continent: country.continent,
         population: populationM,
         gdp: gdpBn,
-        taxRate: 0.28,
-        militaryShare: 0.02,
-        socialShare: 0.12,
-        intelShare: 0.005,
-        infraShare: 0.03,
-        researchShare: 0.01,
-        debt: gdpBn * 0.4,
-        treasury: gdpBn * 0.03,
+        taxRate: taxRate,
+        militaryShare: militaryShare,
+        socialShare: socialShare,
+        intelShare: intelShare,
+        infraShare: infraShare,
+        researchShare: researchShare,
+        debt: gdpBn * debtRatio,
+        treasury: gdpBn * treasuryRatio,
         stability: stability,
-        legitimacy: stability,
-        corruption: ((100 - stability) * 0.35).clamp(5.0, 45.0),
+        legitimacy: (stability * 0.95).clamp(0.0, 100.0),
+        corruption: corruption,
         government: government,
         lastElectionDay: -electionOffset,
-        eliteSupport: stability,
+        eliteSupport: (stability * 0.9 + (100 - corruption) * 0.1).clamp(
+          0.0,
+          100.0,
+        ),
         infrastructure: infrastructure,
         tech: tech,
-        manpower: populationM * 0.005,
-        army: populationM * 2,
+        manpower: populationM * manpowerShare,
+        army: populationM * 1000 * armyShare,
         sovereign: country.sovereign,
         parentId: parentCountryFor(country.id),
         aiProfile: aiProfileFor(effectiveSeed, country.id),
         sectorShares: _sectorSharesFor(country.id, gdpPerCapita),
         inflation: (2 + (100 - stability) * 0.12).clamp(1.0, 25.0),
-        unemployment: (5 + (100 - stability) * 0.15).clamp(3.0, 30.0),
+        unemployment: (profile?.unemployment ??
+                (5 + (100 - stability) * 0.15))
+            .clamp(2.0, 35.0),
         inequality:
             (0.25 +
                     (100 - stability) * 0.002 +
-                    (gdpPerCapita < 5000 ? 0.15 : 0))
+                    corruption * 0.0015 +
+                    (gdpPerCapita < 5000 ? 0.12 : 0))
                 .clamp(0.15, 0.75),
-        researchFocus: ResearchFocus.balanced,
+        researchFocus: researchFocus,
         reputation: 50,
         partySupport: partySupport,
         armyComposition: _armyCompositionFor(
@@ -129,9 +256,120 @@ class WorldFactory {
           coastal: !isLandlockedCountryId(country.id),
         ),
       );
-      countries[country.id] = base.copyWith(
-        leader: leaderFor(country.id, government),
-        factions: initialFactions(base),
+      // Характер лидера заметен уже на старте: реформатор чистит аппарат,
+      // силовик усиливает армию, популист тратит больше, технократ двигает
+      // технологии, жёсткий курс опирается на элиты.
+      var tuned = base;
+      switch (leader.trait) {
+        case LeaderTrait.reformer:
+          tuned = base.copyWith(
+            corruption: (base.corruption - 3).clamp(0.0, 100.0),
+            legitimacy: (base.legitimacy + 4).clamp(0.0, 100.0),
+            stability: (base.stability + 1).clamp(0.0, 100.0),
+          );
+        case LeaderTrait.hardliner:
+          tuned = base.copyWith(
+            militaryShare: (base.militaryShare + 0.004).clamp(0.01, 0.10),
+            eliteSupport: (base.eliteSupport + 4).clamp(0.0, 100.0),
+            legitimacy: (base.legitimacy - 2).clamp(0.0, 100.0),
+          );
+        case LeaderTrait.technocrat:
+          tuned = base.copyWith(
+            tech: (base.tech + 0.4).clamp(1.0, 10.0),
+            researchShare: (base.researchShare + 0.002).clamp(0.002, 0.03),
+            corruption: (base.corruption - 1).clamp(0.0, 100.0),
+          );
+        case LeaderTrait.populist:
+          tuned = base.copyWith(
+            stability: (base.stability + 3).clamp(0.0, 100.0),
+            socialShare: (base.socialShare + 0.01).clamp(0.05, 0.25),
+            legitimacy: (base.legitimacy + 2).clamp(0.0, 100.0),
+            corruption: (base.corruption + 2).clamp(0.0, 100.0),
+            debt: base.debt + base.gdp * 0.02,
+          );
+        case LeaderTrait.general:
+          tuned = base.copyWith(
+            militaryShare: (base.militaryShare + 0.008).clamp(0.01, 0.10),
+            eliteSupport: (base.eliteSupport + 5).clamp(0.0, 100.0),
+            stability: (base.stability - 1).clamp(0.0, 100.0),
+            army: base.army * 1.04,
+          );
+      }
+      // Архетип страны — не просто подпись: он задаёт стартовый перекос
+      // экономики, армии и институтов, который игроку предстоит учитывать.
+      final archetype = CountryArchetype.of(
+        id: country.id,
+        gdp: gdpBn,
+        population: populationM,
+        continent: country.continent,
+        regions: regionsByCountry[country.id]?.length ?? 1,
+      );
+      var shaped = tuned;
+      switch (archetype.code) {
+        case 'petro':
+          shaped = shaped.copyWith(
+            taxRate: (shaped.taxRate - 0.03).clamp(0.15, 0.45),
+            militaryShare: (shaped.militaryShare + 0.005).clamp(0.01, 0.10),
+            treasury: shaped.treasury + shaped.gdp * 0.01,
+          );
+        case 'tech':
+          shaped = shaped.copyWith(
+            researchShare: (shaped.researchShare + 0.005).clamp(0.002, 0.03),
+            tech: (shaped.tech + 0.3).clamp(1.0, 10.0),
+          );
+        case 'island':
+          shaped = shaped.copyWith(
+            militaryShare: (shaped.militaryShare + 0.004).clamp(0.01, 0.10),
+            infrastructure: (shaped.infrastructure + 2).clamp(0.0, 100.0),
+            armyComposition: {
+              ...shaped.armyComposition,
+              'navy': ((shaped.armyComposition['navy'] ?? 0.02) + 0.01)
+                  .clamp(0.0, 0.5)
+                  .toDouble(),
+            },
+          );
+        case 'landlocked':
+          shaped = shaped.copyWith(
+            taxRate: (shaped.taxRate - 0.01).clamp(0.15, 0.45),
+            infrastructure: (shaped.infrastructure - 2).clamp(0.0, 100.0),
+            stability: (shaped.stability + 1).clamp(0.0, 100.0),
+          );
+        case 'guarantor':
+          shaped = shaped.copyWith(
+            militaryShare: (shaped.militaryShare + 0.01).clamp(0.01, 0.10),
+            legitimacy: (shaped.legitimacy + 3).clamp(0.0, 100.0),
+          );
+        case 'revanchist':
+          shaped = shaped.copyWith(
+            militaryShare: (shaped.militaryShare + 0.01).clamp(0.01, 0.10),
+            stability: (shaped.stability - 1).clamp(0.0, 100.0),
+            revanchism: (shaped.revanchism + 5).clamp(0.0, 100.0),
+          );
+        case 'smallTrade':
+          shaped = shaped.copyWith(
+            taxRate: (shaped.taxRate - 0.02).clamp(0.15, 0.45),
+            socialShare: (shaped.socialShare + 0.005).clamp(0.05, 0.25),
+            corruption: (shaped.corruption - 1).clamp(0.0, 100.0),
+          );
+        case 'continental':
+          shaped = shaped.copyWith(
+            infrastructure: (shaped.infrastructure + 3).clamp(0.0, 100.0),
+            stability: (shaped.stability + 1).clamp(0.0, 100.0),
+            army: shaped.army * 1.02,
+          );
+        case 'youngDemocracy':
+          shaped = shaped.copyWith(
+            stability: (shaped.stability - 3).clamp(0.0, 100.0),
+            corruption: (shaped.corruption + 3).clamp(0.0, 100.0),
+          );
+        case 'middlePower':
+          shaped = shaped.copyWith(
+            researchShare: (shaped.researchShare + 0.002).clamp(0.002, 0.03),
+          );
+      }
+      countries[country.id] = shaped.copyWith(
+        leader: leader,
+        factions: initialFactions(shaped),
         coalition: _coalitionFor(partySupport),
       );
     }
@@ -154,8 +392,12 @@ class WorldFactory {
               0.0,
               100.0,
             )
-          : (country.infrastructure * 0.25 + profile.urbanization * 100 * 0.75)
+          : (country.infrastructure * 0.35 +
+                    (urbanizationByRegion[region.id] ?? profile.urbanization) *
+                        100 *
+                        0.65)
                 .clamp(0.0, 100.0);
+      final landlocked = isLandlockedCountryId(region.country);
       regions[region.id] = RegionState(
         id: region.id,
         name: region.name,
@@ -168,11 +410,16 @@ class WorldFactory {
         fortification: 0,
         development: development,
         isCapital: profile?.isCapital ?? false,
-        isPort: profile?.isPort ?? false,
-        isCoastal: profile?.isCoastal ?? false,
-        terrain: profile == null
-            ? _terrainFor(region)
-            : TerrainType.fromCode(profile.terrain),
+        // У сухопутных стран не бывает морского берега и портов, даже если
+        // приблизительная проверка пайплайна отметила регион прибрежным.
+        isPort: landlocked ? false : (profile?.isPort ?? false),
+        isCoastal: landlocked ? false : (profile?.isCoastal ?? false),
+        terrain: _regionTerrain(
+          map,
+          region,
+          profile?.terrain,
+          singleRegion: (regionsByCountry[region.country]?.length ?? 1) == 1,
+        ),
         cityName: profile?.cityName ?? '',
         cityPopulation: profile?.cityPopulation ?? 0,
         mapX: region.centroid.dx,
@@ -192,7 +439,7 @@ class WorldFactory {
     }
 
     _distributeArmies(regions, countries);
-    _assignResources(regions, countries);
+    _assignResources(regions, countries, effectiveSeed);
 
     final state = WorldState(
       seed: effectiveSeed,
@@ -209,8 +456,225 @@ class WorldFactory {
       horizonDays: horizonDays ?? challenge.horizonDays,
       scenarioCode: scenario.name,
     );
-    final seeded = refineAiProfiles(seedInitialAlliances(state));
+    final seeded = refineAiProfiles(
+      _applySeedVariation(seedInitialAlliances(state), effectiveSeed),
+    );
     return _applyChallenge(_applyScenario(seeded, scenario), challenge);
+  }
+
+  /// Рельеф региона: данные карты, но для однорегиональных стран размером
+  /// больше города-государства «urban» из пайплайна (столица = весь регион)
+  /// заменяется на рельеф по координатам.
+  static TerrainType _regionTerrain(
+    WorldMapData map,
+    MapRegion region,
+    String? profileTerrain, {
+    required bool singleRegion,
+  }) {
+    final stored = profileTerrain == null
+        ? _terrainFor(region)
+        : TerrainType.fromCode(profileTerrain);
+    if (profileTerrain == null || !singleRegion) return stored;
+    if (stored != TerrainType.urban) return stored;
+    final area = map.country(region.country)?.areaKm2 ?? 0;
+    if (area > 0 && area <= 15000) return stored;
+    return _terrainFromGeo(region);
+  }
+
+  static TerrainType _terrainFromGeo(MapRegion region) {
+    final lon = region.centroid.dx * 360 - 180;
+    final lat = _mercatorYToLat(region.centroid.dy);
+    return _terrainAtLatLon(lat, lon);
+  }
+
+  static bool _inGeoBox(
+    double lat,
+    double lon,
+    double minLat,
+    double maxLat,
+    double minLon,
+    double maxLon,
+  ) =>
+      lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon;
+
+  /// Приближённый рельеф по координатам: основные горные системы, пустыни,
+  /// джунгли и возвышенности. Используется для однорегиональных стран,
+  /// у которых пайплайн помечал всю территорию как «город».
+  static TerrainType _terrainAtLatLon(double lat, double lon) {
+    // Горы.
+    if (_inGeoBox(lat, lon, -55, 12, -82, -63)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 30, 62, -128, -104)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 44, 48, 5, 16)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 42, 44, -2, 3)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 44, 49, 17, 27)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 40, 44, 40, 50)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 50, 68, 55, 65)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 30, 36, -10, 10)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 27, 38, 44, 55)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 33, 38, 65, 75)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 26, 40, 72, 100)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 40, 45, 70, 85)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 45, 52, 85, 95)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 5, 15, 35, 40)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, -33, -25, 27, 31)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, -38, -15, 145, 152)) {
+      return TerrainType.mountains;
+    }
+    if (_inGeoBox(lat, lon, 35, 38.5, 137, 140)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 22, 25.5, 120, 122.2)) return TerrainType.mountains;
+    if (_inGeoBox(lat, lon, 33.5, 37.5, 35.5, 36.5)) {
+      return TerrainType.mountains;
+    }
+    if (_inGeoBox(lat, lon, -4, 6, 137, 150)) return TerrainType.mountains;
+
+    // Пустыни.
+    if (_inGeoBox(lat, lon, 15, 30, -15, 35)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, 15, 30, 35, 55)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, 40, 48, 90, 110)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, 37, 42, 75, 90)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, -30, -18, 12, 25)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, -30, -18, -72, -68)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, -30, -20, 120, 145)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, 24, 30, 68, 75)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, 38, 42, 55, 65)) return TerrainType.desert;
+    if (_inGeoBox(lat, lon, 24, 32, 34, 48)) return TerrainType.desert;
+
+    // Джунгли.
+    if (_inGeoBox(lat, lon, -15, 5, -75, -45)) return TerrainType.jungle;
+    if (_inGeoBox(lat, lon, -5, 5, 10, 30)) return TerrainType.jungle;
+    if (_inGeoBox(lat, lon, -10, 10, 95, 140)) return TerrainType.jungle;
+
+    // Холмы и возвышенности.
+    if (_inGeoBox(lat, lon, 33, 45, -85, -75)) return TerrainType.hills;
+    if (_inGeoBox(lat, lon, 12, 22, 73, 80)) return TerrainType.hills;
+    if (_inGeoBox(lat, lon, 50, 57, 32, 45)) return TerrainType.hills;
+    if (_inGeoBox(lat, lon, 48, 52, 8, 20)) return TerrainType.hills;
+    if (_inGeoBox(lat, lon, 45, 55, 60, 80)) return TerrainType.hills;
+    if (_inGeoBox(lat, lon, 52, 58, -10, -2)) return TerrainType.hills;
+    if (_inGeoBox(lat, lon, 35, 42, 19, 26)) return TerrainType.hills;
+    if (_inGeoBox(lat, lon, 35, 39, 126, 129.5)) return TerrainType.hills;
+    if (_inGeoBox(lat, lon, 30.5, 37.5, 34, 36.5)) return TerrainType.hills;
+
+    // Тайга и тундра для однорегиональных северных стран.
+    if (_inGeoBox(lat, lon, 50, 66, 20, 140)) return TerrainType.forest;
+    if (_inGeoBox(lat, lon, 45, 62, -125, -60)) return TerrainType.forest;
+    if (_inGeoBox(lat, lon, 63, 82, -140, 180)) return TerrainType.tundra;
+
+    return TerrainType.plains;
+  }
+
+  /// Приближённая площадь региона в км² по его bbox в Web Mercator.
+  ///
+  /// Нужна только для того, чтобы размазать сельское население страны по
+  /// территории. Широта берётся из Mercator-координат, поэтому искажение
+  /// проекции не превращает северные регионы в «гигантов».
+  static double _approxRegionAreaKm2(MapRegion region) {
+    final bounds = region.bounds;
+    if (bounds.width <= 0 || bounds.height <= 0) return 0;
+    final lon1 = bounds.left * 360 - 180;
+    final lon2 = bounds.right * 360 - 180;
+    final lat1 = _mercatorYToLat(bounds.top);
+    final lat2 = _mercatorYToLat(bounds.bottom);
+    final midLat = ((lat1 + lat2) / 2).clamp(-85.0, 85.0);
+    final heightKm = (lat2 - lat1).abs() * 111.32;
+    final widthKm =
+        (lon2 - lon1).abs() *
+        111.32 *
+        math.cos(midLat * math.pi / 180).abs();
+    return heightKm * widthKm;
+  }
+
+  static double _mercatorYToLat(double y) {
+    final rad = math.atan(_sinh(math.pi * (1 - 2 * y)));
+    return rad * 180 / math.pi;
+  }
+
+  static double _sinh(double x) {
+    final e = math.exp(x);
+    return (e - 1 / e) / 2;
+  }
+
+  /// Код мира меняет стартовые отношения: у каждой пары есть небольшой
+  /// детерминированный сдвиг, поэтому два разных seed — два разных мира,
+  /// а одинаковый код полностью воспроизводит партию.
+  /// Детерминированное число 0…1 из seed и строки. Нужно для вариаций мира,
+  /// которые должны повторяться при том же коде мира.
+  static double _seedUnit(int seed, String text) {
+    var hash = seed & 0x7fffffff;
+    for (final code in text.codeUnits) {
+      hash = (hash * 31 + code) & 0x7fffffff;
+    }
+    return (hash % 1000) / 1000.0;
+  }
+
+  static WorldState _applySeedVariation(WorldState state, int seed) {
+    final relations = seededInitialRelations(state.countries.keys, seed);
+    if (relations.isEmpty) return state;
+    // 2–3 «горячие точки»: самые враждебные пары получают дополнительный
+    // заряд напряжённости, чтобы разные коды мира давали разные конфликты.
+    final adjusted = <String, int>{...relations};
+    final hostile = adjusted.entries
+        .where((entry) => entry.value <= -55)
+        .toList()
+      ..sort((a, b) => a.value.compareTo(b.value));
+    if (hostile.isNotEmpty) {
+      final hotspots = math.min(3, hostile.length);
+      final offset = seed.abs() % hostile.length;
+      for (var i = 0; i < hotspots; i++) {
+        final entry = hostile[(offset + i) % hostile.length];
+        adjusted[entry.key] = math.min(entry.value, -85);
+      }
+    }
+    var next = state.copyWith(relations: adjusted);
+    // Исторические обиды для самых враждебных пар: воспоминание о прошлом
+    // приходит из стартовых отношений и не зависит от случайных войн.
+    final countries = <String, CountryState>{...next.countries};
+    var changed = false;
+    // Небольшой детерминированный разброс институтов: тот же seed
+    // воспроизводит то же состояние, новый — слегка другой характер мира.
+    for (final entry in countries.entries.toList(growable: false)) {
+      final country = entry.value;
+      if (country.collapsed) continue;
+      final jitter = _seedUnit(seed, 'state|${country.id}') - 0.5;
+      final nextStability = (country.stability + jitter * 2).clamp(0.0, 100.0);
+      final nextCorruption = (country.corruption + jitter * 1.5).clamp(
+        0.0,
+        100.0,
+      );
+      if ((nextStability - country.stability).abs() < 1e-9 &&
+          (nextCorruption - country.corruption).abs() < 1e-9) {
+        continue;
+      }
+      countries[country.id] = country.copyWith(
+        stability: nextStability,
+        corruption: nextCorruption,
+      );
+      changed = true;
+    }
+    for (final entry in adjusted.entries) {
+      if (entry.value > -70) continue;
+      final parts = entry.key.split('|');
+      if (parts.length != 2) continue;
+      for (var i = 0; i < 2; i++) {
+        final holder = parts[i];
+        final other = parts[1 - i];
+        final country = countries[holder];
+        if (country == null) continue;
+        final grievance = ((-entry.value) - 50).clamp(5.0, 35.0).toDouble();
+        final grudges = <String, int>{...country.memory.grudges};
+        final current = grudges[other] ?? 0;
+        final nextGrudge = math.min(60, math.max(current, grievance.round()));
+        if (nextGrudge == current) continue;
+        grudges[other] = nextGrudge;
+        countries[holder] = country.copyWith(
+          revanchism: math.max(country.revanchism, grievance * 0.5),
+          memory: country.memory.copyWith(grudges: grudges),
+        );
+        changed = true;
+      }
+    }
+    if (changed) next = next.copyWith(countries: countries);
+    return next;
   }
 
   static Map<String, double> _sectorSharesFor(
@@ -535,9 +999,9 @@ class WorldFactory {
       final profile = sites?.regionOf(entry.key);
       final region = entry.value;
       final isCapital = profile?.isCapital ?? false;
-      final isPort = profile?.isPort ?? false;
-      final coastal =
-          profile?.isCoastal ?? (!isLandlockedCountryId(region.ownerId));
+      final landlocked = isLandlockedCountryId(region.ownerId);
+      final isPort = landlocked ? false : (profile?.isPort ?? false);
+      final coastal = landlocked ? false : (profile?.isCoastal ?? true);
       final terrain = profile == null
           ? region.terrain
           : TerrainType.fromCode(profile.terrain);
@@ -626,6 +1090,7 @@ class WorldFactory {
   static void _assignResources(
     Map<String, RegionState> regions,
     Map<String, CountryState> countries,
+    int seed,
   ) {
     for (final country in countries.values) {
       final exports = resourceExports(country.id).toList(growable: false);
@@ -635,23 +1100,35 @@ class WorldFactory {
           .toList(growable: false);
       if (owned.isEmpty) continue;
       final used = <String>{};
+      // Крупные страны имеют несколько ресурсных регионов на каждый ресурс:
+      // потеря одного региона не обнуляет весь экспорт.
+      final perKind =
+          1 + (owned.length >= 8 ? 1 : 0) + (owned.length >= 24 ? 1 : 0);
       for (final kind in exports) {
         final candidates =
             owned
                 .where((region) => !used.contains(region.id))
                 .toList(growable: false)
               ..sort((a, b) {
-                final byScore = _resourceScore(
-                  b,
-                  kind,
-                ).compareTo(_resourceScore(a, kind));
+                final scoreA =
+                    _resourceScore(a, kind) +
+                    _seedUnit(seed, 'res|${a.id}|${kind.code}') * 0.35;
+                final scoreB =
+                    _resourceScore(b, kind) +
+                    _seedUnit(seed, 'res|${b.id}|${kind.code}') * 0.35;
+                final byScore = scoreB.compareTo(scoreA);
                 if (byScore != 0) return byScore;
                 return a.id.compareTo(b.id);
               });
-        if (candidates.isEmpty) break;
-        final region = candidates.first;
-        used.add(region.id);
-        regions[region.id] = region.copyWith(resource: kind);
+        var assigned = 0;
+        for (final region in candidates) {
+          if (assigned >= perKind) break;
+          if (used.contains(region.id)) continue;
+          used.add(region.id);
+          regions[region.id] = region.copyWith(resource: kind);
+          assigned += 1;
+        }
+        if (assigned == 0) break;
       }
     }
   }

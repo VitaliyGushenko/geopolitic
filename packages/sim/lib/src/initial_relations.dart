@@ -664,11 +664,190 @@ const List<_Pair> _pairs = [
   _Pair('SOM', 'SOL', -60),
 ];
 
+// Дополнительные реальные связи: микрогосударства, Карибы, Латинская
+// Америка и нейтральные страны, которые раньше оставались вне явных пар.
+// Дубликаты безопасны: итоговая карта собирается функцией _buildPairMap.
+const List<_Pair> _extraPairs = [
+  // Европа и микрогосударства.
+  _Pair('CHE', 'DEU', 70),
+  _Pair('CHE', 'FRA', 70),
+  _Pair('CHE', 'ITA', 70),
+  _Pair('CHE', 'AUT', 75),
+  _Pair('CHE', 'LIE', 85),
+  _Pair('CHE', 'USA', 55),
+  _Pair('SMR', 'ITA', 80),
+  _Pair('MCO', 'FRA', 75),
+  _Pair('AND', 'FRA', 70),
+  _Pair('AND', 'ESP', 75),
+  _Pair('BIH', 'HRV', 45),
+  _Pair('BIH', 'TUR', 35),
+  _Pair('BIH', 'SRB', 15),
+
+  // Латинская Америка и Карибы.
+  _Pair('CHL', 'ARG', 45),
+  _Pair('CHL', 'PER', 40),
+  _Pair('CHL', 'BRA', 45),
+  _Pair('CHL', 'MEX', 40),
+  _Pair('CHL', 'USA', 35),
+  _Pair('PER', 'BRA', 35),
+  _Pair('PER', 'COL', 40),
+  _Pair('PER', 'ECU', 30),
+  _Pair('ECU', 'COL', 50),
+  _Pair('COL', 'PAN', 45),
+  _Pair('COL', 'USA', 40),
+  _Pair('PAN', 'CRI', 60),
+  _Pair('CRI', 'NIC', 30),
+  _Pair('GTM', 'MEX', 45),
+  _Pair('GTM', 'SLV', 50),
+  _Pair('GTM', 'HND', 45),
+  _Pair('HND', 'SLV', 50),
+  _Pair('BLZ', 'GTM', 35),
+  _Pair('DOM', 'USA', 40),
+  _Pair('DOM', 'PRI', 50),
+  _Pair('JAM', 'USA', 40),
+  _Pair('JAM', 'GBR', 45),
+  _Pair('TTO', 'USA', 40),
+  _Pair('TTO', 'GBR', 40),
+  _Pair('SUR', 'NLD', 35),
+  _Pair('SUR', 'BRA', 30),
+  _Pair('BHS', 'USA', 45),
+  _Pair('BHS', 'GBR', 40),
+  _Pair('BRB', 'JAM', 40),
+  _Pair('BRB', 'TTO', 40),
+  _Pair('LCA', 'DOM', 35),
+  _Pair('GRD', 'TTO', 40),
+  _Pair('VCT', 'BRB', 35),
+  _Pair('DMA', 'BRB', 30),
+  _Pair('ATG', 'BRB', 30),
+  _Pair('KNA', 'BRB', 30),
+
+  // Азия и Океания.
+  _Pair('BTN', 'IND', 55),
+  _Pair('CYN', 'TUR', 70),
+  _Pair('PGA', 'USA', 50),
+  _Pair('NZL', 'USA', 65),
+  _Pair('NZL', 'GBR', 60),
+  _Pair('CAN', 'GBR', 70),
+  _Pair('CAN', 'USA', 85),
+
+  // Крупные двусторонние связи и региональные партнёрства.
+  _Pair('USA', 'GBR', 80),
+  _Pair('USA', 'AUS', 70),
+  _Pair('USA', 'FRA', 55),
+  _Pair('USA', 'DEU', 55),
+  _Pair('USA', 'NGA', 30),
+  _Pair('USA', 'KEN', 35),
+  _Pair('USA', 'ZAF', 30),
+  _Pair('GBR', 'AUS', 70),
+  _Pair('GBR', 'JPN', 50),
+  _Pair('FRA', 'DEU', 85),
+  _Pair('FRA', 'ESP', 70),
+  _Pair('FRA', 'MAR', 35),
+  _Pair('FRA', 'DZA', 25),
+  _Pair('FRA', 'TUN', 35),
+  _Pair('DEU', 'NLD', 80),
+  _Pair('ESP', 'PRT', 80),
+  _Pair('SWE', 'NOR', 80),
+  _Pair('SWE', 'FIN', 75),
+  _Pair('TUR', 'BGR', 30),
+  _Pair('TUR', 'ROU', 25),
+  _Pair('TUR', 'GEO', 35),
+  _Pair('TUR', 'TKM', 40),
+  _Pair('TUR', 'UZB', 35),
+  _Pair('TUR', 'KAZ', 40),
+  _Pair('TUR', 'KGZ', 35),
+  _Pair('TUR', 'TJK', 30),
+  _Pair('AZE', 'GEO', 35),
+  _Pair('AZE', 'KAZ', 35),
+
+  // Азия и Африка.
+  _Pair('CHN', 'IDN', 25),
+  _Pair('CHN', 'THA', 30),
+  _Pair('CHN', 'MYS', 35),
+  _Pair('CHN', 'KAZ', 25),
+  _Pair('CHN', 'NGA', 25),
+  _Pair('CHN', 'KEN', 30),
+  _Pair('CHN', 'ETH', 35),
+  _Pair('JPN', 'THA', 45),
+  _Pair('JPN', 'IDN', 45),
+  _Pair('KOR', 'VNM', 40),
+  _Pair('KOR', 'IDN', 40),
+  _Pair('IND', 'VNM', 30),
+  _Pair('IND', 'IDN', 35),
+  _Pair('IND', 'SGP', 40),
+  _Pair('AUS', 'VNM', 35),
+  _Pair('RUS', 'VNM', 40),
+  _Pair('RUS', 'THA', 30),
+  _Pair('RUS', 'IDN', 35),
+  _Pair('RUS', 'MYS', 30),
+  _Pair('RUS', 'HUN', 25),
+  _Pair('EGY', 'ARE', 40),
+  _Pair('EGY', 'JOR', 40),
+  _Pair('SAU', 'JOR', 45),
+  _Pair('IRQ', 'IRN', 30),
+  _Pair('IRQ', 'TUR', 15),
+  _Pair('IRQ', 'SAU', 20),
+  _Pair('NGA', 'KEN', 35),
+  _Pair('KEN', 'ZAF', 35),
+  _Pair('ETH', 'KEN', 35),
+  _Pair('AGO', 'ZAF', 35),
+  _Pair('AGO', 'COD', 30),
+  _Pair('ZMB', 'ZWE', 35),
+  _Pair('MOZ', 'ZAF', 35),
+
+  // Латинская Америка.
+  _Pair('MEX', 'BRA', 35),
+  _Pair('MEX', 'ARG', 40),
+  _Pair('MEX', 'COL', 40),
+  _Pair('MEX', 'CHL', 35),
+  _Pair('BRA', 'COL', 30),
+];
+
 String _key(String a, String b) => a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
 
-final Map<String, int> _pairMap = {
-  for (final pair in _pairs) _key(pair.a, pair.b): pair.value,
-};
+Map<String, int> _buildPairMap() {
+  final result = <String, int>{};
+  for (final pair in [..._pairs, ..._extraPairs]) {
+    result[_key(pair.a, pair.b)] = pair.value;
+  }
+  return result;
+}
+
+final Map<String, int> _pairMap = _buildPairMap();
+
+int _seededRelationDelta(int seed, String key, int spread) {
+  var hash = seed & 0x7fffffff;
+  for (final code in key.codeUnits) {
+    hash = (hash * 31 + code) & 0x7fffffff;
+  }
+  return (hash % (spread * 2 + 1)) - spread;
+}
+
+/// Стартовые отношения явных пар с детерминированным сдвигом от кода мира.
+///
+/// Сохраняются только пары с заданным базовым отношением, поэтому сейв
+/// не разрастается, а разные seed дают разные стартовые расклады.
+Map<String, int> seededInitialRelations(
+  Iterable<String> countryIds,
+  int seed, {
+  int spread = 5,
+}) {
+  final ids = countryIds.toSet();
+  final result = <String, int>{};
+  for (final entry in _pairMap.entries) {
+    final parts = entry.key.split('|');
+    if (parts.length != 2) continue;
+    if (!ids.contains(parts[0]) || !ids.contains(parts[1])) continue;
+    // Экстремальные союзы и конфликты (±80 и сильнее) не размываем:
+    // иначе исторические casus belli и ядро союзов зависели бы от seed.
+    final base = entry.value;
+    final delta = base.abs() >= 80
+        ? 0
+        : _seededRelationDelta(seed, entry.key, spread);
+    result[entry.key] = (base + delta).clamp(-100, 100);
+  }
+  return result;
+}
 
 final Map<String, List<_Bloc>> _blocsByCountry = () {
   final result = <String, List<_Bloc>>{};

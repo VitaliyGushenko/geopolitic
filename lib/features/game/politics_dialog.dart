@@ -221,7 +221,7 @@ class _PoliticsDialog extends StatelessWidget {
                     'Курс: рост +${(sim.coalitionGrowthBonus(country) * 100).toStringAsFixed(2)} % в год · '
                     'стабильность +${(sim.coalitionStabilityBonus(country) * 30).toStringAsFixed(2)} в месяц',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.55),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 11,
                     ),
                   ),
@@ -242,7 +242,7 @@ class _PoliticsDialog extends StatelessWidget {
                   Text(
                     _politicalHint(country),
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.5),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 11,
                       height: 1.35,
                     ),
@@ -373,7 +373,7 @@ class _ActionCard extends StatelessWidget {
                 Text(
                   _descriptionFor(action),
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.3,
                   ),
@@ -420,7 +420,7 @@ class _Metric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),

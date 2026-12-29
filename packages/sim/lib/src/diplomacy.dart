@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'alliances.dart';
 import 'decisions.dart';
+import 'geography.dart';
 import 'memory.dart';
 import 'models.dart';
 import 'notes.dart';
@@ -108,17 +109,6 @@ WorldState _adjustTreasury(WorldState state, double delta) {
     countries: {
       ...state.countries,
       player.id: player.copyWith(treasury: treasury),
-    },
-  );
-}
-
-WorldState _adjustStability(WorldState state, double delta) {
-  final player = state.player;
-  final stability = (player.stability + delta).clamp(0.0, 100.0);
-  return state.copyWith(
-    countries: {
-      ...state.countries,
-      player.id: player.copyWith(stability: stability),
     },
   );
 }
@@ -387,7 +377,10 @@ DiplomacyOutcome sendAid(WorldState state, String other) {
   );
 }
 
-/// Публичное осуждение: ухудшает отношения, но поднимает стабильность дома.
+/// Сколько дней действует кулдаун публичного осуждения одной страны.
+const int condemnCooldownDays = 30;
+
+/// Публичное осуждение: ухудшает отношения и даёт небольшую легитимность.
 DiplomacyOutcome condemn(WorldState state, String other) {
   final error = _targetError(state, other);
   if (error != null) return _failure(state, error);
@@ -395,9 +388,27 @@ DiplomacyOutcome condemn(WorldState state, String other) {
     return _failure(state, 'Недостаточно очков влияния');
   }
 
+  final key = 'condemn|${state.playerCountryId}|$other';
+  final lastDay = state.warningDays[key];
+  if (lastDay != null && state.day - lastDay < condemnCooldownDays) {
+    return _failure(
+      state,
+      'Эта страна уже осуждена: подождите ещё '
+      '${condemnCooldownDays - (state.day - lastDay)} дн.',
+    );
+  }
   var next = _spendInfluence(state, 1);
   next = _changeRelation(next, other, -15);
-  next = _adjustStability(next, 2);
+  final player = next.player;
+  next = next.copyWith(
+    countries: {
+      ...next.countries,
+      player.id: player.copyWith(
+        legitimacy: (player.legitimacy + 2).clamp(0.0, 100.0),
+      ),
+    },
+    warningDays: {...next.warningDays, key: state.day},
+  );
   next = adjustGrudge(next, other, state.playerCountryId, 12);
   next = adjustTrust(next, other, state.playerCountryId, -8);
   final value = _relation(next, other);
@@ -410,7 +421,7 @@ DiplomacyOutcome condemn(WorldState state, String other) {
   );
   return _success(
     next,
-    'Отношения с ${_countryName(next, other)}: $value. Стабильность +2.',
+    'Отношения с ${_countryName(next, other)}: $value. Легитимность +2.',
   );
 }
 
@@ -1658,15 +1669,66 @@ String? _tradeBlockReason(WorldState state, String a, String b) {
   return null;
 }
 
+/// Гравитационный множитель торговли: близость, порты и общая граница.
+///
+/// Близкие партнёры с морскими портами торгуют заметно активнее, чем
+/// далёкие сухопутные страны; общая граница даёт дополнительный импульс.
+double _tradeGravity(WorldState state, String a, String b) {
+  final regionsA = [
+    for (final region in state.regions.values)
+      if (region.controllerId == a) region,
+  ];
+  final regionsB = [
+    for (final region in state.regions.values)
+      if (region.controllerId == b) region,
+  ];
+  if (regionsA.isEmpty || regionsB.isEmpty) return 1.0;
+  RegionState hub(List<RegionState> list) {
+    for (final region in list) {
+      if (region.isCapital) return region;
+    }
+    return list.first;
+  }
+
+  final distance = regionDistance(hub(regionsA), hub(regionsB));
+  final proximity = (1 / (1 + distance * 8)).clamp(0.25, 1.0).toDouble();
+  var factor = 0.55 + proximity * 0.55;
+  final portsA = countryHasPort(state, a);
+  final portsB = countryHasPort(state, b);
+  if (portsA && portsB) {
+    factor *= 1.2;
+  } else if (portsA || portsB) {
+    factor *= 1.05;
+  } else {
+    factor *= 0.85;
+  }
+  var sharesBorder = false;
+  for (final region in regionsA) {
+    for (final neighborId in region.neighbors) {
+      final neighbor = state.regions[neighborId];
+      if (neighbor != null && neighbor.controllerId == b) {
+        sharesBorder = true;
+        break;
+      }
+    }
+    if (sharesBorder) break;
+  }
+  if (sharesBorder) factor *= 1.2;
+  return factor.clamp(0.35, 1.6).toDouble();
+}
+
 /// Полная расшифровка торговых маршрутов страны.
 TradeBreakdown tradeBreakdown(WorldState state, String countryId) {
   final country = state.countries[countryId];
   if (country == null) return const TradeBreakdown(routes: []);
   final routes = <TradeRoute>[];
+  // Торговля должна быть заметной статьёй дохода, а не сотыми долями
+  // процента ВВП: договор даёт около 0.06–0.1% ВВП в год с крупным
+  // партнёром, торговый союз — меньше с каждого участника.
   final tradePowerMultiplier =
       countryId == state.playerCountryId &&
           state.ambition == NationalAmbition.tradePower
-      ? 1.10
+      ? 1.5
       : 1.0;
 
   void addRoute(String partnerId, String channel, double coefficient) {
@@ -1676,6 +1738,7 @@ TradeBreakdown tradeBreakdown(WorldState state, String countryId) {
     final potential =
         volume *
         coefficient *
+        _tradeGravity(state, countryId, partnerId) *
         resourceComplementarity(countryId, partnerId, state: state) *
         tradePowerMultiplier;
     final reason = _tradeBlockReason(state, countryId, partnerId);
@@ -1699,7 +1762,11 @@ TradeBreakdown tradeBreakdown(WorldState state, String countryId) {
       _ => null,
     };
     if (channel == null) continue;
-    addRoute(treaty.other(countryId), channel, 0.00002);
+    addRoute(
+      treaty.other(countryId),
+      channel,
+      treaty.type == TreatyType.economicUnion ? 0.004 : 0.003,
+    );
   }
 
   for (final alliance in state.alliances) {
@@ -1708,7 +1775,7 @@ TradeBreakdown tradeBreakdown(WorldState state, String countryId) {
     }
     for (final partnerId in alliance.members) {
       if (partnerId == countryId) continue;
-      addRoute(partnerId, 'Торговый союз', 0.000008);
+      addRoute(partnerId, 'Торговый союз', 0.0012);
     }
   }
   return TradeBreakdown(routes: routes);

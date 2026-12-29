@@ -90,6 +90,7 @@ class GameEvent {
     this.minCorruption,
     this.minInflation,
     this.maxInflation,
+    this.countryIds = const <String>{},
   });
 
   final String id;
@@ -129,6 +130,9 @@ class GameEvent {
   final double? minCorruption;
   final double? minInflation;
   final double? maxInflation;
+
+  /// Событие только для этих стран; пусто — для всех подходящих.
+  final Set<String> countryIds;
 }
 
 class EventTrigger {
@@ -2101,6 +2105,668 @@ const List<GameEvent> gameEvents = [
       ),
     ],
   ),
+  // Региональные колоды: климат, география и хозяйственный уклад.
+  GameEvent(
+    id: 'monsoon_asia',
+    title: 'Муссонные дожди',
+    body:
+        'Сезон муссонов выдался сильным. Урожай под угрозой, города и '
+        'дороги подтапливает, а крестьяне ждут помощи.',
+    type: 'disaster',
+    weight: 9,
+    minDay: 15,
+    continent: 'Asia',
+    choices: [
+      EventChoice(
+        label: 'Экстренные дамбы и помощь',
+        description: 'Дорого, но спасёт урожай и доверие.',
+        effects: EventEffects(
+          treasuryShare: -0.012,
+          stability: 3,
+          infrastructure: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Эвакуация по плану',
+        description: 'Без лишних трат, но потери урожая ударят по росту.',
+        effects: EventEffects(gdpShare: -0.006, stability: -1),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'sahel_drought',
+    title: 'Засуха в Сахеле',
+    body:
+        'Дождей почти не было. Пастбища высохли, скот гибнет, а беженцы '
+        'тянутся к городам.',
+    type: 'disaster',
+    weight: 9,
+    minDay: 15,
+    continent: 'Africa',
+    choices: [
+      EventChoice(
+        label: 'Гуманитарная программа',
+        description: 'Помощь спасёт людей, но обойдётся казне.',
+        effects: EventEffects(
+          treasuryShare: -0.015,
+          stability: 3,
+          legitimacy: 2,
+        ),
+      ),
+      EventChoice(
+        label: 'Ограничить расходы',
+        description: 'Бюджет сохранён, недовольство растёт.',
+        effects: EventEffects(stability: -5, legitimacy: -2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'amazon_fire',
+    title: 'Пожары в Амазонии',
+    body:
+        'Леса горят, дым виден из космоса. Международное сообщество '
+        'требует действий, а фермеры — земли.',
+    type: 'economy',
+    weight: 8,
+    minDay: 20,
+    continent: 'South America',
+    choices: [
+      EventChoice(
+        label: 'Ввести мораторий на вырубку',
+        description: 'Экология и репутация важнее быстрых денег.',
+        effects: EventEffects(
+          gdpShare: -0.004,
+          legitimacy: 2,
+          relationDelta: 4,
+        ),
+      ),
+      EventChoice(
+        label: 'Разрешить освоение земель',
+        description: 'Аграрный сектор доволен, мир — нет.',
+        effects: EventEffects(
+          gdpShare: 0.004,
+          relationDelta: -5,
+          stability: -1,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'european_energy',
+    title: 'Европейский энергорынок',
+    body:
+        'Соседи обсуждают общий энергорынок. Участие даст доступ к '
+        'ресурсам, но потребует уступок по тарифам.',
+    type: 'diplomacy',
+    weight: 8,
+    minDay: 20,
+    continent: 'Europe',
+    choices: [
+      EventChoice(
+        label: 'Присоединиться к рынку',
+        description: 'Стабильные поставки и рост торговли.',
+        effects: EventEffects(
+          treasuryShare: -0.006,
+          relationDelta: 5,
+          influence: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Сохранить национальный контроль',
+        description: 'Свобода тарифов, но меньше партнёрства.',
+        effects: EventEffects(stability: 1, relationDelta: -3),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'pacific_cyclone',
+    title: 'Тропический циклон',
+    body:
+        'Циклон прошёл по островам и побережью. Порты повреждены, '
+        'связь нарушена, люди ждут восстановления.',
+    type: 'disaster',
+    weight: 9,
+    minDay: 15,
+    continent: 'Oceania',
+    choices: [
+      EventChoice(
+        label: 'Восстановить порты',
+        description: 'Дорого, но торговля и флот вернутся быстро.',
+        effects: EventEffects(
+          treasuryShare: -0.012,
+          infrastructure: 2,
+          stability: 2,
+        ),
+      ),
+      EventChoice(
+        label: 'Латать самое необходимое',
+        description: 'Экономия ценой недовольства и разрухи.',
+        effects: EventEffects(stability: -3, infrastructure: -1),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'north_american_storm',
+    title: 'Снежный шторм',
+    body:
+        'Мощный шторм обрушился на восточное побережье. Энергосети '
+        'перегружены, транспорт встал.',
+    type: 'disaster',
+    weight: 8,
+    minDay: 15,
+    continent: 'North America',
+    choices: [
+      EventChoice(
+        label: 'Модернизировать сети',
+        description: 'Инвестиции в устойчивость инфраструктуры.',
+        effects: EventEffects(
+          treasuryShare: -0.01,
+          infrastructure: 2,
+          stability: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Переждать шторм',
+        description: 'Без трат, но потери бизнеса и доверия.',
+        effects: EventEffects(gdpShare: -0.004, stability: -2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'arctic_shipping',
+    title: 'Арктический маршрут',
+    body:
+        'Лёд отступил, и северный морской путь открылся раньше обычного. '
+        'Порты и флот претендуют на новые маршруты.',
+    type: 'economy',
+    weight: 7,
+    minDay: 30,
+    continent: 'Europe',
+    choices: [
+      EventChoice(
+        label: 'Развивать северные порты',
+        description: 'Долгая ставка на торговлю и логистику.',
+        effects: EventEffects(
+          treasuryShare: -0.01,
+          gdpShare: 0.004,
+          influence: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Ограничить маршрут',
+        description: 'Экология и контроль важнее выгоды.',
+        effects: EventEffects(stability: 2, relationDelta: -2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'andes_earthquake',
+    title: 'Землетрясение в Андах',
+    body:
+        'Подземные толчки разрушили города и шахты. Спасатели просят '
+        'военных и технику.',
+    type: 'disaster',
+    weight: 8,
+    minDay: 20,
+    continent: 'South America',
+    choices: [
+      EventChoice(
+        label: 'Крупная спасательная операция',
+        description: 'Спасённые жизни и восстановление ценой бюджета.',
+        effects: EventEffects(
+          treasuryShare: -0.014,
+          stability: 3,
+          infrastructure: -1,
+        ),
+      ),
+      EventChoice(
+        label: 'Локальные меры',
+        description: 'Экономия, но пострадавшие регионы в горечи.',
+        effects: EventEffects(stability: -3, gdpShare: -0.004),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'siberian_wildfire',
+    title: 'Лесные пожары в Сибири',
+    body:
+        'Тайга горит на огромной площади. Дым доходит до городов, '
+        'а экологи требуют решительных мер.',
+    type: 'disaster',
+    weight: 8,
+    minDay: 25,
+    continent: 'Asia',
+    choices: [
+      EventChoice(
+        label: 'Бросить армию и авиацию на тушение',
+        description: 'Дорого, но остановит огонь.',
+        effects: EventEffects(
+          treasuryShare: -0.012,
+          stability: 2,
+          infrastructure: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Позволить гореть естественно',
+        description: 'Экономия, но удар по здоровью и репутации.',
+        effects: EventEffects(stability: -3, relationDelta: -3),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'gulf_investment',
+    title: 'Инвестиционный фонд Залива',
+    body:
+        'Фонды региона ищут проекты. Их деньги помогут бюджету, но '
+        'придут с условиями и влиянием.',
+    type: 'economy',
+    weight: 7,
+    minDay: 30,
+    continent: 'Asia',
+    choices: [
+      EventChoice(
+        label: 'Принять инвестиции',
+        description: 'Деньги в казну и экономику, но меньше свободы.',
+        effects: EventEffects(
+          treasuryShare: 0.012,
+          gdpShare: 0.004,
+          influence: -1,
+        ),
+      ),
+      EventChoice(
+        label: 'Отказаться от условий',
+        description: 'Суверенитет важнее быстрых денег.',
+        effects: EventEffects(stability: 1, legitimacy: 1),
+      ),
+    ],
+  ),
+  // Страновые события: узнаваемые развилки конкретных государств.
+  GameEvent(
+    id: 'japan_aging',
+    title: 'Старение населения Японии',
+    body:
+        'Рабочая сила сокращается, а пенсионная нагрузка растёт. '
+        'Правительство выбирает между роботами и миграцией.',
+    type: 'economy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'JPN'},
+    choices: [
+      EventChoice(
+        label: 'Роботизация и технологии',
+        description: 'Долгая ставка на науку и автоматизацию.',
+        effects: EventEffects(
+          treasuryShare: -0.008,
+          gdpShare: 0.004,
+          infrastructure: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Открыть рынок труда',
+        description: 'Мигранты поддержат экономику, но общество спорит.',
+        effects: EventEffects(gdpShare: 0.006, stability: -3),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'german_industry',
+    title: 'Энергоёмкость немецкой промышленности',
+    body:
+        'Заводы жалуются на дорогую энергию. Профсоюзы требуют '
+        'поддержки, экологи — ускоренного перехода.',
+    type: 'economy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'DEU'},
+    choices: [
+      EventChoice(
+        label: 'Субсидии заводам',
+        description: 'Сохранить рабочие места ценой бюджета.',
+        effects: EventEffects(
+          treasuryShare: -0.01,
+          stability: 3,
+          gdpShare: 0.002,
+        ),
+      ),
+      EventChoice(
+        label: 'Ускорить зелёный переход',
+        description: 'Болезненно сейчас, выгодно потом.',
+        effects: EventEffects(stability: -2, infrastructure: 2),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'us_infrastructure',
+    title: 'Инфраструктурный пакет США',
+    body:
+        'Конгресс спорит о масштабной программе мостов, дорог и сетей. '
+        'Цена вопроса — триллионы и репутация власти.',
+    type: 'economy',
+    weight: 10,
+    minDay: 25,
+    countryIds: {'USA'},
+    choices: [
+      EventChoice(
+        label: 'Принять пакет',
+        description: 'Рост и рабочие места, но глубже долг.',
+        effects: EventEffects(
+          gdpShare: 0.006,
+          infrastructure: 3,
+          debtShare: 0.02,
+        ),
+      ),
+      EventChoice(
+        label: 'Сократить программу',
+        description: 'Меньше долга, но старые мосты и пробки.',
+        effects: EventEffects(stability: -2, infrastructure: 1),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'india_reform',
+    title: 'Реформа рынка труда Индии',
+    body:
+        'Молодая рабочая сила ищет формальные рабочие места. '
+        'Бизнес и профсоюзы спорят о новом законе.',
+    type: 'politics',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'IND'},
+    choices: [
+      EventChoice(
+        label: 'Гибкий рынок труда',
+        description: 'Инвестиции и рост, но недовольство работников.',
+        effects: EventEffects(
+          gdpShare: 0.005,
+          stability: -2,
+          influence: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Защитить работников',
+        description: 'Стабильность сейчас, меньше инвестиций.',
+        effects: EventEffects(stability: 3, gdpShare: -0.002),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'brazil_agriculture',
+    title: 'Урожай Бразилии',
+    body:
+        'Мировые цены на продовольствие высоки. Экспортёры хотят '
+        'расширять поля, но леса и климат против.',
+    type: 'economy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'BRA'},
+    choices: [
+      EventChoice(
+        label: 'Расширить экспорт',
+        description: 'Деньги в казну ценой экологии.',
+        effects: EventEffects(
+          treasuryShare: 0.01,
+          relationDelta: -3,
+          gdpShare: 0.003,
+        ),
+      ),
+      EventChoice(
+        label: 'Устойчивое земледелие',
+        description: 'Дороже, но надёжнее в долгую.',
+        effects: EventEffects(
+          treasuryShare: -0.004,
+          legitimacy: 2,
+          relationDelta: 3,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'south_africa_power',
+    title: 'Энергосети ЮАР',
+    body:
+        'Отключения света бьют по заводам и шахтам. Компании требуют '
+        'разрешить частную генерацию.',
+    type: 'economy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'ZAF'},
+    choices: [
+      EventChoice(
+        label: 'Разрешить частных производителей',
+        description: 'Свет и инвестиции, но государственная монополия слабеет.',
+        effects: EventEffects(
+          gdpShare: 0.005,
+          infrastructure: 2,
+          eliteSupport: -3,
+        ),
+      ),
+      EventChoice(
+        label: 'Ремонтировать госкомпанию',
+        description: 'Дорого и медленно, зато без потери контроля.',
+        effects: EventEffects(
+          treasuryShare: -0.012,
+          infrastructure: 1,
+          stability: 1,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'turkey_straits',
+    title: 'Проливы Турции',
+    body:
+        'Торговые суда стоят у Босфора из-за споров о проходе. '
+        'Анкара взвешивает доходы от транзита и безопасность.',
+    type: 'diplomacy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'TUR'},
+    choices: [
+      EventChoice(
+        label: 'Открыть проливы для торговли',
+        description: 'Доходы и партнёры, но меньше контроля.',
+        effects: EventEffects(
+          treasuryShare: 0.008,
+          relationDelta: 4,
+          influence: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Усилить контроль',
+        description: 'Безопасность важнее транзитных сборов.',
+        effects: EventEffects(stability: 2, relationDelta: -4),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'saudi_oil_supply',
+    title: 'Политика добычи Саудовской Аравии',
+    body:
+        'Эр-Рияд выбирает: удерживать цены сокращением добычи или '
+        'занять долю рынка объёмами.',
+    type: 'economy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'SAU'},
+    choices: [
+      EventChoice(
+        label: 'Сократить добычу',
+        description: 'Выше цены и доходы, но меньше объёма.',
+        effects: EventEffects(treasuryShare: 0.01, gdpShare: 0.002),
+      ),
+      EventChoice(
+        label: 'Увеличить добычу',
+        description: 'Больше продаж, ниже цены и влияние на рынок.',
+        effects: EventEffects(treasuryShare: 0.006, influence: 1),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'ukraine_grain',
+    title: 'Зерновой коридор Украины',
+    body:
+        'Урожай собран, но вывоз зависит от безопасности портов и '
+        'договорённостей с партнёрами.',
+    type: 'economy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'UKR'},
+    choices: [
+      EventChoice(
+        label: 'Гарантировать морской коридор',
+        description: 'Экспорт и деньги, но нужна внешняя поддержка.',
+        effects: EventEffects(
+          treasuryShare: 0.01,
+          relationDelta: 5,
+          influence: -1,
+        ),
+      ),
+      EventChoice(
+        label: 'Вывозить по суше',
+        description: 'Дороже и медленнее, зато надёжнее под огнём.',
+        effects: EventEffects(
+          treasuryShare: 0.004,
+          infrastructure: 1,
+          stability: 1,
+        ),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'nigeria_oil',
+    title: 'Нефть и регионы Нигерии',
+    body:
+        'Доходы от нефти делятся неравномерно. Южные штаты требуют '
+        'больше, а повстанцы угрожают терминалам.',
+    type: 'politics',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'NGA'},
+    choices: [
+      EventChoice(
+        label: 'Увеличить долю регионов',
+        description: 'Мир на юге ценой меньшего федерального бюджета.',
+        effects: EventEffects(
+          treasuryShare: -0.008,
+          stability: 4,
+          legitimacy: 2,
+        ),
+      ),
+      EventChoice(
+        label: 'Сохранить централизацию',
+        description: 'Деньги в центре, напряжение на местах.',
+        effects: EventEffects(stability: -3, treasuryShare: 0.004),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'australia_mining',
+    title: 'Горнодобывающий бум Австралии',
+    body:
+        'Спрос на металлы высок. Шахты расширяются, но регионы '
+        'жалуются на воду и инфраструктуру.',
+    type: 'economy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'AUS'},
+    choices: [
+      EventChoice(
+        label: 'Ускорить разработку',
+        description: 'Экспорт и доходы ценой экологии.',
+        effects: EventEffects(
+          treasuryShare: 0.01,
+          gdpShare: 0.004,
+          relationDelta: -2,
+        ),
+      ),
+      EventChoice(
+        label: 'Обязательные экологические стандарты',
+        description: 'Дороже для компаний, но спокойнее для регионов.',
+        effects: EventEffects(stability: 2, treasuryShare: -0.003),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'korea_semiconductors',
+    title: 'Полупроводники Кореи',
+    body:
+        'Мировой спрос на чипы растёт. Крупнейшие концерны просят '
+        'льготы и защиту от конкуренции.',
+    type: 'economy',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'KOR'},
+    choices: [
+      EventChoice(
+        label: 'Поддержать экспорт чипов',
+        description: 'Новые заводы и рост, но расходы бюджета.',
+        effects: EventEffects(
+          treasuryShare: -0.006,
+          gdpShare: 0.005,
+          infrastructure: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Сосредоточиться на фундаментальной науке',
+        description: 'Долгосрочно сильнее, быстрой прибыли нет.',
+        effects: EventEffects(gdpShare: 0.002, infrastructure: 1),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'indonesia_capital',
+    title: 'Перенос столицы Индонезии',
+    body:
+        'Джакарта уходит под воду. Проект новой столицы требует '
+        'огромных денег и переселения чиновников.',
+    type: 'politics',
+    weight: 10,
+    minDay: 25,
+    countryIds: {'IDN'},
+    choices: [
+      EventChoice(
+        label: 'Продолжить строительство',
+        description: 'Долгий проект, но шанс разгрузить Джакарту.',
+        effects: EventEffects(
+          treasuryShare: -0.01,
+          infrastructure: 3,
+          debtShare: 0.01,
+        ),
+      ),
+      EventChoice(
+        label: 'Заморозить проект',
+        description: 'Деньги остаются в бюджете, проблема — нет.',
+        effects: EventEffects(stability: -2, gdpShare: 0.002),
+      ),
+    ],
+  ),
+  GameEvent(
+    id: 'canada_housing',
+    title: 'Жилищный кризис Канады',
+    body:
+        'Цены на жильё растут быстрее доходов. Молодёжь требует '
+        'строить больше, а муниципалитеты — денег.',
+    type: 'politics',
+    weight: 10,
+    minDay: 20,
+    countryIds: {'CAN'},
+    choices: [
+      EventChoice(
+        label: 'Массовое строительство',
+        description: 'Дорого, но решает жилищный кризис.',
+        effects: EventEffects(
+          treasuryShare: -0.008,
+          stability: 3,
+          infrastructure: 1,
+        ),
+      ),
+      EventChoice(
+        label: 'Ограничить спекуляции',
+        description: 'Рынок охладеет, но инвесторы недовольны.',
+        effects: EventEffects(stability: 1, gdpShare: -0.003),
+      ),
+    ],
+  ),
 ];
 
 class ChainStage {
@@ -2521,8 +3187,18 @@ List<GameEvent> eligibleEvents(WorldState state, String countryId) {
   return gameEvents
       .where((event) {
         if (state.day < event.minDay) return false;
+        if (event.countryIds.isNotEmpty &&
+            !event.countryIds.contains(countryId)) {
+          return false;
+        }
         if (event.requiresWar && !atWar) return false;
         if (event.requiresPeace && atWar) return false;
+        // Событие про соседа не должно выпадать стране без соседей:
+        // иначе эффект уходит в пустоту.
+        if (event.targetNeighbor &&
+            _randomNeighbor(state, countryId).isEmpty) {
+          return false;
+        }
         if (event.continent.isNotEmpty &&
             country.continent != event.continent) {
           return false;
@@ -2906,8 +3582,15 @@ EventTrigger? pickEventFor(WorldState state, String countryId) {
   final eligible = eligibleEvents(state, countryId);
   if (eligible.isEmpty) return null;
   final recent = state.recentEvents.toSet();
+  // Память о событиях постраничная: ключ «страна|событие», поэтому событие
+  // у другой страны больше не блокирует его же у игрока. Старые ключи
+  // без страны тоже учитываются для совместимости.
   final fresh = eligible
-      .where((event) => !recent.contains(event.id))
+      .where(
+        (event) =>
+            !recent.contains('$countryId|${event.id}') &&
+            !recent.contains(event.id),
+      )
       .toList(growable: false);
   final pool = fresh.isEmpty ? eligible : fresh;
   final totalWeight = pool.fold<int>(0, (sum, event) => sum + event.weight);
@@ -3020,10 +3703,11 @@ WorldState resolveEvent(WorldState state, int choiceIndex) {
       index,
     );
   }
+  final key = '${state.playerCountryId}|${event.id}';
   final recent = [
-    event.id,
-    ...state.recentEvents.where((id) => id != event.id),
-  ].take(8).toList(growable: false);
+    key,
+    ...state.recentEvents.where((id) => id != key && id != event.id),
+  ].take(80).toList(growable: false);
   next = next.copyWith(clearPendingEvent: true, recentEvents: recent);
   return _withNews(
     next,
@@ -3042,6 +3726,13 @@ const double _eventTreasuryScale = 0.18;
 
 /// Доля изменения ВВП от события, которая реально применяется.
 const double _eventGdpScale = 0.35;
+
+/// Фактическое изменение ВВП от события (доля), уже с учётом масштаба.
+///
+/// Используется и симуляцией, и интерфейсом, чтобы игрок видел реальные
+/// цифры, а не исходные коэффициенты контента.
+double eventGdpDeltaShare(EventEffects effects) =>
+    effects.gdpShare * _eventGdpScale;
 
 /// Фактическое изменение казны от события.
 ///
@@ -3080,7 +3771,7 @@ WorldState applyEventChoice(
   final updated = country.copyWith(
     treasury: treasury,
     debt: math.max(0.0, debt),
-    gdp: math.max(0.1, country.gdp * (1 + effects.gdpShare * _eventGdpScale)),
+    gdp: math.max(0.1, country.gdp * (1 + eventGdpDeltaShare(effects))),
     stability: (country.stability + effects.stability).clamp(0.0, 100.0),
     legitimacy: (country.legitimacy + effects.legitimacy).clamp(0.0, 100.0),
     corruption: (country.corruption + effects.corruption).clamp(0.0, 100.0),
@@ -3105,7 +3796,7 @@ WorldState applyEventChoice(
 
   final regions = <String, RegionState>{...state.regions};
   if (effects.gdpShare != 0) {
-    final factor = 1 + effects.gdpShare * _eventGdpScale;
+    final factor = 1 + eventGdpDeltaShare(effects);
     for (final entry in state.regions.entries) {
       if (entry.value.ownerId != countryId) continue;
       regions[entry.key] = entry.value.copyWith(

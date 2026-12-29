@@ -67,7 +67,7 @@ class _EventDialog extends StatelessWidget {
           Icon(
             _eventIcon(event.type),
             size: 22,
-            color: const Color(0xFF3D5AFE),
+            color: AppColors.primary,
           ),
           const SizedBox(width: 10),
           Expanded(child: Text(event.title)),
@@ -82,8 +82,8 @@ class _EventDialog extends StatelessWidget {
               Text(
                 'Цепочка: ${chain!.title}'
                 '${stageIndex == null ? '' : ' · этап ${stageIndex! + 1}'}',
-                style: const TextStyle(
-                  color: Color(0xFFB26A00),
+                style: TextStyle(
+                  color: AppColors.warning,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -96,7 +96,7 @@ class _EventDialog extends StatelessWidget {
               Text(
                 'Связанная страна: ${target.name}',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.5),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                 ),
               ),
@@ -156,7 +156,7 @@ class _ChoiceCard extends StatelessWidget {
             Text(
               choice.description,
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.6),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 12,
                 height: 1.35,
               ),
@@ -165,7 +165,7 @@ class _ChoiceCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 effects,
-                style: const TextStyle(color: Color(0xFFB26A00), fontSize: 11),
+                style: TextStyle(color: AppColors.warning, fontSize: 11),
               ),
             ],
           ],
@@ -196,9 +196,10 @@ String _effectSummary(sim.EventEffects effects, sim.CountryState country) {
       'казна ${treasuryDelta > 0 ? '+' : ''}${formatMoney(treasuryDelta)}',
     );
   }
-  if (effects.gdpShare != 0) {
-    final pct = (effects.gdpShare * 100).toStringAsFixed(1);
-    parts.add('ВВП ${effects.gdpShare > 0 ? '+' : ''}$pct%');
+  final gdpDelta = sim.eventGdpDeltaShare(effects);
+  if (gdpDelta != 0) {
+    final pct = (gdpDelta * 100).toStringAsFixed(2);
+    parts.add('ВВП ${gdpDelta > 0 ? '+' : ''}$pct%');
   }
   if (effects.debtShare != 0) {
     parts.add('долг ${(effects.debtShare * 100).toStringAsFixed(1)}% ВВП');
@@ -209,6 +210,42 @@ String _effectSummary(sim.EventEffects effects, sim.CountryState country) {
       '${effects.stability.toStringAsFixed(0)}',
     );
   }
+  if (effects.legitimacy != 0) {
+    parts.add(
+      'легитимность ${effects.legitimacy > 0 ? '+' : ''}'
+      '${effects.legitimacy.toStringAsFixed(0)}',
+    );
+  }
+  if (effects.corruption != 0) {
+    parts.add(
+      'коррупция ${effects.corruption > 0 ? '+' : ''}'
+      '${effects.corruption.toStringAsFixed(0)}',
+    );
+  }
+  if (effects.eliteSupport != 0) {
+    parts.add(
+      'элиты ${effects.eliteSupport > 0 ? '+' : ''}'
+      '${effects.eliteSupport.toStringAsFixed(0)}',
+    );
+  }
+  if (effects.infrastructure != 0) {
+    parts.add(
+      'инфраструктура ${effects.infrastructure > 0 ? '+' : ''}'
+      '${effects.infrastructure.toStringAsFixed(0)}',
+    );
+  }
+  void addShare(String label, double value) {
+    if (value == 0) return;
+    parts.add(
+      '$label ${value > 0 ? '+' : ''}${(value * 100).toStringAsFixed(1)} п.п.',
+    );
+  }
+
+  addShare('налог', effects.taxRate);
+  addShare('военные расходы', effects.militaryShare);
+  addShare('соцрасходы', effects.socialShare);
+  addShare('разведка', effects.intelShare);
+  addShare('инфраструктура (бюджет)', effects.infraShare);
   if (effects.armyShare != 0) {
     parts.add(
       'армия ${effects.armyShare > 0 ? '+' : ''}'

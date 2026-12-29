@@ -14,11 +14,15 @@ class DiplomacyOverviewSheet extends StatefulWidget {
     required this.controller,
     this.onCountryTap,
     this.initialTab = 0,
+    this.embedded = false,
   });
 
   final GameController controller;
   final ValueChanged<String>? onCountryTap;
   final int initialTab;
+
+  /// Встроенная сводка внутри дипломатического стола: без своей шапки.
+  final bool embedded;
 
   @override
   State<DiplomacyOverviewSheet> createState() => _DiplomacyOverviewSheetState();
@@ -38,26 +42,24 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      heightFactor: 1.0,
-      widthFactor: 1.0,
-      child: Container(
-        decoration: BoxDecoration(color: AppColors.surface),
-        child: SafeArea(
-          top: true,
-          child: ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) {
-              final state = controller.state;
-              final playerId = state.playerCountryId;
-              final treaties = sim.activeTreatiesOf(state, playerId);
-              final mySanctions = sim.sanctionsBy(state, playerId);
-              final against = sim.sanctionsAgainst(state, playerId);
-              final myEmbargoes = controller.myEmbargoes;
-              final embargoesAgainst = controller.embargoesAgainstPlayer;
+    final content = Container(
+      decoration: BoxDecoration(color: AppColors.surface),
+      child: SafeArea(
+        top: !widget.embedded,
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final state = controller.state;
+            final playerId = state.playerCountryId;
+            final treaties = sim.activeTreatiesOf(state, playerId);
+            final mySanctions = sim.sanctionsBy(state, playerId);
+            final against = sim.sanctionsAgainst(state, playerId);
+            final myEmbargoes = controller.myEmbargoes;
+            final embargoesAgainst = controller.embargoesAgainstPlayer;
 
-              return Column(
-                children: [
+            return Column(
+              children: [
+                if (!widget.embedded)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
                     child: Column(
@@ -86,9 +88,9 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
                               ),
                             ),
                             Text(
-                              'Влияние: ${state.influence} / ${sim.WorldState.maxInfluence}',
+                              'Очки влияния: ${state.influence} / ${sim.WorldState.maxInfluence}',
                               style: TextStyle(
-                                color: AppColors.text.withValues(alpha: 0.55),
+                                color: AppColors.text.withValues(alpha: 0.72),
                                 fontSize: 12,
                               ),
                             ),
@@ -145,7 +147,7 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
                                       subtitle:
                                           '${state.countries[treaty.other(playerId)]?.name ?? treaty.other(playerId)} · '
                                           '${_expiry(treaty.expiresDay)}',
-                                      color: const Color(0xFF1E8E5A),
+                                      color: AppColors.positive,
                                       onTap: onCountryTap == null
                                           ? null
                                           : () => onCountryTap!(
@@ -170,7 +172,7 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
                                           'Против ${state.countries[sanction.targetId]?.name ?? sanction.targetId}',
                                       subtitle:
                                           '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
-                                      color: const Color(0xFFB26A00),
+                                      color: AppColors.warning,
                                       onTap: onCountryTap == null
                                           ? null
                                           : () => onCountryTap!(
@@ -195,7 +197,7 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
                                           'От ${state.countries[sanction.senderId]?.name ?? sanction.senderId}',
                                       subtitle:
                                           '−${sanction.severity}% роста ВВП · ${_expiry(sanction.expiresDay)}',
-                                      color: const Color(0xFFC0392B),
+                                      color: AppColors.danger,
                                       onTap: onCountryTap == null
                                           ? null
                                           : () => onCountryTap!(
@@ -219,7 +221,7 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
                                       subtitle:
                                           '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
                                           '${_expiry(embargo.expiresDay)}',
-                                      color: const Color(0xFFB26A00),
+                                      color: AppColors.warning,
                                     ),
                                     const SizedBox(height: 8),
                                   ],
@@ -240,7 +242,7 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
                                       subtitle:
                                           '${embargo.resources.map((kind) => kind.label.toLowerCase()).join(', ')} · '
                                           '${_expiry(embargo.expiresDay)}',
-                                      color: const Color(0xFFC0392B),
+                                      color: AppColors.danger,
                                     ),
                                     const SizedBox(height: 8),
                                   ],
@@ -253,7 +255,12 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
             },
           ),
         ),
-      ),
+      );
+    if (widget.embedded) return content;
+    return FractionallySizedBox(
+      heightFactor: 1.0,
+      widthFactor: 1.0,
+      child: content,
     );
   }
 
@@ -276,7 +283,7 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.14),
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -310,8 +317,8 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
                         minHeight: 5,
                         backgroundColor: AppColors.text.withValues(alpha: 0.08),
                         color: entry.relation >= 0
-                            ? const Color(0xFF1E8E5A)
-                            : const Color(0xFFC0392B),
+                            ? AppColors.positive
+                            : AppColors.danger,
                       ),
                     ),
                   ),
@@ -323,8 +330,8 @@ class _DiplomacyOverviewSheetState extends State<DiplomacyOverviewSheet> {
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         color: entry.relation >= 0
-                            ? const Color(0xFF1E8E5A)
-                            : const Color(0xFFC0392B),
+                            ? AppColors.positive
+                            : AppColors.danger,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -393,7 +400,7 @@ class _DiplomacyRow extends StatelessWidget {
                 Text(
                   subtitle,
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -404,7 +411,7 @@ class _DiplomacyRow extends StatelessWidget {
             Icon(
               Icons.chevron_right,
               size: 18,
-              color: AppColors.text.withValues(alpha: 0.35),
+              color: AppColors.text.withValues(alpha: 0.72),
             ),
         ],
       ),
@@ -434,7 +441,7 @@ class _EmptyRow extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          color: AppColors.text.withValues(alpha: 0.45),
+          color: AppColors.text.withValues(alpha: 0.72),
           fontSize: 12,
         ),
       ),

@@ -168,6 +168,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Всеобщая мобилизация'));
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Мобилизовать'));
+    await tester.pumpAndSettle();
 
     expect(controller.state.player.army, greaterThan(armyBefore));
     expect(controller.state.player.mobilization, sim.MobilizationLevel.full);
@@ -180,6 +182,33 @@ void main() {
 
     expect(controller.state.player.mobilization, sim.MobilizationLevel.none);
     expect(controller.state.player.army, closeTo(armyBefore, 0.001));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('штаб войны открывается на 640×360 без переполнения', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final controller = GameController(warState());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF6C8CFF),
+            brightness: Brightness.dark,
+          ),
+        ),
+        home: Scaffold(body: WarSheet(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Обзор мира'), findsOneWidget);
+    expect(find.textContaining('Военный счёт'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

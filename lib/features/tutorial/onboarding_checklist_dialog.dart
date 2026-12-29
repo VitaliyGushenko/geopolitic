@@ -41,6 +41,13 @@ const List<_OnboardingStepView> _steps = [
         'Улучшение отношений тратит 1 влияние и деньги из казны.',
   ),
   _OnboardingStepView(
+    id: 'onboarding-trade',
+    title: 'Заключить договор или сделку',
+    body:
+        'Торговый договор, пакт или переговоры дают доход и союзников. '
+        'Следи за факторами сделки перед отправкой.',
+  ),
+  _OnboardingStepView(
     id: 'onboarding-army',
     title: 'Перебросить гарнизон или сформировать фронт',
     body: 'Выбери свой регион на карте и отдай приказ войскам.',
@@ -49,6 +56,13 @@ const List<_OnboardingStepView> _steps = [
     id: 'onboarding-inbox',
     title: 'Ответить на письмо или событие',
     body: 'Решения ждут во входящих и в событиях дня.',
+  ),
+  _OnboardingStepView(
+    id: 'onboarding-reforms',
+    title: 'Провести политическое действие',
+    body:
+        'Реформа, чистка или диалог в разделе «Политика» меняют '
+        'легитимность, элиты и стабильность.',
   ),
   _OnboardingStepView(
     id: 'onboarding-day',
@@ -75,9 +89,9 @@ class _OnboardingChecklistDialog extends StatelessWidget {
               const SizedBox(width: 10),
               const Expanded(child: Text('Чек-лист первой недели')),
               Text(
-                '$done/5',
+                '$done/${_steps.length}',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.65),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
@@ -109,7 +123,7 @@ class _OnboardingChecklistDialog extends StatelessWidget {
                     'Шаги отмечаются автоматически. Чек-лист не ограничивает '
                     'игру: его можно проходить в любом порядке.',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.65),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 12,
                       height: 1.35,
                     ),
@@ -147,7 +161,7 @@ class _StepTile extends StatelessWidget {
             done ? Icons.check_circle : Icons.radio_button_unchecked,
             color: done
                 ? AppColors.positive
-                : AppColors.text.withValues(alpha: 0.4),
+                : AppColors.text.withValues(alpha: 0.72),
             size: 22,
           ),
           const SizedBox(width: 10),
@@ -161,7 +175,7 @@ class _StepTile extends StatelessWidget {
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: done
-                        ? AppColors.text.withValues(alpha: 0.65)
+                        ? AppColors.text.withValues(alpha: 0.72)
                         : AppColors.text,
                   ),
                 ),
@@ -169,7 +183,7 @@ class _StepTile extends StatelessWidget {
                 Text(
                   step.body,
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.65),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 12,
                     height: 1.3,
                   ),

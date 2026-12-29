@@ -977,7 +977,7 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         : null,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
+                      minimumSize: const Size(44, 44),
                       textStyle: const TextStyle(fontSize: 11),
                     ),
                     child: Text('Предложить · ${type.influenceCost} влияние'),
@@ -993,10 +993,9 @@ class _ForeignCountrySheetState extends State<ForeignCountrySheet> {
                         )
                       : null,
                   icon: const Icon(Icons.volunteer_activism, size: 16),
-                  visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints(
-                    minWidth: 34,
-                    minHeight: 34,
+                    minWidth: 44,
+                    minHeight: 44,
                   ),
                 ),
               ],

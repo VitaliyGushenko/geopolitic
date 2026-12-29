@@ -80,60 +80,231 @@ GovernmentType governmentFor(String countryId) {
   return GovernmentType.hybrid;
 }
 
-const List<String> _leaderFirstNames = [
-  'Александр',
-  'Мария',
-  'Виктор',
-  'Елена',
-  'Даниэль',
-  'Анна',
-  'Томас',
-  'София',
-  'Игорь',
-  'Клара',
-  'Рафаэль',
-  'Нина',
-  'Пётр',
-  'Лейла',
-  'Марк',
-  'Аида',
-  'Юрий',
-  'Инес',
-  'Хасан',
-  'Ольга',
-];
+/// Пул имён, фамилий и названий партий для культурно-географического региона.
+class _NamePool {
+  const _NamePool({
+    required this.firstNames,
+    required this.lastNames,
+    required this.parties,
+  });
 
-const List<String> _leaderLastNames = [
-  'Морозов',
-  'Линд',
-  'Волков',
-  'Сафина',
-  'Корн',
-  'Берг',
-  'Наварро',
-  'Хан',
-  'Соколов',
-  'Дюваль',
-  'Ортега',
-  'Иванова',
-  'Ким',
-  'Ахмед',
-  'Штерн',
-  'Рашид',
-  'Лебедев',
-  'Коста',
-  'Мансур',
-  'Ковач',
-];
+  final List<String> firstNames;
+  final List<String> lastNames;
+  final List<String> parties;
+}
 
-const List<String> _leaderParties = [
-  'Партия власти',
-  'Национальное единство',
-  'Реформаторский блок',
-  'Народное движение',
-  'Технократический альянс',
-  'Партия порядка',
-];
+const _NamePool _defaultPool = _NamePool(
+  firstNames: [
+    'Александр', 'Мария', 'Виктор', 'Елена', 'Даниэль', 'Анна', 'Томас',
+    'София', 'Игорь', 'Клара', 'Рафаэль', 'Нина', 'Пётр', 'Лейла', 'Марк',
+    'Аида', 'Юрий', 'Инес', 'Хасан', 'Ольга',
+  ],
+  lastNames: [
+    'Морозов', 'Линд', 'Волков', 'Сафина', 'Корн', 'Берг', 'Наварро', 'Хан',
+    'Соколов', 'Дюваль', 'Ортега', 'Иванова', 'Ким', 'Ахмед', 'Штерн',
+    'Рашид', 'Лебедев', 'Коста', 'Мансур', 'Ковач',
+  ],
+  parties: [
+    'Партия власти', 'Национальное единство', 'Реформаторский блок',
+    'Народное движение', 'Технократический альянс', 'Партия порядка',
+  ],
+);
+
+const _NamePool _eastSlavicPool = _NamePool(
+  firstNames: [
+    'Александр', 'Мария', 'Виктор', 'Елена', 'Игорь', 'Ольга', 'Пётр',
+    'Нина', 'Юрий', 'Анна', 'Сергей', 'Татьяна', 'Дмитрий', 'Ирина',
+  ],
+  lastNames: [
+    'Морозов', 'Волков', 'Соколов', 'Лебедев', 'Смирнова', 'Кузнецов',
+    'Орлова', 'Попов', 'Новикова', 'Васильев', 'Ковалёв', 'Зайцева',
+  ],
+  parties: [
+    'Партия власти', 'Народное движение', 'Партия порядка',
+    'Реформаторский блок', 'Патриотический союз', 'Гражданская платформа',
+  ],
+);
+
+const _NamePool _europePool = _NamePool(
+  firstNames: [
+    'Лукас', 'София', 'Томас', 'Клара', 'Даниэль', 'Анна', 'Марко',
+    'Елена', 'Эрик', 'Ингрид', 'Маттео', 'Кьяра', 'Ян', 'Петра', 'Луи',
+    'Камилла',
+  ],
+  lastNames: [
+    'Линд', 'Берг', 'Корн', 'Штерн', 'Дюваль', 'Вебер', 'Росси', 'Новак',
+    'Келлер', 'Ларсен', 'Моро', 'Ковач', 'Хансен', 'Павлов', 'Силва',
+  ],
+  parties: [
+    'Народная партия', 'Социал-демократы', 'Либеральный блок', 'Зелёные',
+    'Консервативный альянс', 'Реформисты',
+  ],
+);
+
+const _NamePool _anglospherePool = _NamePool(
+  firstNames: [
+    'Джеймс', 'Эмили', 'Томас', 'Сара', 'Дэниел', 'Клэр', 'Майкл',
+    'Оливия', 'Дэвид', 'Грейс', 'Уильям', 'Ханна',
+  ],
+  lastNames: [
+    'Картер', 'Беннетт', 'Харпер', 'Коллинз', 'Райт', 'Доусон', 'Хьюз',
+    'Паркер', 'Рид', 'Уолш', 'Митчелл', 'Фостер',
+  ],
+  parties: [
+    'Национальная партия', 'Лейбористы', 'Либералы', 'Консерваторы',
+    'Зелёные', 'Гражданский союз',
+  ],
+);
+
+const _NamePool _eastAsiaPool = _NamePool(
+  firstNames: [
+    'Вэй', 'Мэй', 'Хироси', 'Юки', 'Мин-джун', 'Со-ён', 'Чэнь', 'Лина',
+    'Кэндзи', 'Айко', 'Цзян', 'Хана', 'Джун', 'Субин',
+  ],
+  lastNames: [
+    'Ли', 'Ван', 'Чжан', 'Танака', 'Сато', 'Ким', 'Пак', 'Чэнь', 'Линь',
+    'Судзуки', 'Чхве', 'Хуан', 'Ямамото', 'Чжоу',
+  ],
+  parties: [
+    'Народная партия', 'Демократический альянс', 'Партия развития',
+    'Консервативный блок', 'Реформисты', 'Партия труда',
+  ],
+);
+
+const _NamePool _southAsiaPool = _NamePool(
+  firstNames: [
+    'Арджун', 'Прия', 'Рахул', 'Ананья', 'Имран', 'Айеша', 'Викрам',
+    'Кавита', 'Тарик', 'Мира', 'Адиль', 'Снеха',
+  ],
+  lastNames: [
+    'Шарма', 'Патель', 'Сингх', 'Рахман', 'Хан', 'Айер', 'Гупта', 'Дас',
+    'Малик', 'Перера', 'Чопра', 'Наир',
+  ],
+  parties: [
+    'Национальный конгресс', 'Партия развития', 'Народный фронт',
+    'Демократический альянс', 'Партия труда', 'Региональный блок',
+  ],
+);
+
+const _NamePool _middleEastPool = _NamePool(
+  firstNames: [
+    'Хасан', 'Лейла', 'Омар', 'Аида', 'Тарик', 'Нур', 'Карим', 'Лайла',
+    'Юсуф', 'Марьям', 'Сами', 'Дария',
+  ],
+  lastNames: [
+    'Ахмед', 'Рашид', 'Мансур', 'Сафина', 'Хан', 'Хаддад', 'Насер',
+    'Карими', 'Салех', 'Азиз', 'Джафар', 'Фархад',
+  ],
+  parties: [
+    'Партия развития', 'Национальное единство', 'Партия порядка',
+    'Демократический блок', 'Партия возрождения', 'Альянс реформ',
+  ],
+);
+
+const _NamePool _africaPool = _NamePool(
+  firstNames: [
+    'Кваме', 'Амина', 'Табо', 'Зола', 'Чиди', 'Ния', 'Кофи', 'Фату',
+    'Джума', 'Линдиве', 'Муса', 'Аиша',
+  ],
+  lastNames: [
+    'Менса', 'Окафор', 'Дламини', 'Нкоси', 'Диалло', 'Траоре', 'Камау',
+    'Мванги', 'Банда', 'Туре', 'Оби', 'Мариам',
+  ],
+  parties: [
+    'Национальный союз', 'Партия развития', 'Демократический фронт',
+    'Народное движение', 'Партия труда', 'Альянс за перемены',
+  ],
+);
+
+const _NamePool _latinPool = _NamePool(
+  firstNames: [
+    'Рафаэль', 'Инес', 'Матео', 'Лусия', 'Диего', 'София', 'Лукас',
+    'Камила', 'Андрес', 'Валентина', 'Томас', 'Исабель',
+  ],
+  lastNames: [
+    'Наварро', 'Ортега', 'Коста', 'Сильва', 'Вега', 'Эррера', 'Мендоса',
+    'Рохас', 'Кастро', 'Дельгадо', 'Моралес', 'Кабрера',
+  ],
+  parties: [
+    'Народная партия', 'Демократический фронт', 'Партия труда',
+    'Либеральный альянс', 'Национальное движение', 'Альянс за перемены',
+  ],
+);
+
+const _NamePool _southeastAsiaPool = _NamePool(
+  firstNames: [
+    'Ариф', 'Дэви', 'Минь', 'Лан', 'Сомчай', 'Мали', 'Карло', 'Мария',
+    'Аун', 'Тида', 'Ризки', 'Нгуен',
+  ],
+  lastNames: [
+    'Сантосо', 'Виджая', 'Нгуен', 'Чан', 'Лим', 'Тан', 'Сантос', 'Рейес',
+    'Вин', 'Сок', 'Прато', 'Абдулла',
+  ],
+  parties: [
+    'Партия развития', 'Народный альянс', 'Демократическая партия',
+    'Партия труда', 'Национальный фронт', 'Реформисты',
+  ],
+);
+
+const Set<String> _eastSlavicIds = {'RUS', 'BLR', 'UKR'};
+
+const Set<String> _europeIds = {
+  'DEU', 'FRA', 'ITA', 'ESP', 'PRT', 'NLD', 'BEL', 'LUX', 'AUT', 'CHE',
+  'DNK', 'NOR', 'SWE', 'FIN', 'ISL', 'IRL', 'POL', 'CZE', 'SVK', 'HUN',
+  'ROU', 'BGR', 'GRC', 'HRV', 'SVN', 'SRB', 'BIH', 'MNE', 'MKD', 'ALB',
+  'EST', 'LVA', 'LTU', 'CYP', 'MLT', 'AND', 'MCO', 'SMR', 'LIE', 'KOS',
+  'MDA',
+};
+
+const Set<String> _anglosphereIds = {'USA', 'GBR', 'CAN', 'AUS', 'NZL'};
+
+const Set<String> _eastAsiaIds = {
+  'CHN', 'JPN', 'KOR', 'PRK', 'TWN', 'MNG',
+};
+
+const Set<String> _southAsiaIds = {
+  'IND', 'PAK', 'BGD', 'LKA', 'NPL', 'BTN', 'MDV', 'AFG',
+};
+
+const Set<String> _southeastAsiaIds = {
+  'IDN', 'MYS', 'SGP', 'THA', 'VNM', 'PHL', 'MMR', 'KHM', 'LAO', 'BRN',
+  'TLS',
+};
+
+const Set<String> _middleEastIds = {
+  'TUR', 'IRN', 'IRQ', 'SAU', 'ARE', 'QAT', 'KWT', 'BHR', 'OMN', 'YEM',
+  'JOR', 'LBN', 'SYR', 'ISR', 'PSX', 'AZE', 'ARM', 'GEO', 'KAZ', 'UZB',
+  'TKM', 'TJK', 'KGZ', 'DZA', 'EGY', 'LBY', 'TUN', 'MAR', 'SAH', 'MRT',
+  'SDN', 'SDS',
+};
+
+const Set<String> _africaIds = {
+  'ETH', 'ERI', 'DJI', 'SOM', 'SOL', 'KEN', 'UGA', 'TZA', 'RWA', 'BDI',
+  'COD', 'COG', 'GAB', 'GNQ', 'CMR', 'CAF', 'TCD', 'NGA', 'NER', 'BEN',
+  'TGO', 'GHA', 'CIV', 'LBR', 'SLE', 'GIN', 'GNB', 'SEN', 'GMB', 'MLI',
+  'BFA', 'CPV', 'STP', 'AGO', 'ZMB', 'MWI', 'MOZ', 'ZWE', 'BWA', 'NAM',
+  'ZAF', 'LSO', 'SWZ', 'MDG', 'COM', 'MUS', 'SYC',
+};
+
+const Set<String> _latinIds = {
+  'MEX', 'GTM', 'BLZ', 'HND', 'SLV', 'NIC', 'CRI', 'PAN', 'CUB', 'JAM',
+  'HTI', 'DOM', 'PRI', 'BHS', 'TTO', 'BRB', 'LCA', 'VCT', 'GRD', 'DMA',
+  'ATG', 'KNA', 'VEN', 'COL', 'ECU', 'PER', 'BRA', 'GUY', 'SUR', 'PRY',
+  'URY', 'ARG', 'CHL', 'BOL',
+};
+
+_NamePool _poolFor(String countryId) {
+  if (_eastSlavicIds.contains(countryId)) return _eastSlavicPool;
+  if (_europeIds.contains(countryId)) return _europePool;
+  if (_anglosphereIds.contains(countryId)) return _anglospherePool;
+  if (_eastAsiaIds.contains(countryId)) return _eastAsiaPool;
+  if (_southAsiaIds.contains(countryId)) return _southAsiaPool;
+  if (_southeastAsiaIds.contains(countryId)) return _southeastAsiaPool;
+  if (_middleEastIds.contains(countryId)) return _middleEastPool;
+  if (_africaIds.contains(countryId)) return _africaPool;
+  if (_latinIds.contains(countryId)) return _latinPool;
+  return _defaultPool;
+}
 
 int _leaderHash(String countryId, int salt) {
   var hash = salt & 0x7fffffff;
@@ -153,13 +324,14 @@ Leader leaderFor(
   Leader? previous,
 }) {
   final hash = _leaderHash(countryId, day + salt * 7919);
-  var name =
-      '${_leaderFirstNames[hash % _leaderFirstNames.length]} '
-      '${_leaderLastNames[(hash ~/ 7) % _leaderLastNames.length]}';
+  final pool = _poolFor(countryId);
+  var firstName = pool.firstNames[hash % pool.firstNames.length];
+  var lastName = pool.lastNames[(hash ~/ 7) % pool.lastNames.length];
+  var name = '$firstName $lastName';
   if (previous != null && previous.name == name) {
-    name =
-        '${_leaderFirstNames[(hash + 3) % _leaderFirstNames.length]} '
-        '${_leaderLastNames[(hash ~/ 11 + 5) % _leaderLastNames.length]}';
+    firstName = pool.firstNames[(hash + 3) % pool.firstNames.length];
+    lastName = pool.lastNames[(hash ~/ 11 + 5) % pool.lastNames.length];
+    name = '$firstName $lastName';
   }
   final trait = LeaderTrait.values[(hash ~/ 13) % LeaderTrait.values.length];
   final title = switch (government) {
@@ -176,7 +348,7 @@ Leader leaderFor(
   return Leader(
     name: name,
     title: title,
-    party: _leaderParties[(hash ~/ 17) % _leaderParties.length],
+    party: pool.parties[(hash ~/ 17) % pool.parties.length],
     trait: trait,
     sinceDay: day,
   );
@@ -357,11 +529,11 @@ double politicalActionCostFor(
   final country = state.countries[countryId];
   if (country == null) return 0;
   final share = switch (action) {
-    PoliticalAction.antiCorruption => 0.0008,
-    PoliticalAction.elitePatronage => 0.0005,
-    PoliticalAction.publicCampaign => 0.0006,
-    PoliticalAction.securityCrackdown => 0.0007,
-    PoliticalAction.welfarePackage => 0.0009,
+    PoliticalAction.antiCorruption => 0.0032,
+    PoliticalAction.elitePatronage => 0.0020,
+    PoliticalAction.publicCampaign => 0.0024,
+    PoliticalAction.securityCrackdown => 0.0028,
+    PoliticalAction.welfarePackage => 0.0036,
   };
   return math.max(0.001, country.gdp * share);
 }
@@ -393,6 +565,17 @@ PoliticalActionOutcome performPoliticalActionFor(
       message: 'Страна не найдена',
     );
   }
+  final cooldownKey = 'politics|$countryId|${action.name}';
+  final lastDay = state.warningDays[cooldownKey];
+  if (lastDay != null && state.day - lastDay < politicalActionCooldownDays) {
+    return PoliticalActionOutcome(
+      state: state,
+      ok: false,
+      message:
+          '${action.label} уже проводилась: подождите ещё '
+          '${politicalActionCooldownDays - (state.day - lastDay)} дн.',
+    );
+  }
   final cost = politicalActionCostFor(state, countryId, action);
   if (country.treasury < cost) {
     return PoliticalActionOutcome(
@@ -404,7 +587,7 @@ PoliticalActionOutcome performPoliticalActionFor(
 
   final updated = switch (action) {
     PoliticalAction.antiCorruption => country.copyWith(
-      corruption: (country.corruption - 8).clamp(0.0, 100.0),
+      corruption: (country.corruption - 5).clamp(0.0, 100.0),
       eliteSupport: (country.eliteSupport - 3).clamp(0.0, 100.0),
       legitimacy: (country.legitimacy + 2).clamp(0.0, 100.0),
       treasury: country.treasury - cost,
@@ -415,7 +598,7 @@ PoliticalActionOutcome performPoliticalActionFor(
       }),
     ),
     PoliticalAction.elitePatronage => country.copyWith(
-      eliteSupport: (country.eliteSupport + 8).clamp(0.0, 100.0),
+      eliteSupport: (country.eliteSupport + 5).clamp(0.0, 100.0),
       corruption: (country.corruption + 4).clamp(0.0, 100.0),
       legitimacy: (country.legitimacy - 1).clamp(0.0, 100.0),
       treasury: country.treasury - cost,
@@ -426,7 +609,7 @@ PoliticalActionOutcome performPoliticalActionFor(
       }),
     ),
     PoliticalAction.publicCampaign => country.copyWith(
-      legitimacy: (country.legitimacy + 5).clamp(0.0, 100.0),
+      legitimacy: (country.legitimacy + 3).clamp(0.0, 100.0),
       eliteSupport: (country.eliteSupport - 1).clamp(0.0, 100.0),
       corruption: (country.corruption - 1).clamp(0.0, 100.0),
       treasury: country.treasury - cost,
@@ -437,7 +620,7 @@ PoliticalActionOutcome performPoliticalActionFor(
       }),
     ),
     PoliticalAction.securityCrackdown => country.copyWith(
-      stability: (country.stability + 4).clamp(0.0, 100.0),
+      stability: (country.stability + 3).clamp(0.0, 100.0),
       legitimacy: (country.legitimacy - 4).clamp(0.0, 100.0),
       eliteSupport: (country.eliteSupport + 5).clamp(0.0, 100.0),
       corruption: (country.corruption + 2).clamp(0.0, 100.0),
@@ -449,8 +632,8 @@ PoliticalActionOutcome performPoliticalActionFor(
       }),
     ),
     PoliticalAction.welfarePackage => country.copyWith(
-      stability: (country.stability + 3).clamp(0.0, 100.0),
-      legitimacy: (country.legitimacy + 4).clamp(0.0, 100.0),
+      stability: (country.stability + 2).clamp(0.0, 100.0),
+      legitimacy: (country.legitimacy + 3).clamp(0.0, 100.0),
       eliteSupport: (country.eliteSupport - 2).clamp(0.0, 100.0),
       treasury: country.treasury - cost,
       factions: shiftFactions(country.factions, {
@@ -464,6 +647,7 @@ PoliticalActionOutcome performPoliticalActionFor(
 
   var next = state.copyWith(
     countries: {...state.countries, countryId: updated},
+    warningDays: {...state.warningDays, cooldownKey: state.day},
   );
   if (withNews) {
     next = next.copyWith(
@@ -489,6 +673,7 @@ PoliticalActionOutcome performPoliticalActionFor(
 }
 
 const int politicalCrisisCooldownDays = 180;
+const int politicalActionCooldownDays = 30;
 const int politicalCrisisEscalationDays = 7;
 const int politicalCrisisDurationDays = 21;
 

@@ -63,7 +63,6 @@ class _EconomyBreakdownSheetState extends State<_EconomyBreakdownSheet> {
     final ownSanctions = sim.activeSanctionsBy(state, player.id);
     final trade = sim.tradeBreakdown(state, player.id);
     final sanctionPenalty = sim.sanctionGrowthPenalty(state, player.id);
-    final dailyGdpLoss = player.gdp * sanctionPenalty / 365;
 
     final postLines = summary.postDayLines;
     final postTotal = postLines.fold<double>(
@@ -247,7 +246,6 @@ class _EconomyBreakdownSheetState extends State<_EconomyBreakdownSheet> {
                       sanctions: sanctions,
                       ownSanctions: ownSanctions,
                       sanctionPenalty: sanctionPenalty,
-                      dailyGdpLoss: dailyGdpLoss,
                       trade: trade,
                     ),
                     const SizedBox(height: 12),
@@ -282,7 +280,7 @@ class _EconomyBreakdownSheetState extends State<_EconomyBreakdownSheet> {
             'коррупция ${country.corruption.toStringAsFixed(0)}',
       'trade' => 'торговые договоры и союзы',
       'resources' => 'экспорт энергии, продовольствия, металлов и технологий',
-      'occupation' => '30% ВВП оккупированных регионов в день',
+      'occupation' => '30% ВВП оккупированных регионов в год',
       _ => '',
     };
   }
@@ -347,7 +345,7 @@ class _TreasuryCard extends StatelessWidget {
                       ? 'Прогноз на ${formatNumber(summary.day.toDouble(), digits: 0)}-й день'
                       : '${formatNumber(summary.day.toDouble(), digits: 0)}-й день',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -365,7 +363,7 @@ class _TreasuryCard extends StatelessWidget {
                 Text(
                   forecast ? 'казна сейчас' : 'казна на конец дня',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -387,7 +385,7 @@ class _TreasuryCard extends StatelessWidget {
               Text(
                 forecast ? 'за день без событий' : 'факт за день',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.45),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                 ),
               ),
@@ -406,7 +404,6 @@ class _SanctionsSection extends StatelessWidget {
     required this.sanctions,
     required this.ownSanctions,
     required this.sanctionPenalty,
-    required this.dailyGdpLoss,
     required this.trade,
   });
 
@@ -415,11 +412,17 @@ class _SanctionsSection extends StatelessWidget {
   final List<sim.Sanction> sanctions;
   final List<sim.Sanction> ownSanctions;
   final double sanctionPenalty;
-  final double dailyGdpLoss;
   final sim.TradeBreakdown trade;
 
   @override
   Widget build(BuildContext context) {
+    final rows = <String>[
+      for (final sanction in sanctions)
+        '${state.countries[sanction.senderId]?.name ?? sanction.senderId}: '
+            'рост ВВП '
+            '${_signedPercent(-sanction.severity * 0.01 * sim.resourceSanctionMultiplier(state, sanction.senderId, player.id))} '
+            'п.п. в год · до дня ${sanction.expiresDay}',
+    ];
     return _Section(
       title: 'Санкции',
       child: Column(
@@ -427,21 +430,11 @@ class _SanctionsSection extends StatelessWidget {
         children: [
           if (sanctions.isEmpty)
             const _InfoText('Против вас нет действующих санкций.')
-          else ...[
-            for (final sanction in sanctions)
-              _MoneyRow(
-                label:
-                    state.countries[sanction.senderId]?.name ??
-                    sanction.senderId,
-                amount: -_sanctionDailyLoss(sanction),
-                note:
-                    'уровень ${sanction.severity} · до дня ${sanction.expiresDay}',
-              ),
-            _TotalRow(label: 'Всего санкций', amount: dailyGdpLoss),
-          ],
+          else
+            _InfoText(rows.join('\n')),
           if (sanctionPenalty.abs() > 1e-9)
             _InfoText(
-              'Влияние на рост ВВП: ${_signedPercent(sanctionPenalty)} п.п. в год. '
+              'Общее влияние на рост ВВП: ${_signedPercent(sanctionPenalty)} п.п. в год. '
               'Это не списание из казны: санкции замедляют экономику, '
               'поэтому доходы будущих дней ниже.',
             ),
@@ -459,14 +452,6 @@ class _SanctionsSection extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  double _sanctionDailyLoss(sim.Sanction sanction) {
-    final annual =
-        sanction.severity *
-        0.01 *
-        sim.resourceSanctionMultiplier(state, sanction.senderId, player.id);
-    return player.gdp * annual / 365;
   }
 }
 
@@ -582,7 +567,7 @@ class _MoneyRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final positive = amount >= 0;
     final color = amount.abs() < 1e-9
-        ? AppColors.text.withValues(alpha: 0.55)
+        ? AppColors.text.withValues(alpha: 0.72)
         : (positive ? AppColors.positive : AppColors.danger);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -606,7 +591,7 @@ class _MoneyRow extends StatelessWidget {
                     child: Text(
                       note,
                       style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.42),
+                        color: AppColors.text.withValues(alpha: 0.72),
                         fontSize: 11,
                         height: 1.25,
                       ),
@@ -640,7 +625,7 @@ class _TotalRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final positive = amount >= 0;
     final color = amount.abs() < 1e-9
-        ? AppColors.text.withValues(alpha: 0.55)
+        ? AppColors.text.withValues(alpha: 0.72)
         : (positive ? AppColors.positive : AppColors.danger);
     return Padding(
       padding: const EdgeInsets.only(top: 5),
@@ -678,7 +663,7 @@ class _InfoText extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          color: AppColors.text.withValues(alpha: 0.5),
+          color: AppColors.text.withValues(alpha: 0.72),
           fontSize: 11,
           height: 1.35,
         ),

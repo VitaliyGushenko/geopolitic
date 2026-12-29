@@ -1287,6 +1287,8 @@ enum TerrainType {
   mountains('mountains', 'Горы', 0.25),
   desert('desert', 'Пустыня', 0.08),
   jungle('jungle', 'Джунгли', 0.15),
+  forest('forest', 'Леса', 0.12),
+  tundra('tundra', 'Тундра', 0.05),
   urban('urban', 'Город', 0.12);
 
   const TerrainType(this.code, this.label, this.defenseBonus);

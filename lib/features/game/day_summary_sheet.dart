@@ -95,7 +95,7 @@ class _DaySummarySheet extends StatelessWidget {
                         Text(
                           '${formatNumber(state.day + 1, digits: 0)}-й день',
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.5),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 11,
                           ),
                         ),
@@ -192,7 +192,7 @@ class _DaySummarySheet extends StatelessWidget {
                               'Доходы ${formatMoney(summary.revenue)} · '
                               'расходы ${formatMoney(summary.totalSpending)}',
                               style: TextStyle(
-                                color: AppColors.text.withValues(alpha: 0.55),
+                                color: AppColors.text.withValues(alpha: 0.72),
                                 fontSize: 11,
                               ),
                             ),
@@ -202,7 +202,7 @@ class _DaySummarySheet extends StatelessWidget {
                                 'Из профицита на погашение долга: '
                                 '${formatMoney(summary.debtRepaid)}',
                                 style: TextStyle(
-                                  color: AppColors.text.withValues(alpha: 0.5),
+                                  color: AppColors.text.withValues(alpha: 0.72),
                                   fontSize: 11,
                                 ),
                               ),
@@ -212,7 +212,7 @@ class _DaySummarySheet extends StatelessWidget {
                                 'После расчёта: ${_signedMoney(postTotal)} '
                                 '(события, войны, политика и ИИ)',
                                 style: TextStyle(
-                                  color: AppColors.text.withValues(alpha: 0.55),
+                                  color: AppColors.text.withValues(alpha: 0.72),
                                   fontSize: 11,
                                 ),
                               ),
@@ -239,14 +239,6 @@ class _DaySummarySheet extends StatelessWidget {
                         fontSize: 12,
                       ),
                     ),
-                    if (controller.lastDayMs > 0)
-                      Text(
-                        'Расчёт хода: ${controller.lastDayMs} мс',
-                        style: TextStyle(
-                          color: AppColors.text.withValues(alpha: 0.4),
-                          fontSize: 11,
-                        ),
-                      ),
                     if (major.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       const Text(
@@ -342,7 +334,7 @@ class _Delta extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),

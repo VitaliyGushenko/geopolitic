@@ -39,11 +39,11 @@ class CommandCenterBar extends StatelessWidget {
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.text.withValues(alpha: 0.08)),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x66000000),
+            color: AppColors.shadow,
             blurRadius: 20,
-            offset: Offset(0, 8),
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -81,16 +81,16 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected
-        ? const Color(0xFF3D5AFE)
-        : AppColors.text.withValues(alpha: 0.7);
+        ? AppColors.primary
+        : AppColors.text.withValues(alpha: 0.72);
     return Semantics(
       button: true,
       selected: selected,
       label: section.label,
       child: Material(
         color: selected
-            ? const Color(0x339DB8FF)
-            : AppColors.text.withValues(alpha: 0.03),
+            ? AppColors.primary.withValues(alpha: 0.16)
+            : AppColors.text.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(13),
         child: InkWell(
           onTap: onTap,
@@ -154,7 +154,7 @@ class InboxButton extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B6B),
+                  color: AppColors.danger,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 constraints: const BoxConstraints(minWidth: 15),
@@ -162,6 +162,7 @@ class InboxButton extends StatelessWidget {
                   count > 9 ? '9+' : '$count',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
+                    color: Colors.white,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     height: 1.2,

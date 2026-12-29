@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../localization/app_strings.dart';
+
 /// Глобальные настройки отображения.
 ///
 /// Настройки сохраняются в приватном каталоге приложения, чтобы доступность
@@ -21,9 +23,19 @@ class AppSettings extends ChangeNotifier {
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
   double _textScale = 1.0;
+  AppLanguage _language = AppLanguage.ru;
   Future<void> _writeChain = Future<void>.value();
 
   bool get colorblind => _colorblind;
+  AppLanguage get language => _language;
+
+  set language(AppLanguage value) {
+    if (_language == value) return;
+    _language = value;
+    AppStrings.language = value;
+    notifyListeners();
+    _persist();
+  }
   bool get reduceMotion => _reduceMotion;
   bool get darkTheme => _darkTheme;
   bool get soundEnabled => _soundEnabled;
@@ -86,6 +98,10 @@ class AppSettings extends ChangeNotifier {
       _vibrationEnabled = json['vibrationEnabled'] != false;
       _textScale =
           (json['textScale'] as num?)?.toDouble().clamp(1.0, 2.0) ?? 1.0;
+      _language = json['language'] == 'en'
+          ? AppLanguage.en
+          : AppLanguage.ru;
+      AppStrings.language = _language;
       notifyListeners();
     } catch (_) {
       // Повреждённые настройки не должны мешать запуску игры.
@@ -100,6 +116,7 @@ class AppSettings extends ChangeNotifier {
       'soundEnabled': _soundEnabled,
       'vibrationEnabled': _vibrationEnabled,
       'textScale': _textScale,
+      'language': _language.code,
     };
     _writeChain = _writeChain.then((_) async {
       try {

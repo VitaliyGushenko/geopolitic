@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'strategic_sites.dart';
+import 'country_profiles.dart';
 
 /// Регион административного деления первого уровня (ADM1).
 class MapRegion {
@@ -61,6 +62,7 @@ class MapCountry {
     required this.continent,
     required this.population,
     required this.gdp,
+    this.areaKm2 = 0,
     required this.sovereign,
     required this.label,
     required this.regionCount,
@@ -75,6 +77,9 @@ class MapCountry {
   final String continent;
   final double population;
   final double gdp;
+
+  /// Площадь страны в км² из Natural Earth (0 — если данных нет).
+  final double areaKm2;
   final bool sovereign;
   final ui.Offset label;
   final int regionCount;
@@ -91,6 +96,7 @@ class MapCountry {
       continent: json['continent']?.toString() ?? '',
       population: (json['population'] as num?)?.toDouble() ?? 0,
       gdp: (json['gdp'] as num?)?.toDouble() ?? 0,
+      areaKm2: (json['areaKm2'] as num?)?.toDouble() ?? 0,
       sovereign: json['sovereign'] != false,
       label: _parseOffset(json['label'] ?? json['centroid']),
       regionCount: (json['regions'] as num?)?.toInt() ?? 0,
@@ -109,6 +115,7 @@ class WorldMapData {
     required this.regionsByCountry,
     required this.colorIndex,
     this.strategicSites,
+    this.countryProfiles,
   });
 
   final List<MapRegion> regions;
@@ -117,6 +124,7 @@ class WorldMapData {
   final Map<String, List<MapRegion>> regionsByCountry;
   final Map<String, int> colorIndex;
   final StrategicSites? strategicSites;
+  final CountryProfiles? countryProfiles;
 
   late final Map<String, MapRegion> regionsById = {
     for (final region in regions) region.id: region,
@@ -128,7 +136,12 @@ class WorldMapData {
     final source = await rootBundle.loadString('assets/map/world.json');
     final json = await compute(_decodeWorld, source);
     final sites = await StrategicSites.load();
-    return WorldMapData.fromJson(json, strategicSites: sites);
+    final profiles = await CountryProfiles.load();
+    return WorldMapData.fromJson(
+      json,
+      strategicSites: sites,
+      countryProfiles: profiles,
+    );
   }
 
   /// Загружает карту один раз на сессию.
@@ -146,6 +159,7 @@ class WorldMapData {
   factory WorldMapData.fromJson(
     Map<String, dynamic> json, {
     StrategicSites? strategicSites,
+    CountryProfiles? countryProfiles,
   }) {
     final countries = <String, MapCountry>{};
     final rawCountries = json['countries'] as Map<String, dynamic>? ?? {};
@@ -194,6 +208,7 @@ class WorldMapData {
       regionsByCountry: byCountry,
       colorIndex: _colorCountries(countries.keys, regions),
       strategicSites: strategicSites,
+      countryProfiles: countryProfiles,
     );
   }
 

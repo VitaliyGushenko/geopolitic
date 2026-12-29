@@ -7,6 +7,7 @@ import '../../services/game/game_controller.dart';
 import '../../services/settings/app_settings.dart';
 import '../common/app_colors.dart';
 import '../common/country_flag.dart';
+import '../common/format.dart';
 import '../common/ui_kit.dart';
 import '../war/territory_trade_map.dart';
 
@@ -155,7 +156,10 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     final giveRegions = isPeace
         ? controller.exchangeableOwnRegions(session.warId)
         : controller.exchangeableOwnRegionsWith(session.responderId);
-    final maxCash = (player.gdp * 0.08).clamp(1.0, 500.0);
+    final maxCash = math.max(
+      0.1,
+      math.min(player.gdp * 0.08, player.treasury),
+    );
     final counter = session.deal;
     final availableTabs = [
       if (isPeace) _NegotiationTab.peace,
@@ -245,7 +249,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
                   '${session.context.label} · раунд ${session.round}/'
                   '${session.maxRounds} · до дня ${session.deadlineDay}',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.55),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -296,13 +300,23 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     final redLine = preview.factors.any(
       (factor) => factor.label == 'Красная линия',
     );
-    final chance = redLine ? 0 : preview.chance;
+    final forbidden = preview.factors.any(
+      (factor) => factor.label.contains('оформляются в разделе «Союзы»'),
+    );
+    final gap = preview.threshold - preview.score;
     final color = preview.accepted ? AppColors.positive : AppColors.danger;
     final status = redLine
         ? 'Не согласится: красная линия'
+        : forbidden
+        ? 'Не согласится: союзы оформляются отдельно'
         : preview.accepted
-        ? 'Скорее всего согласится'
-        : 'Скорее всего откажется';
+        ? 'Согласится на эти условия'
+        : 'Откажется: не хватает ${gap.ceil()} очков до порога';
+    final verdict = preview.accepted
+        ? 'Согласится'
+        : redLine || forbidden
+        ? 'Откажется'
+        : 'Не хватает ${gap.ceil()}';
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -334,7 +348,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
                   ),
                 ),
               ),
-              _pill('$chance%', color),
+              _pill(verdict, color),
             ],
           ),
           if (preview.factors.isNotEmpty) ...[
@@ -352,10 +366,11 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               ),
             ),
           ],
-          if (chance <= 10) ...[
+          if (!preview.accepted && gap >= 20) ...[
             const SizedBox(height: 6),
             Text(
-              'УЛЬТИМАТУМ · условия заведомо невыгодны противоположной стороне.',
+              'УЛЬТИМАТУМ · условия заведомо невыгодны противоположной стороне. '
+              'Оцените факторы: часть из них можно изменить до отправки.',
               style: TextStyle(
                 color: color,
                 fontSize: 11,
@@ -364,13 +379,14 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             ),
           ],
           const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: (chance / 100).clamp(0, 1),
-              minHeight: 3,
-              backgroundColor: color.withValues(alpha: 0.12),
-              color: color,
+          Text(
+            'Оценка сделки: ${preview.score.toStringAsFixed(0)} · '
+            'порог согласия: ${preview.threshold.toStringAsFixed(0)}. '
+            'Решение детерминированное: факторы и порог известны заранее.',
+            style: TextStyle(
+              color: AppColors.text.withValues(alpha: 0.72),
+              fontSize: 11,
+              height: 1.3,
             ),
           ),
         ],
@@ -512,7 +528,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               child: Text(
                 'Раунд ${index + 1}: ${_dealSummary(session.history[index])}',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.55),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                 ),
               ),
@@ -566,7 +582,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             '${maxArmy.toStringAsFixed(1)} тыс. '
             'Чем меньше лимит, тем ниже шанс сделки.',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.6),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),
@@ -621,7 +637,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           'Можно включить в сделку обязательства по третьим странам. '
           'ИИ учитывает свои отношения с ними.',
           style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.6),
+            color: AppColors.text.withValues(alpha: 0.72),
             fontSize: 11,
             height: 1.35,
           ),
@@ -781,7 +797,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           'Выбери регионы на карте: что запросить у $enemyName и что '
           'уступить взамен.',
           style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.6),
+            color: AppColors.text.withValues(alpha: 0.72),
             fontSize: 11,
             height: 1.35,
           ),
@@ -800,7 +816,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           Text(
             'Подходящих регионов для обмена нет.',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           )
@@ -810,7 +826,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             'уступаем ${_giveRegions.length}. '
             'Изменить выбор можно на карте.',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.6),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),
@@ -826,7 +842,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       return Text(
         'Санкций между вами и этой страной нет.',
         style: TextStyle(
-          color: AppColors.text.withValues(alpha: 0.6),
+          color: AppColors.text.withValues(alpha: 0.72),
           fontSize: 12,
         ),
       );
@@ -949,7 +965,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           'Чтобы попросить деньги за возврат пленных, добавь сумму в разделе '
           '«Деньги»: отрицательное значение означает, что платят нам.',
           style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.55),
+            color: AppColors.text.withValues(alpha: 0.72),
             fontSize: 11,
             height: 1.35,
           ),
@@ -982,7 +998,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             Text(
               '${value.toStringAsFixed(1)} / ${max.toStringAsFixed(1)} тыс.',
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
               ),
             ),
@@ -1009,7 +1025,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   }) {
     final color = value
         ? AppColors.primary
-        : AppColors.text.withValues(alpha: 0.45);
+        : AppColors.text.withValues(alpha: 0.72);
     return Material(
       color: value
           ? AppColors.primary.withValues(alpha: 0.07)
@@ -1056,7 +1072,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
                         subtitle,
                         style: TextStyle(
                           fontSize: 11,
-                          color: AppColors.text.withValues(alpha: 0.5),
+                          color: AppColors.text.withValues(alpha: 0.72),
                         ),
                       ),
                     ],
@@ -1107,7 +1123,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               Icon(
                 Icons.payments_outlined,
                 size: 17,
-                color: AppColors.text.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.72),
               ),
               const SizedBox(width: 8),
               const Expanded(
@@ -1120,7 +1136,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
                 label,
                 style: TextStyle(
                   color: _cash == 0
-                      ? AppColors.text.withValues(alpha: 0.55)
+                      ? AppColors.text.withValues(alpha: 0.72)
                       : AppColors.primary,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -1134,6 +1150,32 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             max: maxCash,
             divisions: 20,
             onChanged: (value) => setState(() => _cash = value),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Нам платят ${_money(maxCash)}',
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.72),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    'Мы платим ${_money(maxCash)}',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: AppColors.text.withValues(alpha: 0.72),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1152,7 +1194,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
           Icon(
             Icons.description_outlined,
             size: 17,
-            color: AppColors.text.withValues(alpha: 0.45),
+            color: AppColors.text.withValues(alpha: 0.72),
           ),
           const SizedBox(width: 8),
           const Expanded(
@@ -1168,10 +1210,15 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
             items: [
               const DropdownMenuItem(value: '', child: Text('нет')),
               for (final type in sim.TreatyType.values)
-                DropdownMenuItem(
-                  value: type.code,
-                  child: Text(type.label, style: const TextStyle(fontSize: 11)),
-                ),
+                if (type != sim.TreatyType.economicUnion &&
+                    type != sim.TreatyType.militaryAlliance)
+                  DropdownMenuItem(
+                    value: type.code,
+                    child: Text(
+                      type.label,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
             ],
             onChanged: (value) => setState(() => _treatyCode = value ?? ''),
           ),
@@ -1184,7 +1231,31 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
     final aiInitial = session.aiInitiated && session.round == 1;
     final actions = <Widget>[
       TextButton(
-        onPressed: () {
+        onPressed: () async {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(
+                aiInitial ? 'Продолжить войну?' : 'Прекратить переговоры?',
+              ),
+              content: Text(
+                aiInitial
+                    ? 'Мирное предложение будет отклонено, и война продолжится.'
+                    : 'Сессия переговоров закроется, текущие условия не будут приняты.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('Отмена'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text(aiInitial ? 'Продолжить войну' : 'Прекратить'),
+                ),
+              ],
+            ),
+          );
+          if (confirmed != true || !mounted) return;
           final outcome = controller.rejectNegotiation(session.id);
           _show(outcome.message, outcome.ok);
           if (outcome.ok) Navigator.of(context).pop();
@@ -1500,7 +1571,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
                     'достигнет '
                     '${sim.RegionState.consolidationThreshold.toStringAsFixed(0)}%.'}',
           style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.55),
+            color: AppColors.text.withValues(alpha: 0.72),
             fontSize: 11,
             height: 1.35,
           ),
@@ -1527,7 +1598,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
               'Пока не выбрано ни одной территории. Можно заключить мир '
               'и без территориальных изменений.',
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
               ),
             ),
@@ -1631,7 +1702,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       return Text(
         'Пустая сделка.',
         style: TextStyle(
-          color: AppColors.text.withValues(alpha: 0.55),
+          color: AppColors.text.withValues(alpha: 0.72),
           fontSize: 12,
         ),
       );
@@ -1643,17 +1714,17 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (gains.isNotEmpty)
-            _dealGroup('Вы получаете', AppColors.positive, gains),
+            _dealGroup('Получаем', AppColors.positive, gains),
           if (losses.isNotEmpty) ...[
             if (gains.isNotEmpty) const SizedBox(height: 10),
-            _dealGroup('Вы уступаете', AppColors.warning, losses),
+            _dealGroup('Отдаём', AppColors.warning, losses),
           ],
           if (terms.isNotEmpty) ...[
             if (gains.isNotEmpty || losses.isNotEmpty)
               const SizedBox(height: 10),
             _dealGroup(
               'Условия',
-              AppColors.text.withValues(alpha: 0.55),
+              AppColors.text.withValues(alpha: 0.72),
               terms,
             ),
           ],
@@ -1899,7 +1970,7 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
       child: Text(
         text.toUpperCase(),
         style: TextStyle(
-          color: AppColors.text.withValues(alpha: 0.45),
+          color: AppColors.text.withValues(alpha: 0.72),
           fontSize: 11,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.6,
@@ -1922,4 +1993,4 @@ class _NegotiationSheetState extends State<NegotiationSheet> {
   }
 }
 
-String _money(double value) => '${value.toStringAsFixed(1)} млрд';
+String _money(double value) => formatMoney(value);

@@ -692,7 +692,9 @@ class WorldMapPainter extends CustomPainter {
           fontWeight: FontWeight.w600,
           shadows: [
             ui.Shadow(
-              color: const ui.Color(0xCCFFFFFF),
+              color: AppColors.isDark
+                  ? const ui.Color(0xCC000000)
+                  : const ui.Color(0xCCFFFFFF),
               blurRadius: (4 / cameraScale).clamp(0.5, 8.0),
               offset: ui.Offset(0, (1 / cameraScale).clamp(0.2, 2.0)),
             ),

@@ -20,6 +20,7 @@ class AppColors {
   static Color positive = const Color(0xFF157347);
   static Color warning = const Color(0xFF8A5200);
   static Color danger = const Color(0xFFC0392B);
+  static Color info = const Color(0xFF1B6CA8);
   static Color ocean = const Color(0xFFCFE6F7);
   static Color mapBorder = const Color(0xFF6C8195);
   static Color shadow = const Color(0x1A1C2638);
@@ -37,6 +38,7 @@ class AppColors {
       positive = const Color(0xFF4FD18B);
       warning = const Color(0xFFE0A43A);
       danger = const Color(0xFFE06C5E);
+      info = const Color(0xFF6FB3E0);
       ocean = const Color(0xFF0B1C2B);
       mapBorder = const Color(0xFF7D93AA);
       shadow = const Color(0x66000000);
@@ -51,6 +53,7 @@ class AppColors {
       positive = const Color(0xFF157347);
       warning = const Color(0xFF8A5200);
       danger = const Color(0xFFC0392B);
+      info = const Color(0xFF1B6CA8);
       ocean = const Color(0xFFCFE6F7);
       mapBorder = const Color(0xFF6C8195);
       shadow = const Color(0x1A1C2638);

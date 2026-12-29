@@ -54,7 +54,6 @@ class _RegionInspectorSheet extends StatelessWidget {
             builder: (context, _) {
               final state = controller.state;
               final region = state.regions[regionId];
-              final meta = data.regionsById[regionId];
               if (region == null) {
                 return const Center(child: Text('Регион не найден'));
               }
@@ -105,10 +104,9 @@ class _RegionInspectorSheet extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${meta?.country ?? region.ownerId} · '
-                              '${owner?.name ?? region.ownerId}',
+                              owner?.name ?? region.ownerId,
                               style: TextStyle(
-                                color: AppColors.text.withValues(alpha: 0.5),
+                                color: AppColors.text.withValues(alpha: 0.72),
                                 fontSize: 11,
                               ),
                             ),
@@ -136,20 +134,32 @@ class _RegionInspectorSheet extends StatelessWidget {
                             UiMetric(
                               label: 'ВВП',
                               value: formatMoney(region.gdp),
+                              tip:
+                                  'ВВП региона. Сумма регионов страны равна её ВВП; '
+                                  'оккупация и разрушения снижают вклад.',
                             ),
                             UiMetric(
                               label: 'Население',
                               value:
                                   '${formatNumber(region.population, digits: 1)} млн',
+                              tip:
+                                  'Городское население региона плюс доля сельского, '
+                                  'распределённая по площади.',
                             ),
                             UiMetric(
                               label: 'Развитие',
                               value: region.development.toStringAsFixed(0),
+                              tip:
+                                  'Уровень развития: инфраструктура страны, '
+                                  'урбанизация и доход региона. Влияет на ВВП и рост.',
                             ),
                             UiMetric(
                               label: 'Ресурс',
                               value: region.resource?.label ?? 'нет',
                               accent: region.resource != null,
+                              tip:
+                                  'Ресурсная специализация региона. Экспорт зависит '
+                                  'от того, кто контролирует регион.',
                             ),
                             UiMetric(
                               label: 'Рельеф',
@@ -192,6 +202,9 @@ class _RegionInspectorSheet extends StatelessWidget {
                               value: intelKnown
                                   ? region.fortification.toStringAsFixed(0)
                                   : 'скрыто',
+                              tip:
+                                  'Уровень фортификаций (максимум 12). Каждый уровень '
+                                  'даёт +8% к обороне, стоимость растёт с уровнем.',
                             ),
                             UiMetric(
                               label: 'Гарнизон',
@@ -200,6 +213,9 @@ class _RegionInspectorSheet extends StatelessWidget {
                                   : region.troops <= 0
                                   ? '≈0'
                                   : '≈${(region.troops / 10).round() * 10} тыс.',
+                              tip:
+                                  'Войска в регионе. Без разведки точная численность '
+                                  'скрыта и показывается приблизительно.',
                             ),
                             UiMetric(
                               label: 'Разрушения',
@@ -245,6 +261,9 @@ class _RegionInspectorSheet extends StatelessWidget {
                                   ? '${region.unrest.toStringAsFixed(0)}%'
                                   : 'скрыто',
                               danger: intelKnown && region.unrest > 60,
+                              tip:
+                                  'Растёт от войн, бедности и оккупации. Высокое '
+                                  'недовольство повышает риск мятежа и сепаратизма.',
                             ),
                             UiMetric(
                               label: 'Лояльность',
@@ -252,6 +271,9 @@ class _RegionInspectorSheet extends StatelessWidget {
                                   ? '${region.loyalty.toStringAsFixed(0)}%'
                                   : 'скрыто',
                               danger: intelKnown && region.loyalty < 35,
+                              tip:
+                                  'Поддержка центральной власти регионом. Падает от '
+                                  'недовольства и неэффективного управления.',
                             ),
                             UiMetric(
                               label: 'Сепаратизм',
@@ -259,12 +281,18 @@ class _RegionInspectorSheet extends StatelessWidget {
                                   ? '${region.separatism.toStringAsFixed(0)}%'
                                   : 'скрыто',
                               danger: intelKnown && region.separatism > 60,
+                              tip:
+                                  'Стремление региона отделиться. Растёт при высоком '
+                                  'недовольстве и слабой стабильности страны.',
                             ),
                             UiMetric(
                               label: 'Беженцы',
                               value:
                                   '${formatNumber(region.refugees, digits: 2)} млн',
                               danger: region.refugees > region.population * 0.1,
+                              tip:
+                                  'Люди, покинувшие регион из-за войны и разрушений. '
+                                  'Снижают население и ВВП региона.',
                             ),
                           ],
                         ),
@@ -350,7 +378,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                       'Регион контролируется другой страной. '
                       'Действия доступны через дипломатию или в войне.',
                       style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.5),
+                        color: AppColors.text.withValues(alpha: 0.72),
                         fontSize: 11,
                         height: 1.35,
                       ),
@@ -365,7 +393,7 @@ class _RegionInspectorSheet extends StatelessWidget {
                         child: Text(
                           'День ${item.day + 1}: ${item.title}',
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.6),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 11,
                           ),
                         ),

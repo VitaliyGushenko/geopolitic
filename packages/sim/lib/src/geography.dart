@@ -104,8 +104,7 @@ const Map<String, String> dependentTerritoryParents = {
   'MAC': 'CHN',
   'ATC': 'AUS',
   'ESB': 'ESP',
-  'PSX': 'PSE',
-  'WSB': 'PSE',
+  'KAB': 'KAZ',
 };
 
 String parentCountryFor(String countryId) =>
@@ -155,12 +154,29 @@ double navalRangeFor(WorldState state, String countryId) {
   return (0.16 + tech * 0.026).clamp(0.18, 0.46);
 }
 
-/// Расстояние между центрами регионов в нормализованных координатах.
+/// Широта точки по нормализованной Mercator-координате y (0 — север).
+double _latitudeRadFromMapY(double y) {
+  return math.atan((math.exp(math.pi * (1 - 2 * y)) -
+              math.exp(-math.pi * (1 - 2 * y))) /
+          2);
+}
+
+/// Расстояние между центрами регионов в долях длины экватора.
+///
+/// В отличие от простой разницы координат Mercator, учитывает широту:
+/// на высоких широтах градус долготы короче, а север-юг меряется по
+/// реальной широте, а не по растянутой Mercator-координате.
 double regionDistance(RegionState a, RegionState b) {
   var dx = (a.mapX - b.mapX).abs();
   if (dx > 0.5) dx = 1 - dx;
-  final dy = a.mapY - b.mapY;
-  return math.sqrt(dx * dx + dy * dy);
+  final latA = _latitudeRadFromMapY(a.mapY);
+  final latB = _latitudeRadFromMapY(b.mapY);
+  final midLat = (latA + latB) / 2;
+  const earthRadiusKm = 6371.0;
+  const circumferenceKm = 2 * math.pi * earthRadiusKm;
+  final dxKm = dx * circumferenceKm * math.cos(midLat).abs();
+  final dyKm = (latA - latB).abs() * earthRadiusKm;
+  return math.sqrt(dxKm * dxKm + dyKm * dyKm) / circumferenceKm;
 }
 
 /// Сколько дней идёт морской конвой между регионами.

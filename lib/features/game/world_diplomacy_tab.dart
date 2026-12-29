@@ -60,7 +60,7 @@ class WorldDiplomacyTab extends StatelessWidget {
               value: '${mySanctions.length} / ${against.length}',
             ),
             _Stat(label: 'Союзы', value: '${alliances.length}'),
-            _Stat(label: 'Влияние', value: '${state.influence}'),
+            _Stat(label: 'Очки влияния', value: '${state.influence}'),
           ],
         ),
         const SizedBox(height: 12),

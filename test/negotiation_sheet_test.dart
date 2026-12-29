@@ -108,13 +108,17 @@ void main() {
 
     expect(find.textContaining('Переговоры: BBB'), findsOneWidget);
     expect(find.text('НАШИ УСЛОВИЯ'), findsOneWidget);
-    expect(find.textContaining('Скорее всего'), findsOneWidget);
+    expect(find.textContaining('порог согласия'), findsOneWidget);
     expect(find.text('Отправить'), findsOneWidget);
 
     await tester.tap(find.text('Отправить'));
     await tester.pumpAndSettle();
 
-    expect(controller.state.wars, isEmpty);
+    // Белый мир больше не принимается автоматически: страна присылает
+    // встречные условия, а война продолжается до сделки.
+    expect(controller.state.wars, isNotEmpty);
+    expect(controller.state.negotiations.single.round, 2);
+    expect(controller.state.negotiations.single.deal.items, isNotEmpty);
   });
 
   testWidgets('встречное предложение группирует условия без дублей', (
@@ -162,8 +166,8 @@ void main() {
     final controller = GameController(state);
     await pumpNegotiation(tester, controller, state.negotiations.single);
 
-    expect(find.text('ВЫ ПОЛУЧАЕТЕ'), findsOneWidget);
-    expect(find.text('ВЫ УСТУПАЕТЕ'), findsOneWidget);
+    expect(find.text('ПОЛУЧАЕМ'), findsOneWidget);
+    expect(find.text('ОТДАЁМ'), findsOneWidget);
     expect(find.text('УСЛОВИЯ'), findsOneWidget);
     expect(find.textContaining('Вам переходит BBB-1'), findsOneWidget);
     expect(find.textContaining('Вы передаёте BBB-1'), findsNothing);
@@ -182,7 +186,7 @@ void main() {
     await pumpNegotiation(tester, controller, session);
 
     expect(find.textContaining('Переговоры: BBB'), findsOneWidget);
-    expect(find.textContaining('Скорее всего'), findsOneWidget);
+    expect(find.textContaining('порог согласия'), findsOneWidget);
     expect(find.text('Отправить'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

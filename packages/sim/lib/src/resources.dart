@@ -66,24 +66,74 @@ const Map<ResourceKind, Set<String>> _exporters = {
   },
 };
 
+/// Страны с заметным внутренним, но не экспортным производством ресурса:
+/// повышают самообеспеченность, но не становятся экспортёрами.
+const Map<ResourceKind, Set<String>> _partialProducers = {
+  ResourceKind.energy: {
+    'GBR', 'BRA', 'MEX', 'ARG', 'COL', 'EGY', 'DZA', 'AGO', 'TTO', 'BOL',
+    'ECU', 'VNM', 'THA', 'IND', 'CHN', 'AUS', 'IDN', 'MYS', 'UZB', 'TKM',
+    'UKR', 'POL', 'ZAF',
+  },
+  ResourceKind.food: {
+    'CHN', 'IND', 'USA', 'IDN', 'PAK', 'NGA', 'MEX', 'TUR', 'FRA', 'DEU',
+    'ESP', 'ITA', 'POL', 'ROU', 'UKR', 'RUS', 'KAZ', 'AUS', 'CAN', 'ARG',
+    'BRA', 'ZAF', 'EGY', 'IRN',
+  },
+  ResourceKind.metals: {
+    'CHN', 'USA', 'IND', 'RUS', 'ZAF', 'BRA', 'AUS', 'CAN', 'CHL', 'PER',
+    'MEX', 'KAZ', 'UKR', 'SWE', 'FIN', 'POL', 'TUR', 'IRN', 'IDN', 'PHL',
+    'ZMB', 'COD', 'GIN', 'NAM',
+  },
+  ResourceKind.technology: {
+    'CHN', 'USA', 'JPN', 'DEU', 'KOR', 'IND', 'FRA', 'GBR', 'CAN', 'AUS',
+    'SWE', 'FIN', 'ISR', 'SGP', 'TWN', 'ITA', 'ESP', 'NLD', 'CHE', 'RUS',
+    'BRA', 'MEX',
+  },
+};
+
 final Expando<Map<String, Set<ResourceKind>>> _regionalExports =
     Expando<Map<String, Set<ResourceKind>>>('regionalExports');
+
+/// Страны, у которых в принципе есть ресурсные регионы (даже если сейчас
+/// они заняты). Нужен, чтобы оккупация не возвращала статический список
+/// экспортёров как «запасной вариант».
+final Expando<Set<String>> _regionalResourceOwners = Expando<Set<String>>(
+  'regionalResourceOwners',
+);
 
 Map<String, Set<ResourceKind>> _buildRegionalExports(WorldState state) {
   final result = <String, Set<ResourceKind>>{};
   for (final region in state.regions.values) {
     final resource = region.resource;
     if (resource == null) continue;
-    result.putIfAbsent(region.ownerId, () => <ResourceKind>{}).add(resource);
+    // Ресурс работает на того, кто контролирует регион: занятый регион
+    // кормит оккупанта, а не прежнего владельца.
+    result
+        .putIfAbsent(region.controllerId, () => <ResourceKind>{})
+        .add(resource);
   }
   return result;
+}
+
+Set<String> _resourceOwners(WorldState state) {
+  final cached = _regionalResourceOwners[state];
+  if (cached != null) return cached;
+  final owners = <String>{
+    for (final region in state.regions.values)
+      if (region.resource != null) region.ownerId,
+  };
+  _regionalResourceOwners[state] = owners;
+  return owners;
 }
 
 Set<ResourceKind> resourceExports(String countryId, {WorldState? state}) {
   if (state != null) {
     final cache = _regionalExports[state] ??= _buildRegionalExports(state);
     final regional = cache[countryId];
-    if (regional != null && regional.isNotEmpty) return regional;
+    if (regional != null) return regional;
+    if (_resourceOwners(state).contains(countryId)) {
+      return const <ResourceKind>{};
+    }
   }
   return {
     for (final entry in _exporters.entries)
@@ -97,6 +147,37 @@ Set<ResourceKind> resourceImports(String countryId, {WorldState? state}) {
     for (final kind in ResourceKind.values)
       if (!exports.contains(kind)) kind,
   };
+}
+
+/// Доля ресурсных регионов страны, которые она реально контролирует.
+///
+/// Производственная матрица: каждый ресурс привязан к конкретным регионам.
+/// Потеря или оккупация региона снижает производство, а занятый регион
+/// учитывается у того, кто им управляет.
+double resourceProductionShare(
+  WorldState state,
+  String countryId,
+  ResourceKind kind,
+) {
+  var total = 0;
+  var controlled = 0;
+  for (final region in state.regions.values) {
+    if (region.resource != kind) continue;
+    final ownerId = region.ownerId;
+    final controllerId = region.controllerId;
+    if (ownerId == countryId) {
+      total += 1;
+      if (controllerId == countryId) controlled += 1;
+    } else if (controllerId == countryId && ownerId != countryId) {
+      // Оккупант получает производство занятого региона целиком.
+      total += 1;
+      controlled += 1;
+    }
+  }
+  if (total == 0) {
+    return resourceExports(countryId, state: state).contains(kind) ? 1.0 : 0.0;
+  }
+  return (controlled / total).clamp(0.0, 1.0).toDouble();
 }
 
 /// 0 — страна ни от чего не зависит, 1 — импортирует всё.
@@ -279,6 +360,33 @@ double _resourceSupplyInternal(
   final seenPartners = <String>{};
   var partnerTotal = 0.0;
 
+  // Даже страна-импортёр частично закрывает потребность своим производством:
+  // полной зависимости «всё или ничего» не бывает.
+  final country = state.countries[countryId];
+  var domestic = 0.0;
+  if (country != null) {
+    final base = switch (kind) {
+      ResourceKind.food => 0.22,
+      ResourceKind.energy => 0.14,
+      ResourceKind.metals => 0.12,
+      ResourceKind.technology => 0.06,
+    };
+    final incomeBonus = (country.gdpPerCapita / 120000).clamp(0.0, 0.12);
+    final sizeBonus = country.population >= 50 ? 0.05 : 0.0;
+    final partialBonus =
+        _partialProducers[kind]?.contains(countryId) == true ? 0.12 : 0.0;
+    domestic = (base + incomeBonus + sizeBonus + partialBonus)
+        .clamp(0.0, 0.55)
+        .toDouble();
+    collector?.add(
+      ResourceSupplySource(
+        kind: kind,
+        share: domestic,
+        label: 'Внутреннее производство',
+      ),
+    );
+  }
+
   void addPartner(String partnerId, double share) {
     if (partnerId == countryId) return;
     final partner = state.countries[partnerId];
@@ -368,7 +476,7 @@ double _resourceSupplyInternal(
     );
   }
 
-  return (partnerTotal + market).clamp(0.0, 1.0).toDouble();
+  return (domestic + partnerTotal + market).clamp(0.0, 1.0).toDouble();
 }
 
 /// Все источники поставки ресурса [kind] для страны [countryId].
@@ -412,6 +520,64 @@ const Map<ResourceKind, double> _resourceExportPrice = {
   ResourceKind.food: 0.9,
   ResourceKind.metals: 1.0,
   ResourceKind.technology: 1.5,
+};
+
+/// Относительный объём производства ресурса страной-экспортёром.
+///
+/// Крупные производители получают больше дохода на единицу ВВП, мелкие —
+/// меньше; для стран без записи действует средний коэффициент 1.0.
+const Map<String, Map<ResourceKind, double>> _exportScale = {
+  'SAU': {ResourceKind.energy: 2.2},
+  'RUS': {
+    ResourceKind.energy: 1.8,
+    ResourceKind.food: 1.2,
+    ResourceKind.metals: 1.3,
+  },
+  'USA': {
+    ResourceKind.energy: 1.5,
+    ResourceKind.food: 1.6,
+    ResourceKind.technology: 1.8,
+    ResourceKind.metals: 0.8,
+  },
+  'ARE': {ResourceKind.energy: 1.2},
+  'QAT': {ResourceKind.energy: 1.3},
+  'KWT': {ResourceKind.energy: 1.0},
+  'IRN': {ResourceKind.energy: 1.4},
+  'IRQ': {ResourceKind.energy: 1.1},
+  'NOR': {ResourceKind.energy: 1.3},
+  'NGA': {ResourceKind.energy: 1.4},
+  'VEN': {ResourceKind.energy: 1.2},
+  'KAZ': {ResourceKind.energy: 1.2},
+  'DZA': {ResourceKind.energy: 1.1},
+  'AZE': {ResourceKind.energy: 0.8},
+  'TKM': {ResourceKind.energy: 0.8},
+  'CAN': {
+    ResourceKind.energy: 1.2,
+    ResourceKind.food: 1.2,
+    ResourceKind.metals: 1.1,
+  },
+  'AUS': {ResourceKind.metals: 1.5, ResourceKind.food: 1.2},
+  'BRA': {ResourceKind.food: 1.7, ResourceKind.metals: 1.3},
+  'ARG': {ResourceKind.food: 1.4},
+  'UKR': {ResourceKind.food: 1.4},
+  'FRA': {ResourceKind.food: 1.3},
+  'IND': {ResourceKind.food: 1.3},
+  'THA': {ResourceKind.food: 1.1},
+  'VNM': {ResourceKind.food: 1.1},
+  'CHN': {ResourceKind.technology: 1.6, ResourceKind.metals: 1.1},
+  'JPN': {ResourceKind.technology: 1.5},
+  'DEU': {ResourceKind.technology: 1.4},
+  'KOR': {ResourceKind.technology: 1.3},
+  'TWN': {ResourceKind.technology: 1.3},
+  'CHE': {ResourceKind.technology: 1.2},
+  'NLD': {ResourceKind.technology: 1.2},
+  'GBR': {ResourceKind.technology: 1.2},
+  'CHL': {ResourceKind.metals: 1.5},
+  'PER': {ResourceKind.metals: 1.2},
+  'COD': {ResourceKind.metals: 1.2},
+  'ZAF': {ResourceKind.metals: 1.2},
+  'MNG': {ResourceKind.metals: 1.1},
+  'IDN': {ResourceKind.metals: 1.1},
 };
 
 /// Бонус за каждого активного торгового партнёра, которому нужен ресурс.
@@ -592,8 +758,15 @@ ResourceExportBreakdown resourceExportBreakdown(
                   partners.length * _resourceExportPartnerBonus,
                 ))
             .toDouble();
+    final productionScale = _exportScale[countryId]?[kind] ?? 1.0;
+    final productionShare = resourceProductionShare(state, countryId, kind);
     final baseIncome =
-        country.gdp * _resourceExportAnnualShare / 365 * priceFactor;
+        country.gdp *
+        _resourceExportAnnualShare *
+        productionScale *
+        (0.25 + 0.75 * productionShare) /
+        365 *
+        priceFactor;
     final income = baseIncome * demand * partnerFactor * blockadeFactor;
     if (income <= 0) continue;
     streams.add(
@@ -633,7 +806,26 @@ BlockadeInfo? blockadeAgainst(WorldState state, String countryId) {
       final enemy = state.countries[enemyId];
       if (enemy == null || enemy.collapsed) continue;
       if (isLandlockedCountry(state, enemyId)) continue;
-      final pressure = (enemy.army / math.max(0.1, country.army))
+      // Блокада — это прежде всего флот и технологии, а не просто размер
+      // армии: сильная сухопутная страна без флота давит слабее.
+      final enemyNavy = (enemy.armyComposition['navy'] ?? 0.02).clamp(
+        0.0,
+        0.5,
+      );
+      final ownNavy = (country.armyComposition['navy'] ?? 0.02).clamp(
+        0.0,
+        0.5,
+      );
+      final blockPower =
+          enemy.army *
+          (0.25 + enemyNavy * 6.0) *
+          (0.8 + enemy.tech * 0.04);
+      final ownPower =
+          country.army *
+          (0.35 + ownNavy * 5.0) *
+          (0.8 + country.tech * 0.04);
+      final pressure = (blockPower /
+              math.max(0.1, blockPower + ownPower))
           .clamp(0.0, 1.0)
           .toDouble();
       if (pressure <= 0.05) continue;

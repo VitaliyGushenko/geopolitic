@@ -11,6 +11,7 @@ import 'features/updates/update_page.dart';
 import 'services/game/save_repository.dart';
 import 'services/game/seed_code.dart';
 import 'services/game/world_factory.dart';
+import 'services/localization/app_strings.dart';
 import 'services/settings/app_settings.dart';
 import 'services/update/update_models.dart';
 import 'services/update/update_service.dart';
@@ -38,12 +39,13 @@ class GeopoliticaApp extends StatelessWidget {
       builder: (context, _) {
         final dark = AppSettings.instance.darkTheme;
         AppColors.setDark(dark);
+        AppStrings.language = AppSettings.instance.language;
         final scheme = ColorScheme.fromSeed(
           seedColor: AppColors.primary,
           brightness: dark ? Brightness.dark : Brightness.light,
         );
         return MaterialApp(
-          title: 'Геополитика',
+          title: AppStrings.appTitle,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,
@@ -75,7 +77,7 @@ class GeopoliticaApp extends StatelessWidget {
                 .apply(bodyColor: AppColors.text, displayColor: AppColors.text),
             filledButtonTheme: FilledButtonThemeData(
               style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 40),
+                minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 6,
@@ -90,7 +92,7 @@ class GeopoliticaApp extends StatelessWidget {
             ),
             outlinedButtonTheme: OutlinedButtonThemeData(
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 40),
+                minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 6,
@@ -105,7 +107,7 @@ class GeopoliticaApp extends StatelessWidget {
             ),
             textButtonTheme: TextButtonThemeData(
               style: TextButton.styleFrom(
-                minimumSize: const Size(0, 36),
+                minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 4,
@@ -407,9 +409,10 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Обновления скачиваются с GitHub Releases и проверяются по SHA-256.',
+                    'Обновления загружаются с GitHub Releases и проверяются '
+                    'по контрольной сумме.',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.38),
+                      color: AppColors.text.withValues(alpha: 0.6),
                       fontSize: 12,
                       height: 1.5,
                     ),
@@ -439,12 +442,12 @@ class _HomePageState extends State<HomePage> {
           child: const Icon(Icons.public, color: Colors.white, size: 32),
         ),
         const SizedBox(width: 16),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Геополитика',
+                AppStrings.appTitle,
                 style: TextStyle(
                   fontSize: 30,
                   fontWeight: FontWeight.w800,
@@ -453,8 +456,11 @@ class _HomePageState extends State<HomePage> {
               ),
               SizedBox(height: 4),
               Text(
-                'Современный мир · регионы · дипломатия',
-                style: TextStyle(color: Color(0x8A1C2638), fontSize: 13),
+                AppStrings.appSubtitle,
+                style: TextStyle(
+                  color: AppColors.text.withValues(alpha: 0.6),
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
@@ -722,9 +728,9 @@ class _HomePageState extends State<HomePage> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.save_outlined,
-                color: Color(0xFF3D5AFE),
+                color: AppColors.primary,
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -855,7 +861,7 @@ class _HomePageState extends State<HomePage> {
             '• призыв союзников и военная усталость;\n'
             '• стратегия стран: профили, бюджеты, дипломатия и войны;\n'
             '• сложность противников: лёгкая, обычная, сложная;\n'
-            '• 40 событий с выборами и последствиями;\n'
+            '• 80+ событий с выборами и последствиями;\n'
             '• туториал из 6 шагов при старте новой партии;\n'
             '• национальные амбиции и индекс влияния;\n'
             '• место в мире, титул и итоговый экран партии;\n'
@@ -878,8 +884,7 @@ class _HomePageState extends State<HomePage> {
             '• флаги стран в выборе, карточках и HUD;\n'
             '• стартовые отношения по реальным союзам и соперничествам;\n'
             '• точные суммы казны и сбалансированные случайные события;\n'
-            '• сохранения: автосейв и 3 ручных слота.\n\n'
-            'Остались полировка, производительность и релизный прогон.',
+            '• сохранения: автосейв и 3 ручных слота.',
           ),
         ),
         actions: [
@@ -916,7 +921,7 @@ class _InfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: const Color(0xFF3D5AFE), size: 22),
+          Icon(icon, color: AppColors.primary, size: 22),
           const SizedBox(height: 10),
           Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),

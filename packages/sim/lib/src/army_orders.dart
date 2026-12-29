@@ -4,6 +4,45 @@ import 'geography.dart';
 import 'intel.dart';
 import 'models.dart';
 
+/// Скорость наземного марша в км/день по рельефу цели.
+double _terrainMarchSpeed(TerrainType terrain) {
+  return switch (terrain) {
+    TerrainType.plains => 160,
+    TerrainType.urban => 150,
+    TerrainType.hills => 125,
+    TerrainType.forest => 120,
+    TerrainType.desert => 115,
+    TerrainType.jungle => 90,
+    TerrainType.tundra => 100,
+    TerrainType.mountains => 75,
+  };
+}
+
+/// Длительность наземного марша в днях: сумма расстояний по сегментам в км,
+/// делённая на скорость по рельефу. Минимум — один день на переход.
+int _landTravelDays(
+  WorldState state,
+  List<String> path,
+  CountryState country,
+) {
+  if (path.length <= 1) return 1;
+  const circumferenceKm = 40015.0;
+  var totalDays = 0.0;
+  final techSpeed = 1 + (country.tech - 5) * 0.02;
+  for (var i = 0; i < path.length - 1; i++) {
+    final from = state.regions[path[i]];
+    final to = state.regions[path[i + 1]];
+    if (from == null || to == null) {
+      totalDays += 1;
+      continue;
+    }
+    final km = regionDistance(from, to) * circumferenceKm;
+    final speed = _terrainMarchSpeed(to.terrain) * techSpeed;
+    totalDays += math.max(1, km / math.max(20, speed));
+  }
+  return math.max(path.length - 1, totalDays.ceil());
+}
+
 /// ИИ переставляет фронт не чаще одного раза в столько дней.
 ///
 /// Игрок не ограничен: это защита от ежедневной перетасовки колонн ИИ,
@@ -297,7 +336,13 @@ ArmyOrderResult orderArmyMove(
   final seaDays = seaTransfer
       ? navalTravelDaysFor(state, countryId, source, target)
       : 0;
-  final travelDays = seaTransfer ? seaDays : math.max(1, path.length - 1);
+  final landDays = seaTransfer
+      ? 0
+      : _landTravelDays(state, path, country);
+  final travelDays = seaTransfer ? seaDays : landDays;
+  final movementSpeed = seaTransfer
+      ? 1 / travelDays
+      : (path.length - 1) / math.max(1, travelDays);
 
   var next = state;
   if (!fromReserve) {
@@ -317,7 +362,7 @@ ArmyOrderResult orderArmyMove(
     originRegionId: sourceRegionId,
     destinationRegionId: targetRegionId,
     path: path,
-    speed: seaTransfer ? 1 / travelDays : 1,
+    speed: movementSpeed,
     mode: seaTransfer ? ArmyMoveMode.naval : ArmyMoveMode.land,
     startDay: state.day,
     arrivalDay: state.day + travelDays,

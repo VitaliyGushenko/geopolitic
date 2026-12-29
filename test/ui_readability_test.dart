@@ -73,4 +73,29 @@ void main() {
     _expectAa(AppColors.warning, AppColors.surface, 'warning/surface');
     _expectAa(AppColors.danger, AppColors.surface, 'danger/surface');
   });
+
+  test('вторичный текст с alpha 0.72 проходит контраст AA', () {
+    Color blended(Color fg, Color bg, double alpha) =>
+        Color.alphaBlend(fg.withValues(alpha: alpha), bg);
+    for (final dark in [false, true]) {
+      AppColors.setDark(dark);
+      final label = dark ? 'тёмная' : 'светлая';
+      _expectAa(
+        blended(AppColors.text, AppColors.surface, 0.72),
+        AppColors.surface,
+        '$label: muted/surface',
+      );
+      _expectAa(
+        blended(AppColors.text, AppColors.background, 0.72),
+        AppColors.background,
+        '$label: muted/background',
+      );
+      _expectAa(
+        blended(AppColors.primary, AppColors.surface, 0.72),
+        AppColors.surface,
+        '$label: primary muted/surface',
+      );
+    }
+    AppColors.setDark(false);
+  });
 }

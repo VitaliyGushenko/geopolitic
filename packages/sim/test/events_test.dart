@@ -157,7 +157,7 @@ void main() {
     final player = result.player;
 
     expect(result.pendingEvent, isNull);
-    expect(result.recentEvents, contains('oil_price_jump'));
+    expect(result.recentEvents, contains('AAA|oil_price_jump'));
     expect(result.news.first.title, event.title);
     expect(player.treasury, lessThan(state.player.treasury));
     expect(player.stability, greaterThan(state.player.stability));

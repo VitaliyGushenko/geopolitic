@@ -250,7 +250,7 @@ StrategicAttackEstimate strategicAttackEstimate(
       math.max(0.5, region.troops) *
       (0.8 + (defender?.stability ?? 50) / 250) *
       (1 + (defender?.tech ?? 5) * 0.03) *
-      (1 + region.fortification * 0.15) *
+      (1 + region.fortification * fortificationBonus) *
       (1 + region.development / 100 * 0.05) *
       1.1 *
       allyBonus;
@@ -420,6 +420,7 @@ StrategicAttackOutcome strategicAttack(
             occupierId: player.id,
             troops: attackerSurvivors,
             unrest: math.min(100.0, current.unrest + 12),
+            control: 35,
           )
         : current.copyWith(troops: defenderSurvivors),
   );
@@ -508,6 +509,9 @@ WorldState resolveNavalLandings(WorldState state) {
     return state;
   }
   var next = state;
+  // Один бой в день на войну: если бой уже был или высадка в этой войне
+  // сегодня уже разрешилась, остальные конвои ждут следующего дня.
+  final landedWars = <String>{};
   for (final movement in [...state.movements]) {
     if (!movement.attackOnArrival || !movement.isComplete) continue;
     final current = next.movements
@@ -521,6 +525,9 @@ WorldState resolveNavalLandings(WorldState state) {
       next = _cancelLanding(next, landing);
       continue;
     }
+    if (war.lastBattleDay == next.day || landedWars.contains(war.id)) {
+      continue;
+    }
     final enemySide = war
         .sideOf(war.opponentLeaderOf(landing.countryId))
         .toSet();
@@ -529,6 +536,7 @@ WorldState resolveNavalLandings(WorldState state) {
       continue;
     }
     next = _resolveLanding(next, war, landing);
+    landedWars.add(war.id);
   }
   return next;
 }
@@ -714,7 +722,7 @@ int _landingChance(
       math.max(0.5, target.troops) *
       (0.8 + defender.stability / 250) *
       (1 + defender.tech * 0.03) *
-      (1 + target.fortification * 0.15) *
+      (1 + target.fortification * fortificationBonus) *
       (1 + target.terrain.defenseBonus) *
       (1 + target.development / 100 * 0.05) *
       1.1 *

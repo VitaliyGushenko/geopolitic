@@ -97,7 +97,7 @@ class _ResourcesDialog extends StatelessWidget {
                     'ресурсы с мирового рынка и от торговых партнёров. '
                     'Санкции, эмбарго и блокада снижают снабжение и годовой рост ВВП.',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.42),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 11,
                       height: 1.4,
                     ),
@@ -158,7 +158,7 @@ class _SupplyHeader extends StatelessWidget {
                 Text(
                   sim.resourceSupplyLabel(security),
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.55),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -225,7 +225,7 @@ class _ExportCard extends StatelessWidget {
                 'Страна не экспортирует ресурсы: своих месторождений и '
                 'отраслей пока нет.',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.55),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                   height: 1.35,
                 ),
@@ -260,7 +260,7 @@ class _ExportCard extends StatelessWidget {
                           'спрос ${(stream.demand * 100).round()}% · '
                           'партнёров: ${stream.partners}',
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.5),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 11,
                           ),
                         ),
@@ -275,7 +275,7 @@ class _ExportCard extends StatelessWidget {
                 'Доход уже входит в бюджет страны. Войны, эмбарго, санкции '
                 'и морская блокада уменьшают экспорт.',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.5),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                   height: 1.35,
                 ),
@@ -353,7 +353,7 @@ class _ResourceCard extends StatelessWidget {
                 : '${sim.resourceSupplyLabel(supply)}; '
                       '${sources.length} источник(ов).',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
               height: 1.3,
             ),

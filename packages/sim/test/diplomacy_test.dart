@@ -86,14 +86,20 @@ void main() {
       expect(result.message, contains('Из казны ушло'));
     });
 
-    test('осуждение ухудшает отношения и добавляет стабильность', () {
+    test('осуждение ухудшает отношения и добавляет легитимность', () {
       final before = world();
       final result = condemn(before, 'BBB');
 
       expect(result.ok, isTrue);
       expect(relationBetween(result.state, 'AAA', 'BBB'), -15);
-      expect(result.state.player.stability, closeTo(62, 1e-9));
+      expect(result.state.player.stability, closeTo(60, 1e-9));
+      expect(result.state.player.legitimacy, closeTo(62, 1e-9));
       expect(result.state.influence, 9);
+      expect(result.message, contains('Легитимность +2'));
+
+      final repeated = condemn(result.state, 'BBB');
+      expect(repeated.ok, isFalse);
+      expect(repeated.message, contains('подождите'));
     });
 
     test('без влияния действие не проходит', () {

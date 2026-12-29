@@ -217,10 +217,9 @@ class GameAdvisorCard extends StatelessWidget {
                             size: 16,
                           ),
                           tooltip: 'Все советы',
-                          visualDensity: VisualDensity.compact,
                           constraints: const BoxConstraints.tightFor(
-                            width: 32,
-                            height: 32,
+                            width: 44,
+                            height: 44,
                           ),
                           padding: EdgeInsets.zero,
                         ),
@@ -228,10 +227,9 @@ class GameAdvisorCard extends StatelessWidget {
                         onPressed: onDismiss,
                         icon: const Icon(Icons.close, size: 16),
                         tooltip: 'Скрыть совет на сегодня',
-                        visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints.tightFor(
-                          width: 32,
-                          height: 32,
+                          width: 44,
+                          height: 44,
                         ),
                         padding: EdgeInsets.zero,
                       ),
@@ -242,7 +240,7 @@ class GameAdvisorCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.65),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 12,
                       height: 1.3,
                     ),
@@ -269,7 +267,7 @@ class GameAdvisorCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.right,
                             style: TextStyle(
-                              color: AppColors.text.withValues(alpha: 0.55),
+                              color: AppColors.text.withValues(alpha: 0.72),
                               fontSize: 11,
                             ),
                           ),
@@ -365,7 +363,7 @@ class GameTopBar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.65),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 12,
                             height: 1.2,
                           ),
@@ -541,7 +539,7 @@ class GameTopBar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.62),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 11,
                             height: 1.2,
                           ),

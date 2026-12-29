@@ -911,12 +911,13 @@ WorldState _maybeAiEvent(WorldState state) {
     if (trigger == null) continue;
     final choice = _chooseAiEventChoice(next, trigger.event, country);
     next = applyEventChoice(next, country.id, choice, trigger.targetCountryId);
-    // Память о событиях общая для игрока и ИИ: иначе одна и та же страна
-    // может получать одно и то же событие каждый день.
+    // Память о событиях постраничная: страна помнит свои события, а не
+    // общий список на весь мир, иначе события ИИ вытесняли бы события игрока.
+    final eventKey = '${country.id}|${trigger.event.id}';
     final recent = [
-      trigger.event.id,
-      ...next.recentEvents.where((id) => id != trigger.event.id),
-    ].take(8).toList(growable: false);
+      eventKey,
+      ...next.recentEvents.where((id) => id != eventKey),
+    ].take(80).toList(growable: false);
     next = next.copyWith(recentEvents: recent);
     next = recordAiDecision(
       next,
@@ -2792,7 +2793,7 @@ WorldState _resolveAiBattle(
       math.max(0.5, attack.target.troops) *
       (0.8 + defender.stability / 250) *
       (1 + defender.tech * 0.03) *
-      (1 + attack.target.fortification * 0.15) *
+      (1 + attack.target.fortification * fortificationBonus) *
       (1 + attack.target.terrain.defenseBonus) *
       (1 + attack.target.development / 100 * 0.05) *
       (0.70 + warSupplyFor(state, war, defender.id) / 100 * 0.30) *

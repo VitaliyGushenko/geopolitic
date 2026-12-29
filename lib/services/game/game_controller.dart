@@ -88,6 +88,7 @@ class GameController extends ChangeNotifier {
   ) {
     final outcome = sim.performPoliticalAction(_state, action);
     _state = outcome.state;
+    _markOnboardingStep('onboarding-reforms');
     notifyListeners();
     return outcome;
   }
@@ -117,8 +118,7 @@ class GameController extends ChangeNotifier {
     final tradeRevenue = sim.tradeIncome(_state, id);
     final resourceRevenue = sim.resourceExportIncome(_state, id);
     final occupationRevenue = sim.occupationIncome(_state, id);
-    final occupationSpending =
-        sim.occupationLoss(_state, id) + sim.occupationUpkeep(_state, id);
+    final occupationSpending = sim.occupationUpkeep(_state, id);
     final rebelSpending = sim.rebelLoss(_state, id);
     return sim.previewCountryDay(
       player,
@@ -146,6 +146,7 @@ class GameController extends ChangeNotifier {
       armyShareCap: _state.wars.any((war) => war.involves(id))
           ? sim.wartimeArmyShare
           : sim.peacetimeArmyShare,
+      taxBaseShare: 1 - sim.occupiedGdpShare(_state, id),
     );
   }
 
@@ -166,8 +167,7 @@ class GameController extends ChangeNotifier {
     final tradeRevenue = sim.tradeIncome(_state, id);
     final resourceRevenue = sim.resourceExportIncome(_state, id);
     final occupationRevenue = sim.occupationIncome(_state, id);
-    final occupationSpending =
-        sim.occupationLoss(_state, id) + sim.occupationUpkeep(_state, id);
+    final occupationSpending = sim.occupationUpkeep(_state, id);
     final rebelSpending = sim.rebelLoss(_state, id);
     _forecastCache = forecastBudget(
       _state.player,
@@ -194,6 +194,7 @@ class GameController extends ChangeNotifier {
       armyShareCap: _state.wars.any((war) => war.involves(id))
           ? sim.wartimeArmyShare
           : sim.peacetimeArmyShare,
+      taxBaseShare: 1 - sim.occupiedGdpShare(_state, id),
       startDay: _state.day,
     );
     return _forecastCache!;
@@ -777,7 +778,8 @@ class GameController extends ChangeNotifier {
           priority: InboxPriority.low,
           title: 'Чек-лист первой недели',
           body:
-              'Выполнено $onboardingCompletedCount из 5 шагов. '
+              'Выполнено $onboardingCompletedCount из '
+              '${onboardingStepIds.length} шагов. '
               'Открой список, чтобы увидеть, что осталось.',
           actionLabel: 'Открыть',
         ),
@@ -1011,8 +1013,10 @@ class GameController extends ChangeNotifier {
   static const onboardingStepIds = [
     'onboarding-budget',
     'onboarding-diplomacy',
+    'onboarding-trade',
     'onboarding-army',
     'onboarding-inbox',
+    'onboarding-reforms',
     'onboarding-day',
   ];
 
@@ -1165,7 +1169,7 @@ class GameController extends ChangeNotifier {
           metric: '${activeWars.length} войн(ы)',
           details: [
             if (weariness.abs() > 0.0001)
-              'Усталость от войны: ${(weariness * 100).toStringAsFixed(1)} п.п. к стабильности',
+              'Усталость от войны: −${weariness.toStringAsFixed(1)} к стабильности в день',
             'Армия: ${_advisorNumber(p.army)} тыс. · резерв: ${_advisorNumber(armyReserve)} тыс.',
           ],
         ),
@@ -2652,6 +2656,7 @@ class GameController extends ChangeNotifier {
   sim.DiplomacyOutcome _applyDiplomacy(sim.DiplomacyOutcome outcome) {
     _state = outcome.state;
     _markOnboardingStep('onboarding-diplomacy');
+    _markOnboardingStep('onboarding-trade');
     notifyListeners();
     return outcome;
   }

@@ -52,6 +52,7 @@ class DiplomacyDeskSheet extends StatefulWidget {
 class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
   final TextEditingController _search = TextEditingController();
   _DeskFilter _filter = _DeskFilter.all;
+  int? _overviewTab;
 
   GameController get controller => widget.controller;
 
@@ -61,8 +62,62 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
     super.dispose();
   }
 
+  Widget _buildEmbeddedOverview() {
+    return FractionallySizedBox(
+      heightFactor: 1.0,
+      widthFactor: 1.0,
+      child: Material(
+        color: AppColors.surface,
+        child: SafeArea(
+          top: true,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Назад к странам',
+                      onPressed: () => setState(() => _overviewTab = null),
+                      icon: const Icon(Icons.arrow_back),
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Дипломатия · сводка',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: DiplomacyOverviewSheet(
+                  controller: controller,
+                  initialTab: _overviewTab ?? 0,
+                  embedded: true,
+                  onCountryTap: (id) {
+                    Navigator.of(context).pop();
+                    widget.onOpenCountry?.call(id);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_overviewTab != null) return _buildEmbeddedOverview();
     return FractionallySizedBox(
       heightFactor: 1.0,
       widthFactor: 1.0,
@@ -168,9 +223,9 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                           ),
                         ),
                         Text(
-                          'Влияние ${state.influence}/${sim.WorldState.maxInfluence}',
+                          'Очки влияния ${state.influence}/${sim.WorldState.maxInfluence}',
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.55),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 11,
                           ),
                         ),
@@ -182,11 +237,8 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                           ),
                         IconButton(
                           tooltip: 'Сводка',
-                          onPressed: () => showFullScreenPage<void>(
-                            context,
-                            (_) =>
-                                DiplomacyOverviewSheet(controller: controller),
-                          ),
+                          onPressed: () =>
+                              setState(() => _overviewTab = _overviewTab == null ? 0 : null),
                           icon: const Icon(Icons.summarize_outlined),
                         ),
                         IconButton(
@@ -235,7 +287,7 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                       child: Text(
                         'Стран: ${countries.length}',
                         style: TextStyle(
-                          color: AppColors.text.withValues(alpha: 0.5),
+                          color: AppColors.text.withValues(alpha: 0.72),
                           fontSize: 11,
                         ),
                       ),
@@ -247,7 +299,7 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                             child: Text(
                               'Ничего не найдено.',
                               style: TextStyle(
-                                color: AppColors.text.withValues(alpha: 0.5),
+                                color: AppColors.text.withValues(alpha: 0.72),
                               ),
                             ),
                           )
@@ -343,9 +395,9 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
                         if (atWar) _StatusTag('война', AppColors.danger),
                         if (allied) _StatusTag('союз', AppColors.positive),
                         if (sanctioned)
-                          const _StatusTag('санкции', Color(0xFFB26A00)),
+                          _StatusTag('санкции', AppColors.warning),
                         if (trade)
-                          const _StatusTag('торговля', Color(0xFF1B6CA8)),
+                          _StatusTag('торговля', AppColors.info),
                       ],
                     ),
                   ],
@@ -354,7 +406,7 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
               if (widget.onOpenCountry != null)
                 Icon(
                   Icons.chevron_right,
-                  color: AppColors.text.withValues(alpha: 0.35),
+                  color: AppColors.text.withValues(alpha: 0.72),
                 ),
             ],
           ),

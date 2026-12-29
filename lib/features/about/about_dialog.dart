@@ -62,28 +62,39 @@ class _AboutGameDialogState extends State<_AboutGameDialog> {
               const SizedBox(height: 14),
               _SectionTitle(AppStrings.aboutCredits),
               const SizedBox(height: 6),
-              const _CreditLine(
-                title: 'Идея и разработка',
-                body: 'Vitaliy Gushenko и команда Geopolitica',
+              _CreditLine(
+                title: AppStrings.aboutCreditIdea,
+                body: AppStrings.text(
+                  'Vitaliy Gushenko и команда Geopolitica',
+                  'Vitaliy Gushenko and the Geopolitica team',
+                ),
               ),
-              const _CreditLine(
-                title: 'Движок',
-                body: 'Dart и Flutter, собственный симулятор мира',
+              _CreditLine(
+                title: AppStrings.aboutCreditEngine,
+                body: AppStrings.text(
+                  'Dart и Flutter, собственный симулятор мира',
+                  'Dart and Flutter, custom world simulator',
+                ),
               ),
-              const _CreditLine(
-                title: 'Карта и данные',
-                body: 'Собственные данные проекта о регионах и ресурсах',
+              _CreditLine(
+                title: AppStrings.aboutCreditMap,
+                body: AppStrings.text(
+                  'Собственные данные проекта о регионах и ресурсах',
+                  'Project-owned region and resource data',
+                ),
               ),
-              const _CreditLine(
-                title: 'Звук',
-                body: 'Системные сигналы платформы, без внешних аудиофайлов',
+              _CreditLine(
+                title: AppStrings.aboutCreditSound,
+                body: AppStrings.text(
+                  'Системные сигналы платформы, без внешних аудиофайлов',
+                  'Platform system signals, no external audio files',
+                ),
               ),
               const SizedBox(height: 12),
               Text(
-                'Спасибо всем, кто тестировал партии, присылал отчёты '
-                'и помогал делать мир живее.',
+                AppStrings.aboutThanks,
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.65),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 12,
                   height: 1.4,
                 ),
@@ -115,7 +126,7 @@ class _InfoLine extends StatelessWidget {
         Text(
           '$label: ',
           style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.6),
+            color: AppColors.text.withValues(alpha: 0.72),
             fontSize: 12,
           ),
         ),
@@ -138,7 +149,7 @@ class _SectionTitle extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: AppColors.text.withValues(alpha: 0.65),
+        color: AppColors.text.withValues(alpha: 0.72),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,
@@ -171,7 +182,7 @@ class _CreditLine extends StatelessWidget {
             child: Text(
               body,
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.65),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 12,
                 height: 1.35,
               ),

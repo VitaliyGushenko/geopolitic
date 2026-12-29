@@ -472,7 +472,7 @@ DiplomaticDecision ceasefireDecision(
 
   final factors = <DecisionFactor>[];
   if (demanderId == state.playerCountryId) {
-    factors.add(DecisionFactor('Ваше влияние', state.influence * 4));
+    factors.add(DecisionFactor('Ваше влияние', state.influence * 3));
   } else {
     final ratio =
         ((state.countries[demanderId]?.gdp ?? 0) / math.max(target.gdp, 0.1))

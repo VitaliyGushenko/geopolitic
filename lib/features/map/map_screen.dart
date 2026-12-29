@@ -99,6 +99,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _overlayBusy = false;
   bool _overlayScheduled = false;
   bool _modalOpen = false;
+  bool _daySummaryOpen = false;
   bool _allowPop = false;
   bool _tutorialPending = false;
   bool _childScreenOpen = false;
@@ -352,7 +353,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   void _maybeShowContextHint() {
     final game = _game;
-    if (game == null || !game.state.tutorialDone || _hintShowing) return;
+    if (game == null ||
+        !game.state.tutorialDone ||
+        _hintShowing ||
+        _modalOpen ||
+        _daySummaryOpen) {
+      return;
+    }
     final hint = _pickContextHint(game);
     if (hint == null) return;
     _hintShowing = true;
@@ -795,7 +802,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                                 '${movement.mode.label} · '
                                 '${movement.remainingDays} из $total дн.',
                                 style: TextStyle(
-                                  color: AppColors.text.withValues(alpha: 0.55),
+                                  color: AppColors.text.withValues(alpha: 0.72),
                                   fontSize: 11,
                                 ),
                               ),
@@ -1056,7 +1063,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  Future<void> _openEconomy() async {
+  Future<void> _openEconomy({int initialTab = 0, String? initialSheet}) async {
     final game = _game;
     final data = _data;
     if (game == null || data == null) return;
@@ -1064,8 +1071,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     try {
       final focus = await Navigator.of(context).push<MapFocusRequest>(
         MaterialPageRoute<MapFocusRequest>(
-          builder: (_) =>
-              GameScreen(mapData: data, controller: game, repository: _saves),
+          builder: (_) => GameScreen(
+            mapData: data,
+            controller: game,
+            repository: _saves,
+            initialTab: initialTab,
+            initialSheet: initialSheet,
+          ),
         ),
       );
       if (focus != null && mounted) _applyMapFocus(focus);
@@ -1132,14 +1144,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openWorld() async {
     final game = _game;
     if (game == null) return;
-    await showFullScreenPage<void>(
+    final focus = await showFullScreenPage<MapFocusRequest>(
       context,
       (context) => WarSheet(
         controller: game,
+        mapEnabled: true,
         initialIndex: 5,
         onOpenCountry: _showForeignCountry,
       ),
     );
+    if (focus != null && mounted) _applyMapFocus(focus);
   }
 
   Future<void> _openInbox() async {
@@ -1522,7 +1536,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           game.state.gameEnd == null &&
           game.newspaperIssue == null;
       if (noPendingOverlay && mounted) {
-        await showDaySummary(context, controller: game, before: before);
+        _daySummaryOpen = true;
+        try {
+          await showDaySummary(context, controller: game, before: before);
+        } finally {
+          _daySummaryOpen = false;
+        }
       }
     } catch (error) {
       if (!mounted) return;
@@ -1998,7 +2017,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 ),
               ),
             ),
-          if (_game != null && !_warMode)
+          if (_game != null && !_warMode && !_advisorCardVisible(_game!))
             Positioned(
               right: 16,
               bottom: 78,
@@ -2384,12 +2403,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: own ? const Color(0xFFE2F6EC) : const Color(0xFFFDE8E8),
+                color: own
+                    ? AppColors.positive.withValues(alpha: 0.16)
+                    : AppColors.danger.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: own
-                      ? const Color(0xFF1E8E5A)
-                      : const Color(0xFFC0392B),
+                  color: own ? AppColors.positive : AppColors.danger,
                 ),
               ),
               child: Text(
@@ -2423,7 +2442,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               Icon(
                 Icons.public_off,
                 size: 48,
-                color: AppColors.text.withValues(alpha: 0.54),
+                color: AppColors.text.withValues(alpha: 0.72),
               ),
             const SizedBox(height: 18),
             Text(
@@ -2455,9 +2474,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             '${_formatDate(game.state.date)} · день ${game.state.day + 1}',
         menuItems: [
           GameTopBarItem(
-            label: 'Сохранить',
+            label: 'Быстрое сохранение',
             icon: Icons.save_outlined,
             onSelected: _quickSave,
+          ),
+          GameTopBarItem(
+            label: 'Слоты сохранения',
+            icon: Icons.save_as_outlined,
+            onSelected: () => _openEconomy(initialSheet: 'save'),
           ),
           GameTopBarItem(
             label: 'Слои карты',
@@ -2571,7 +2595,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       Text(
                         _focusSubtitle,
                         style: TextStyle(
-                          color: AppColors.text.withValues(alpha: 0.45),
+                          color: AppColors.text.withValues(alpha: 0.72),
                           fontSize: 11,
                         ),
                       ),
@@ -2599,7 +2623,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             Text(
                               'основатель: $_focusFounderName',
                               style: TextStyle(
-                                color: AppColors.text.withValues(alpha: 0.38),
+                                color: AppColors.text.withValues(alpha: 0.72),
                                 fontSize: 11,
                               ),
                             ),
@@ -2621,7 +2645,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             Text(
                               'остальные приглушены',
                               style: TextStyle(
-                                color: AppColors.text.withValues(alpha: 0.38),
+                                color: AppColors.text.withValues(alpha: 0.72),
                                 fontSize: 11,
                               ),
                             ),
@@ -2740,18 +2764,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildAdvisorCard(GameController game) {
-    if (_advisorDismissedDay == game.state.day) {
-      return const SizedBox.shrink();
-    }
+  bool _advisorCardVisible(GameController game) {
+    if (_advisorDismissedDay == game.state.day) return false;
     final hints = game.advisorHints;
-    if (hints.isEmpty) {
+    if (hints.isEmpty) return false;
+    if (game.hasSeenHint('advisor:${hints.first.title}')) return false;
+    return true;
+  }
+
+  Widget _buildAdvisorCard(GameController game) {
+    if (!_advisorCardVisible(game)) {
       return const SizedBox.shrink();
     }
-    final hint = hints.first;
-    if (game.hasSeenHint('advisor:${hint.title}')) {
-      return const SizedBox.shrink();
-    }
+    final hint = game.advisorHints.first;
     return Positioned(
       left: 16,
       right: 16,
@@ -2773,11 +2798,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 AdvisorSeverity.positive => AppColors.positive,
               },
               checklist: game.state.day < 7 && !game.onboardingComplete
-                  ? 'Первая неделя: ${game.onboardingCompletedCount}/5'
+                  ? 'Первая неделя: ${game.onboardingCompletedCount}/'
+                        '${GameController.onboardingStepIds.length}'
                   : null,
-              onAction: () => _runAdvisorAction(hint.action),
+              onAction: () {
+                game.markHintSeen('advisor:${hint.title}');
+                _runAdvisorAction(hint.action);
+              },
               onOpenAll: _openAdvisor,
               onDismiss: () {
+                // Закрытая рекомендация больше не возвращается на карте;
+                // полный список всегда доступен через «Советник».
+                game.markHintSeen('advisor:${hint.title}');
                 setState(() => _advisorDismissedDay = game.state.day);
               },
             ),
@@ -2793,10 +2825,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _openInbox();
         return;
       case AdvisorAction.budget:
+        _openEconomy(initialTab: 1);
+        return;
       case AdvisorAction.politics:
+        _openEconomy(initialSheet: 'politics');
+        return;
       case AdvisorAction.resources:
+        _openEconomy(initialSheet: 'resources');
+        return;
       case AdvisorAction.finishGame:
-        _openEconomy();
+        _openEconomy(initialSheet: 'finish');
         return;
       case AdvisorAction.diplomacy:
         _openDiplomacy();
@@ -2839,7 +2877,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 subtitle: Text(
                   layer.description,
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -2856,7 +2894,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               subtitle: Text(
                 'Цветобезопасная карта и уменьшение движения',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.45),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                 ),
               ),
@@ -2967,7 +3005,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final known = target != null && game.isIntelRevealed(target.controllerId);
 
     final width = math.min(380.0, _viewport.width * 0.48);
-    final maxHeight = math.max(240.0, _viewport.height - 160);
+    // Панель не должна накрывать верхнюю шапку с кнопкой «Назад».
+    final maxHeight = math.max(160.0, _viewport.height - 152);
 
     return Positioned(
       left: 16,
@@ -3052,9 +3091,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               }),
               icon: const Icon(Icons.close, size: 18),
               tooltip: 'Выйти из режима фронта',
-              visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             ),
           ],
         ),
@@ -3099,8 +3137,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   onPressed: () => setState(() => _frontShare = value),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 28),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(44, 44),
+                    tapTargetSize: MaterialTapTargetSize.padded,
                   ),
                   child: Text('${(value * 100).round()}%'),
                 ),
@@ -3112,7 +3150,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             'Вне фронта останется ${_num(outside, 1)} тыс. — их можно '
             'отправить на второй фронт.',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
               height: 1.35,
             ),
@@ -3123,7 +3161,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.55),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),
@@ -3164,7 +3202,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         Text(
           'Нажми на свои регионы на карте, чтобы добавить или убрать их.',
           style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.45),
+            color: AppColors.text.withValues(alpha: 0.72),
             fontSize: 11,
           ),
         ),
@@ -3263,18 +3301,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 icon: const Icon(Icons.dashboard_customize_outlined, size: 16),
                 label: const Text('Штаб', style: TextStyle(fontSize: 11)),
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 36),
+                  minimumSize: const Size(44, 44),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  visualDensity: VisualDensity.compact,
                 ),
               ),
               IconButton(
                 onPressed: () => setState(() => _warHelpCollapsed = true),
                 icon: const Icon(Icons.close, size: 18),
                 tooltip: 'Скрыть подсказку',
-                visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
             ],
           ),
@@ -3300,9 +3336,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               icon: const Icon(Icons.flag_outlined, size: 16),
               label: const Text('Фронт', style: TextStyle(fontSize: 11)),
               style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 36),
+                minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                visualDensity: VisualDensity.compact,
               ),
             ),
           ),
@@ -3333,8 +3368,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 onPressed: () => _showMovementsDialog(game),
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 30),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.padded,
                 ),
                 child: const Text('Все марши', style: TextStyle(fontSize: 11)),
               ),
@@ -3369,7 +3404,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             'Доступно за день: ${_num(game.armyMovementRemaining, 1)} тыс.',
             style: TextStyle(
               color: game.armyMovementRemaining > 0
-                  ? AppColors.text.withValues(alpha: 0.45)
+                  ? AppColors.text.withValues(alpha: 0.72)
                   : const Color(0xFFC0392B),
               fontSize: 11,
             ),
@@ -3466,7 +3501,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           Text(
             targetName,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),
@@ -3474,7 +3509,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             Text(
               'Оккупирован: ${game.state.countries[target.ownerId]?.name ?? target.ownerId}',
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.45),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
               ),
             ),
@@ -3525,7 +3560,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             Text(
               'Почему так:',
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
@@ -3544,7 +3579,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             Text(
               'Точные силы врага скрыты. Разведка покажет их точно.',
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.4),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
               ),
             ),
@@ -3643,7 +3678,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           'недовольство: ${source.unrest.toStringAsFixed(0)}%',
           style: TextStyle(
             color: remaining > 0
-                ? AppColors.text.withValues(alpha: 0.55)
+                ? AppColors.text.withValues(alpha: 0.72)
                 : const Color(0xFFC0392B),
             fontSize: 11,
           ),
@@ -3750,7 +3785,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 'Укрепления: ${source.fortification.toStringAsFixed(0)} / '
                 '${sim.maxFortification.toStringAsFixed(0)}',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.5),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                 ),
               ),
@@ -3778,7 +3813,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               child: Text(
                 'Развитие: ${source.development.toStringAsFixed(0)} / 100',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.5),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                 ),
               ),
@@ -3816,7 +3851,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 ? 'Целей рядом: $attackable. Выбери область врага.'
                 : 'Рядом нет целей: нужна общая граница и война.',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
               height: 1.25,
             ),
@@ -4061,7 +4096,7 @@ class _WarInfoRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
               ),
             ),
@@ -4133,7 +4168,7 @@ class _LegendDot extends StatelessWidget {
         Text(
           text,
           style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.54),
+            color: AppColors.text.withValues(alpha: 0.72),
             fontSize: 11,
           ),
         ),
@@ -4290,7 +4325,7 @@ class _CountryPickerState extends State<_CountryPicker> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: AppColors.text.withValues(alpha: 0.5),
+                              color: AppColors.text.withValues(alpha: 0.72),
                               fontSize: 11,
                             ),
                           ),

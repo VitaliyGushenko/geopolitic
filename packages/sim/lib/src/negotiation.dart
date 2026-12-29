@@ -474,9 +474,18 @@ NegotiationPreview previewDeal(
   }
   final threshold = _thresholdFor(state, session, responder);
   final redLine = _violatesRedLines(state, session, normalized);
-  final accepted = score >= threshold && !redLine;
+  final forbiddenUnion = _containsForbiddenUnion(normalized);
+  final accepted = score >= threshold && !redLine && !forbiddenUnion;
   if (redLine) {
     factors.add(const DiplomaticDecisionFactor('Красная линия', -100));
+  }
+  if (forbiddenUnion) {
+    factors.add(
+      const DiplomaticDecisionFactor(
+        'Военные и экономические союзы оформляются в разделе «Союзы»',
+        -100,
+      ),
+    );
   }
   return NegotiationPreview(
     score: score,
@@ -694,6 +703,18 @@ List<String> _redLinesFor(WorldState state, String countryId) {
   return result;
 }
 
+bool _containsForbiddenUnion(Deal deal) {
+  for (final item in deal.items) {
+    if (item.type != DealItemType.treaty) continue;
+    final type = TreatyType.fromCode(item.treatyCode);
+    if (type == TreatyType.militaryAlliance ||
+        type == TreatyType.economicUnion) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool _violatesRedLines(
   WorldState state,
   NegotiationSession session,
@@ -741,9 +762,13 @@ _ItemValue _itemValue(
       final value = assessment.value * (receives ? 1.12 : 1.0);
       return _ItemValue(sign * value, '${region.name}: ${assessment.reason}');
     case DealItemType.cash:
-      return _ItemValue(_cashValue(state, item, selfId, receives));
+      return _ItemValue(
+        _cashValue(state, item, selfId, receives, capToTreasury: true),
+      );
     case DealItemType.reparations:
-      return _ItemValue(_cashValue(state, item, selfId, receives));
+      return _ItemValue(
+        _cashValue(state, item, selfId, receives, capToTreasury: false),
+      );
     case DealItemType.demilitarization:
       final target = state.countries[item.toId];
       final currentArmy = target?.army ?? 0;
@@ -802,9 +827,9 @@ _ItemValue _itemValue(
       };
       return _ItemValue(sign * value);
     case DealItemType.ceasefire:
-      return const _ItemValue(18.0, 'Прекращение огня');
+      return const _ItemValue(3.0, 'Прекращение огня');
     case DealItemType.whitePeace:
-      return const _ItemValue(18.0, 'Мир / прекращение огня');
+      return const _ItemValue(4.0, 'Мир / прекращение огня');
     case DealItemType.recognition:
       return _ItemValue(sign * 10.0);
   }
@@ -816,12 +841,21 @@ double _cashValue(
   WorldState state,
   DealItem item,
   String selfId,
-  bool receives,
-) {
+  bool receives, {
+  bool capToTreasury = false,
+}) {
   final country = state.countries[selfId];
-  final scale = country == null
-      ? 1.0
-      : math.sqrt(item.amount / math.max(1, country.gdp * 0.01)) * 10;
+  if (country == null) return 0;
+  var amount = item.amount;
+  if (capToTreasury) {
+    // Обещать можно только реальные деньги: ИИ оценивает то, что
+    // действительно дойдёт до него, а не сумму на слайдере.
+    final payer = state.countries[item.fromId];
+    amount = math.min(amount, math.max(0, payer?.treasury ?? 0));
+  }
+  if (amount <= 0) return 0;
+  final scale =
+      math.sqrt(amount / math.max(1, country.gdp * 0.01)) * 10;
   final value = scale.clamp(0, 150).toDouble();
   return receives ? value : -value;
 }
@@ -908,6 +942,20 @@ Deal _counterDeal(
       );
     }
   }
+  final hasPeace = items.any(
+    (item) =>
+        item.type == DealItemType.whitePeace ||
+        item.type == DealItemType.ceasefire,
+  );
+  if (session.context == NegotiationContext.peace && !hasPeace) {
+    items.add(
+      DealItem(
+        type: DealItemType.whitePeace,
+        fromId: responder,
+        toId: initiator,
+      ),
+    );
+  }
   return Deal(
     id: 'counter|${session.id}|${session.round + 1}',
     context: session.context,
@@ -925,6 +973,16 @@ NegotiationOutcome _applyDeal(
   var next = state;
   final war = session.warId.isEmpty ? null : warById(state, session.warId);
   final items = _normalizeDeal(deal).items;
+  if (_containsForbiddenUnion(deal)) {
+    return NegotiationOutcome(
+      state: state,
+      ok: false,
+      accepted: false,
+      message:
+          'Военные и экономические союзы заключаются в разделе «Союзы», '
+          'а не в переговорах',
+    );
+  }
   // Сначала исполняем всё, что не заканчивает войну.
   for (final item in items) {
     switch (item.type) {
@@ -1164,7 +1222,12 @@ NegotiationOutcome _applyDeal(
     }
   }
 
-  if (session.context == NegotiationContext.peace && war != null) {
+  final makesPeace = items.any(
+    (item) =>
+        item.type == DealItemType.ceasefire ||
+        item.type == DealItemType.whitePeace,
+  );
+  if (session.context == NegotiationContext.peace && war != null && makesPeace) {
     next = endWar(
       next,
       war,

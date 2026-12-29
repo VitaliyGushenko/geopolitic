@@ -269,7 +269,7 @@ void main() {
       expect(blocked, isNot(contains('BBB-4')));
     });
 
-    test('занятый регион можно получить без денежной доплаты', () {
+    test('занятый регион уступают с небольшой доплатой', () {
       final base = world();
       final state = openPeaceNegotiation(base, base.wars.single.id);
       final session = state.negotiations.single;
@@ -285,6 +285,12 @@ void main() {
             fromId: 'BBB',
             toId: 'AAA',
             regionId: 'BBB-1',
+          ),
+          DealItem(
+            type: DealItemType.cash,
+            fromId: 'AAA',
+            toId: 'BBB',
+            amount: 20,
           ),
         ],
       );
@@ -306,6 +312,13 @@ void main() {
         warId: session.warId,
         createdDay: 0,
         items: [
+          DealItem(type: DealItemType.whitePeace, fromId: 'BBB', toId: 'AAA'),
+          DealItem(
+            type: DealItemType.cash,
+            fromId: 'AAA',
+            toId: 'BBB',
+            amount: 120,
+          ),
           DealItem(
             type: DealItemType.regionTransfer,
             fromId: 'BBB',

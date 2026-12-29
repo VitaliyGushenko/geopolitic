@@ -151,6 +151,11 @@ void main() {
         createdDay: 0,
         items: [
           DealItem(
+            type: DealItemType.whitePeace,
+            fromId: 'BBB',
+            toId: 'AAA',
+          ),
+          DealItem(
             type: DealItemType.regionTransfer,
             fromId: 'BBB',
             toId: 'AAA',

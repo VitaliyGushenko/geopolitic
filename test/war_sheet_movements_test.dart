@@ -186,14 +186,15 @@ void main() {
     await tester.pumpWidget(_app(WarSheet(controller: controller)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Освободить'), findsNothing);
     await tester.tap(find.text('Пленные'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pow-actions')));
     await tester.pumpAndSettle();
-    expect(find.text('Освободить'), findsOneWidget);
+    expect(find.text('Освободить'), findsWidgets);
 
-    await tester.tap(find.text('Освободить'));
+    await tester.tap(find.text('Освободить').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Освободить'));
     await tester.pumpAndSettle();
 
     expect(
@@ -221,6 +222,8 @@ void main() {
     await tester.tap(find.byKey(const Key('pow-actions')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Выкуп за 5,0 млрд'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Взять выкуп'));
     await tester.pumpAndSettle();
 
     expect(

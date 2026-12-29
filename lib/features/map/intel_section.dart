@@ -208,7 +208,7 @@ class IntelSection extends StatelessWidget {
                   : null,
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                minimumSize: const Size(0, 32),
+                minimumSize: const Size(44, 44),
                 textStyle: const TextStyle(fontSize: 11),
               ),
               child: const Text('Запустить'),

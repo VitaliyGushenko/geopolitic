@@ -190,6 +190,7 @@ List<BudgetForecast> forecastBudget(
   double occupationSpending = 0,
   double rebelSpending = 0,
   double armyShareCap = sim.peacetimeArmyShare,
+  double taxBaseShare = 1.0,
   int startDay = 0,
 }) {
   var candidate = country;
@@ -210,6 +211,7 @@ List<BudgetForecast> forecastBudget(
       occupationSpending: occupationSpending,
       rebelSpending: rebelSpending,
       armyShareCap: armyShareCap,
+      taxBaseShare: taxBaseShare,
     );
 
     // Годовой шаг вместо 365 дневных вызовов: прогноз нужен для интерфейса,

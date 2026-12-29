@@ -102,10 +102,10 @@ class _WarSheetState extends State<WarSheet> {
                             ),
                           ),
                           Text(
-                            'Влияние: ${controller.state.influence} / '
+                            'Очки влияния: ${controller.state.influence} / '
                             '${sim.WorldState.maxInfluence}',
                             style: TextStyle(
-                              color: AppColors.text.withValues(alpha: 0.55),
+                              color: AppColors.text.withValues(alpha: 0.72),
                               fontSize: 12,
                             ),
                           ),
@@ -121,7 +121,7 @@ class _WarSheetState extends State<WarSheet> {
                       unselectedLabelColor: AppColors.text.withValues(
                         alpha: 0.54,
                       ),
-                      indicatorColor: Color(0xFF3D5AFE),
+                      indicatorColor: AppColors.primary,
                       tabs: [
                         Tab(text: 'Мои войны'),
                         Tab(text: 'Мировые конфликты'),
@@ -259,7 +259,7 @@ class _WarSheetState extends State<WarSheet> {
             Text(
               front.stance.label,
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.55),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
               ),
             ),
@@ -271,7 +271,7 @@ class _WarSheetState extends State<WarSheet> {
           'доля ${(front.share * 100).round()}% · '
           '${enemyName.isEmpty ? 'без войны' : 'против $enemyName'}',
           style: TextStyle(
-            color: AppColors.text.withValues(alpha: 0.55),
+            color: AppColors.text.withValues(alpha: 0.72),
             fontSize: 11,
           ),
         ),
@@ -281,7 +281,7 @@ class _WarSheetState extends State<WarSheet> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.4),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),
@@ -353,6 +353,12 @@ class _WarSheetState extends State<WarSheet> {
             targetId,
             troops,
           );
+          final targetRegion = controller.state.regions[targetId];
+          final defenderId =
+              targetRegion?.controllerId ?? targetRegion?.ownerId ?? '';
+          final known =
+              defenderId == controller.state.playerCountryId ||
+              controller.isIntelRevealed(defenderId);
           return AlertDialog(
             title: const Text('Атака с фронта'),
             content: SingleChildScrollView(
@@ -405,23 +411,28 @@ class _WarSheetState extends State<WarSheet> {
                   ),
                   if (estimate != null) ...[
                     Text(
-                      'Шанс: ${estimate.winChance}% · потери '
-                      '~${_num(estimate.attackerLossEstimate, 1)} / '
-                      '~${_num(estimate.defenderLossEstimate, 1)} тыс.',
+                      known
+                          ? 'Шанс: ${estimate.winChance}% · потери '
+                                '~${_num(estimate.attackerLossEstimate, 1)} / '
+                                '~${_num(estimate.defenderLossEstimate, 1)} тыс.'
+                          : 'Шанс: скрыт — проведите разведку. '
+                                'Оценка потерь: '
+                                '~${_num(estimate.attackerLossEstimate, 1)} / '
+                                '~${_num(estimate.defenderLossEstimate, 1)} тыс.',
                       style: const TextStyle(fontSize: 12),
                     ),
                     if (estimate.reason != null)
                       Text(
                         estimate.reason!,
-                        style: const TextStyle(
-                          color: Color(0xFFC0392B),
+                        style: TextStyle(
+                          color: AppColors.danger,
                           fontSize: 11,
                         ),
                       ),
                   ] else
-                    const Text(
+                    Text(
                       'У цели нет закреплённых войск фронта.',
-                      style: TextStyle(color: Color(0xFFC0392B), fontSize: 11),
+                      style: TextStyle(color: AppColors.danger, fontSize: 11),
                     ),
                 ],
               ),
@@ -495,7 +506,7 @@ class _WarSheetState extends State<WarSheet> {
           Icon(
             naval ? Icons.directions_boat_outlined : Icons.shield_outlined,
             size: 18,
-            color: naval ? const Color(0xFF1B6CA8) : const Color(0xFF3D5AFE),
+            color: naval ? AppColors.info : AppColors.primary,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -513,7 +524,7 @@ class _WarSheetState extends State<WarSheet> {
                   '${_num(movement.troops, 1)} тыс. · ${movement.mode.label} · '
                   '${movement.remainingDays} дн.',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -642,16 +653,16 @@ class _WarSheetState extends State<WarSheet> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x33FF9A9A)),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.military_tech_outlined,
-                color: Color(0xFFC0392B),
+                color: AppColors.danger,
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -670,7 +681,7 @@ class _WarSheetState extends State<WarSheet> {
                       '${playerIsAttacker ? 'Мы напали' : 'Мы обороняемся'} · '
                       'с ${_formatDate(_dateForDay(war.startDay))}',
                       style: TextStyle(
-                        color: AppColors.text.withValues(alpha: 0.5),
+                        color: AppColors.text.withValues(alpha: 0.72),
                         fontSize: 11,
                       ),
                     ),
@@ -718,7 +729,7 @@ class _WarSheetState extends State<WarSheet> {
                   Text(
                     'Причина: ${war.casusBelliText}',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.45),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 11,
                       height: 1.3,
                     ),
@@ -729,8 +740,8 @@ class _WarSheetState extends State<WarSheet> {
                   Text(
                     'Цель: ${war.goal!.text} · '
                     'прогресс ${controller.warGoalProgress(war.id)}%',
-                    style: const TextStyle(
-                      color: Color(0xFFB26A00),
+                    style: TextStyle(
+                      color: AppColors.warning,
                       fontSize: 11,
                       height: 1.3,
                     ),
@@ -745,7 +756,7 @@ class _WarSheetState extends State<WarSheet> {
                       ),
                       minHeight: 5,
                       backgroundColor: AppColors.text.withValues(alpha: 0.08),
-                      color: const Color(0xFFB26A00),
+                      color: AppColors.warning,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -755,7 +766,7 @@ class _WarSheetState extends State<WarSheet> {
                   '${sim.warFrontRegions(controller.state, playerId).length}'
                   ' · до 3 боёв в день; дальние участки снабжаются хуже.',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.55),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.3,
                   ),
@@ -766,8 +777,8 @@ class _WarSheetState extends State<WarSheet> {
                   Text(
                     'Морская блокада противника: снабжение −'
                     '${controller.blockadeAgainst(playerId)!.supplyLossPercent}%.',
-                    style: const TextStyle(
-                      color: Color(0xFFC0392B),
+                    style: TextStyle(
+                      color: AppColors.danger,
                       fontSize: 11,
                       height: 1.3,
                     ),
@@ -829,7 +840,7 @@ class _WarSheetState extends State<WarSheet> {
                     : 'Можно высадиться на побережье противника или провести '
                           'экспедицию через территорию союзника.',
                 style: TextStyle(
-                  color: AppColors.text.withValues(alpha: 0.45),
+                  color: AppColors.text.withValues(alpha: 0.72),
                   fontSize: 11,
                   height: 1.35,
                 ),
@@ -848,7 +859,7 @@ class _WarSheetState extends State<WarSheet> {
                     'или активных боёв. Используй морскую высадку '
                     'и экспедиции.',
                     style: TextStyle(
-                      color: AppColors.text.withValues(alpha: 0.5),
+                      color: AppColors.text.withValues(alpha: 0.72),
                       fontSize: 11,
                       height: 1.35,
                     ),
@@ -887,7 +898,7 @@ class _WarSheetState extends State<WarSheet> {
                   'фронтов ${controller.warFronts.length}. '
                   'Снабжение зависит от ресурсов, блокады и хода войны.',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.35,
                   ),
@@ -919,6 +930,9 @@ class _WarSheetState extends State<WarSheet> {
                         ),
                       )
                     : null,
+                reason: score > 0
+                    ? null
+                    : 'Нужен положительный военный счёт',
               ),
               _WarAction(
                 'Аннексия · шанс '
@@ -930,6 +944,11 @@ class _WarSheetState extends State<WarSheet> {
                           sim.PeaceOffer.annexOccupied,
                         ),
                       )
+                    : null,
+                reason: score < 50
+                    ? 'Нужен военный счёт 50+'
+                    : occupied == 0
+                    ? 'Нет занятых регионов для аннексии'
                     : null,
               ),
               _WarAction(
@@ -943,6 +962,11 @@ class _WarSheetState extends State<WarSheet> {
                         ),
                       )
                     : null,
+                reason: score <= 20
+                    ? 'Нужен военный счёт выше 20'
+                    : !playerIsAttacker
+                    ? 'Доступно только нападающей стороне'
+                    : null,
               ),
               _WarAction(
                 'Смена режима · шанс '
@@ -955,17 +979,33 @@ class _WarSheetState extends State<WarSheet> {
                         ),
                       )
                     : null,
+                reason: score < 55
+                    ? 'Нужен военный счёт 55+'
+                    : !playerIsAttacker
+                    ? 'Доступно только нападающей стороне'
+                    : null,
               ),
               _WarAction(
                 'Капитулировать',
                 score <= 0
-                    ? () => _runPeace(
-                        controller.proposePeace(
-                          war.id,
-                          sim.PeaceOffer.capitulate,
+                    ? () => _confirmAndRun(
+                        title: 'Капитулировать?',
+                        body:
+                            'Война завершится поражением. Условия мира '
+                            'продолжит противник, а стабильность и легитимность '
+                            'пострадают.',
+                        confirmLabel: 'Капитулировать',
+                        action: () => _runPeace(
+                          controller.proposePeace(
+                            war.id,
+                            sim.PeaceOffer.capitulate,
+                          ),
                         ),
                       )
                     : null,
+                reason: score <= 0
+                    ? null
+                    : 'Доступно только при невыгодном счёте войны',
               ),
               _WarAction(
                 'Обмен регионами',
@@ -980,7 +1020,7 @@ class _WarSheetState extends State<WarSheet> {
                 Text(
                   _expectedPeace(war),
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.55),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.35,
                   ),
@@ -991,7 +1031,7 @@ class _WarSheetState extends State<WarSheet> {
                   'экономики региона, но растит недовольство. Мир возможен '
                   'в любой момент.',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.38),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.35,
                   ),
@@ -1006,12 +1046,17 @@ class _WarSheetState extends State<WarSheet> {
             actionKey: const Key('politics-actions'),
             actions: [
               _WarAction(
-                'Потребовать мира · ${sim.ceasefireInfluenceCost} влияния · '
+                'Потребовать мира · ${sim.ceasefireInfluenceCost} очков влияния · '
                 'шанс ${controller.ceasefireChance(war.id)}%',
                 controller.state.influence >= sim.ceasefireInfluenceCost
                     ? () =>
                           _runPolitics(war, controller.demandCeasefire(war.id))
                     : null,
+                reason:
+                    controller.state.influence >= sim.ceasefireInfluenceCost
+                    ? null
+                    : 'Нужно ${sim.ceasefireInfluenceCost} очков влияния, '
+                          'сейчас ${controller.state.influence}',
               ),
               if (controller.mobilizationLevel == sim.MobilizationLevel.none)
                 _WarAction(
@@ -1023,6 +1068,9 @@ class _WarSheetState extends State<WarSheet> {
                   controller.partialMobilizationPlan.available
                       ? () => _runMobilization(sim.MobilizationLevel.partial)
                       : null,
+                  reason: controller.partialMobilizationPlan.available
+                      ? null
+                      : controller.partialMobilizationPlan.blockReason,
                 ),
               if (controller.mobilizationLevel != sim.MobilizationLevel.full)
                 _WarAction(
@@ -1034,6 +1082,9 @@ class _WarSheetState extends State<WarSheet> {
                   controller.mobilizationPlan.available
                       ? () => _runMobilization(sim.MobilizationLevel.full)
                       : null,
+                  reason: controller.mobilizationPlan.available
+                      ? null
+                      : controller.mobilizationPlan.blockReason,
                 ),
               if (controller.canDemobilize)
                 _WarAction('Отменить мобилизацию', _runDemobilization),
@@ -1044,7 +1095,7 @@ class _WarSheetState extends State<WarSheet> {
                 Text(
                   _politicsHint(war, playerId),
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.35,
                   ),
@@ -1053,7 +1104,7 @@ class _WarSheetState extends State<WarSheet> {
                 Text(
                   _mobilizationHint(),
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.45),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                     height: 1.35,
                   ),
@@ -1106,7 +1157,15 @@ class _WarSheetState extends State<WarSheet> {
               ? 'Освободить · '
                     '${controller.state.countries[cohort.originId]?.name ?? cohort.originId}'
               : 'Освободить',
-          () => _runPow(controller.releasePows(cohort.originId)),
+          () => _confirmAndRun(
+            title: 'Освободить пленных?',
+            body:
+                'Пленные вернутся домой и больше не будут стоить казне '
+                'содержания, но выкуп за них вы не получите.',
+            confirmLabel: 'Освободить',
+            action: () => _runPow(controller.releasePows(cohort.originId)),
+          ),
+          effect: '−${_num(cohort.count, 1)} тыс. пленных у вас',
         ),
         _WarAction(
           multi
@@ -1117,8 +1176,25 @@ class _WarSheetState extends State<WarSheet> {
           ((controller.state.countries[cohort.originId]?.treasury ?? 0) +
                       1e-9 >=
                   sim.powRansomPriceFor(cohort))
-              ? () => _runPow(controller.ransomPows(cohort.originId))
+              ? () => _confirmAndRun(
+                  title: 'Получить выкуп?',
+                  body:
+                      'Пленные вернутся домой, а в казну поступит '
+                      '${_num(sim.powRansomPriceFor(cohort), 1)} млрд. '
+                      'Пленные больше не будут влиять на переговоры.',
+                  confirmLabel: 'Взять выкуп',
+                  action: () => _runPow(
+                    controller.ransomPows(cohort.originId),
+                  ),
+                )
               : null,
+          reason: ((controller.state.countries[cohort.originId]?.treasury ??
+                          0) +
+                      1e-9 >=
+                  sim.powRansomPriceFor(cohort))
+              ? null
+              : 'У страны-источника недостаточно денег',
+          effect: '+${_num(sim.powRansomPriceFor(cohort), 1)} млрд в казну',
         ),
       ],
       _WarAction(
@@ -1176,7 +1252,7 @@ class _WarSheetState extends State<WarSheet> {
               'Содержание: ${_num(upkeep, 2)} млрд/день. '
               'Улучшение условий: ${_num(improveCost, 2)} млрд.',
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.5),
+                color: AppColors.text.withValues(alpha: 0.72),
                 fontSize: 11,
                 height: 1.3,
               ),
@@ -1191,7 +1267,7 @@ class _WarSheetState extends State<WarSheet> {
             'Содержание стоит денег; плохие условия бьют по репутации, '
             'а свои солдаты в плену давят на стабильность.',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
               height: 1.35,
             ),
@@ -1226,7 +1302,7 @@ class _WarSheetState extends State<WarSheet> {
                   'Состояние ${cohort.condition.toStringAsFixed(0)}% · '
                   'офицеров ${cohort.officers}',
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.5),
+                    color: AppColors.text.withValues(alpha: 0.72),
                     fontSize: 11,
                   ),
                 ),
@@ -1257,7 +1333,8 @@ class _WarSheetState extends State<WarSheet> {
         : score < -25
         ? 'Противник диктует условия.'
         : 'Позиции примерно равны.';
-    return 'Ожидаемый мир: ${offer.label} с шансом $chance% · счёт $score. $hint';
+    return 'Ожидаемый мир: ${offer.label} · шанс $chance% · '
+        'военный счёт $score. $hint';
   }
 
   String _politicsHint(sim.War war, String playerId) {
@@ -1345,17 +1422,66 @@ class _WarSheetState extends State<WarSheet> {
     return parts.join(' · ');
   }
 
-  void _runMobilization(sim.MobilizationLevel target) {
+  Future<void> _runMobilization(sim.MobilizationLevel target) async {
     final plan = target == sim.MobilizationLevel.partial
         ? controller.partialMobilizationPlan
         : controller.mobilizationPlan;
     if (!plan.available) return;
+    final ok = await _confirmAction(
+      title: '${target.label}?',
+      body:
+          'В армию будет призвано ${_num(plan.recruits, 1)} тыс. солдат '
+          'за ${_money(plan.cost)}. Стабильность снизится на '
+          '${plan.stabilityCost.toStringAsFixed(0)}.',
+      confirmLabel: 'Мобилизовать',
+    );
+    if (!ok || !mounted) return;
     controller.mobilize(target: target);
     _showMessage(
       '${target.label}: в армию призвано '
       '${_num(plan.recruits, 1)} тыс. солдат.',
       true,
     );
+  }
+
+  Future<void> _confirmAndRun({
+    required String title,
+    required String body,
+    required String confirmLabel,
+    required VoidCallback action,
+  }) async {
+    final ok = await _confirmAction(
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+    );
+    if (!ok || !mounted) return;
+    action();
+  }
+
+  Future<bool> _confirmAction({
+    required String title,
+    required String body,
+    required String confirmLabel,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result == true;
   }
 
   void _runDemobilization() {
@@ -1421,10 +1547,10 @@ class _ScoreChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = score > 10
-        ? const Color(0xFF1E8E5A)
+        ? AppColors.positive
         : score < -10
-        ? const Color(0xFFC0392B)
-        : AppColors.text.withValues(alpha: 0.7);
+        ? AppColors.danger
+        : AppColors.text.withValues(alpha: 0.72);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -1432,7 +1558,7 @@ class _ScoreChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        'Счёт: ${score > 0 ? '+' : ''}$score',
+        'Военный счёт: ${score > 0 ? '+' : ''}$score',
         style: TextStyle(
           color: color,
           fontSize: 11,
@@ -1459,7 +1585,7 @@ class _WarMetric extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.45),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 11,
             ),
           ),
@@ -1475,12 +1601,23 @@ class _WarMetric extends StatelessWidget {
 }
 
 class _WarAction {
-  const _WarAction(this.label, this.onPressed);
+  const _WarAction(
+    this.label,
+    this.onPressed, {
+    this.effect,
+    this.reason,
+  });
 
   final String label;
 
   /// `null` — действие недоступно, но видно в списке.
   final VoidCallback? onPressed;
+
+  /// Короткий эффект действия (цена, результат).
+  final String? effect;
+
+  /// Причина, по которой действие недоступно.
+  final String? reason;
 }
 
 class _WarSection extends StatelessWidget {
@@ -1512,55 +1649,87 @@ class _WarSection extends StatelessWidget {
         border: Border.all(color: AppColors.text.withValues(alpha: 0.06)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: Theme(
-          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
-            key: PageStorageKey<String>(storageKey),
-            initiallyExpanded: initiallyExpanded,
-            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            leading: Icon(icon, size: 18, color: const Color(0xFF3D5AFE)),
-            title: Row(
-              children: [
-                Expanded(
-                  child: _SectionTitle(title, overflow: TextOverflow.ellipsis),
-                ),
-                if (actions.isNotEmpty)
-                  PopupMenuButton<int>(
-                    key: actionKey,
-                    tooltip: 'Действия',
-                    onSelected: (index) => actions[index].onPressed?.call(),
-                    itemBuilder: (context) => [
-                      for (var index = 0; index < actions.length; index += 1)
-                        PopupMenuItem<int>(
-                          value: index,
-                          enabled: actions[index].onPressed != null,
-                          child: Text(actions[index].label),
-                        ),
-                    ],
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'Действия',
-                            style: TextStyle(fontSize: 11),
-                          ),
-                          const Icon(Icons.arrow_drop_down, size: 18),
-                        ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            KeyedSubtree(
+              key: actionKey ??
+                  PageStorageKey<String>('$storageKey|$initiallyExpanded'),
+              child: Row(
+                children: [
+                  Icon(icon, size: 18, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _SectionTitle(title, overflow: TextOverflow.ellipsis),
+                  ),
+                  if (actions.isNotEmpty)
+                    Text(
+                      'Действия: ${actions.length}',
+                      style: TextStyle(
+                        color: AppColors.text.withValues(alpha: 0.72),
+                        fontSize: 11,
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-            children: [child],
-          ),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final action in actions)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 150,
+                        maxWidth: 280,
+                      ),
+                      child: OutlinedButton(
+                        onPressed: action.onPressed,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              action.label,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            if (action.effect != null)
+                              Text(
+                                action.effect!,
+                                style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            if (action.onPressed == null &&
+                                action.reason != null)
+                              Text(
+                                action.reason!,
+                                style: TextStyle(
+                                  color: AppColors.warning,
+                                  fontSize: 11,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 8),
+            child,
+          ],
         ),
       ),
     );
@@ -1591,7 +1760,7 @@ class _MessageBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = good ? const Color(0xFF1E8E5A) : const Color(0xFFC0392B);
+    final color = good ? AppColors.positive : AppColors.danger;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -1641,7 +1810,7 @@ class _EmptyState extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          color: AppColors.text.withValues(alpha: 0.5),
+          color: AppColors.text.withValues(alpha: 0.72),
           fontSize: 12,
           height: 1.4,
         ),

@@ -257,6 +257,16 @@ class CountryDayResult {
   final DaySummary summary;
 }
 
+/// Отдача налоговой ставки с учётом уклонения.
+///
+/// До 38% ВВП налог собирается почти полностью. Выше пика начинает расти
+/// теневая экономика и уклонение: каждая дополнительная точка ставки даёт
+/// всё меньше казне. Возвращает долю собранного налога от номинального.
+double taxCollectionEfficiency(double rate) {
+  if (rate <= 0.38) return 1.0;
+  return (1 - (rate - 0.38) * 4).clamp(0.55, 1.0).toDouble();
+}
+
 /// Доля населения, до которой армия пополняется автоматически в мирное время.
 /// Ручной призыв по-прежнему доступен до 2% населения.
 const double peacetimeArmyShare = 0.0022;
@@ -279,6 +289,7 @@ CountryDayResult applyCountryDay(
   double occupationSpending = 0,
   double rebelSpending = 0,
   double armyShareCap = peacetimeArmyShare,
+  double taxBaseShare = 1.0,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
   final coalitionGrowth = coalitionGrowthBonus(country);
@@ -289,9 +300,15 @@ CountryDayResult applyCountryDay(
   final civilWarFactor = country.civilWar ? 0.72 : 1.0;
   final mobilizationSpending =
       country.gdp * country.mobilization.spendingShare / 365;
+  // Оккупированные регионы не приносят владельцу налогов: иначе один и тот
+  // же ВВП одновременно кормил бы и владельца, и оккупанта.
+  final effectiveTaxBase =
+      country.gdp * taxBaseShare.clamp(0.0, 1.0).toDouble();
+  final taxEfficiency = taxCollectionEfficiency(country.taxRate);
   final taxRevenue =
-      country.gdp *
-      country.taxRate /
+      effectiveTaxBase *
+      country.taxRate *
+      taxEfficiency /
       365 *
       stabilityFactor *
       legitimacyFactor *
@@ -303,14 +320,25 @@ CountryDayResult applyCountryDay(
   final intelSpending = country.gdp * country.intelShare / 365;
   final infraSpending = country.gdp * country.infraShare / 365;
   final researchSpending = country.gdp * country.researchShare / 365;
+  // Содержание армии: чем больше солдат, тем дороже она обходится казне.
+  final armyUpkeep =
+      math.max(0.0, country.army) * math.max(0.0, country.gdp) * 0.0000004;
   final baseSpending =
       militarySpending +
       socialSpending +
       intelSpending +
       infraSpending +
-      researchSpending;
+      researchSpending +
+      armyUpkeep;
   final spending = baseSpending + mobilizationSpending + extraSpending;
-  final interest = country.debt * config.interestRate / 365;
+  // Рынок требует премию за риск: чем выше долг к ВВП, тем дороже
+  // обслуживание. Так рост долга постепенно становится ощутимым стоком.
+  final effectiveInterestRate =
+      (config.interestRate *
+              (1 + country.debtRatio.clamp(0.0, 2.0).toDouble() * 0.75))
+          .clamp(0.01, 0.18)
+          .toDouble();
+  final interest = country.debt * effectiveInterestRate / 365;
   final rawBalance = revenue - spending - interest;
 
   // Разница между полным дополнительным доходом/расходом и его
@@ -408,14 +436,41 @@ CountryDayResult applyCountryDay(
   // Наличие инфраструктуры даёт от −1% до +1% годового роста, а её
   // финансирование — отдельный вклад через infraShare.
   final infrastructureEffect = (country.infrastructure / 100 - 0.5) * 0.02;
+  // Бедные страны растут быстрее богатых: чем ниже ВВП на душу, тем
+  // заметнее эффект догоняющего развития (до +1.2 п.п. в год).
+  final gdpPerCapitaNow = country.gdpPerCapita;
+  final catchUpGrowth =
+      ((35000 - gdpPerCapitaNow) / 35000).clamp(0.0, 1.0).toDouble() * 0.012;
+  final inflationDrag =
+      -(country.inflation - 8).clamp(0.0, 25.0).toDouble() * 0.0005;
+  final unemploymentDrag =
+      -(country.unemployment - 10).clamp(0.0, 20.0).toDouble() * 0.0004;
+  final inequalityDrag =
+      -(country.inequality - 0.45).clamp(0.0, 0.5).toDouble() * 0.012;
+  final debtDrag = debtRatio > config.maxDebtRatioForPenalty
+      ? -(debtRatio - config.maxDebtRatioForPenalty).clamp(0.0, 1.0).toDouble() *
+            0.01
+      : 0.0;
+  final focusGrowth = switch (country.researchFocus) {
+    ResearchFocus.economy => 0.0015,
+    ResearchFocus.infrastructure => 0.0008,
+    ResearchFocus.military => 0.0003,
+    ResearchFocus.intelligence => 0.0004,
+    _ => 0.0,
+  };
   final rawGrowth =
       config.baseGrowth +
       infrastructureEffect +
       config.infraGrowthFactor * (country.infraShare - 0.02) +
       (country.tech - 5) * 0.002 +
-      0.2 * ((country.stability - 50) / 100) +
-      (technologyShare - 0.10) * 0.04 -
-      (debtRatio > config.maxDebtRatioForPenalty ? 0.01 : 0.0) +
+      0.05 * ((country.stability - 50) / 100) +
+      (technologyShare - 0.10) * 0.04 +
+      focusGrowth +
+      catchUpGrowth +
+      inflationDrag +
+      unemploymentDrag +
+      inequalityDrag +
+      debtDrag +
       growthBonus -
       country.mobilization.growthPenalty +
       coalitionGrowth;
@@ -470,23 +525,27 @@ CountryDayResult applyCountryDay(
   if (country.taxRate > 0.35) corruption += 0.005;
   if (country.socialShare < 0.08) corruption += 0.005;
   if (rawBalance >= 0) corruption -= 0.003;
+  if (country.researchFocus == ResearchFocus.intelligence) corruption -= 0.002;
   corruption = corruption.clamp(0.0, 100.0);
 
   // Население растёт или сокращается вслед за стабильностью и уровнем жизни.
-  final populationGrowth = (0.005 + (stability - 50) * 0.0001).clamp(
-    -0.005,
-    0.012,
-  );
+  final populationGrowth =
+      (0.005 +
+              (stability - 50) * 0.0001 +
+              ((country.infrastructure - 50) / 50).clamp(-0.5, 0.5) * 0.001)
+          .clamp(-0.005, 0.012);
   final population = math.max(
     0.01,
     country.population * (1 + populationGrowth / 365),
   );
 
   final infrastructure =
-      (country.infrastructure + (country.infraShare - 0.02) * 0.5).clamp(
-        0.0,
-        100.0,
-      );
+      (country.infrastructure +
+              (country.infraShare - 0.02) * 0.5 +
+              (country.researchFocus == ResearchFocus.infrastructure
+                  ? 0.04
+                  : 0.0))
+          .clamp(0.0, 100.0);
 
   var manpower = (country.manpower + country.population * 0.000001).clamp(
     0.0,
@@ -496,7 +555,10 @@ CountryDayResult applyCountryDay(
   // Часть военного бюджета идёт на восстановление потерь и набор армии.
   final militaryDaily = country.gdp * country.militaryShare / 365;
   final wartime = armyShareCap > peacetimeArmyShare;
-  final recruitBudget = militaryDaily * (wartime ? 0.07 : 0.035);
+  final recruitBudget =
+      militaryDaily *
+      (wartime ? 0.07 : 0.035) *
+      (country.researchFocus == ResearchFocus.military ? 1.2 : 1.0);
   final costPerThousand = math.max(0.0005, country.gdp * 0.00003);
   final maxByManpower = manpower * 1000;
   // Армия не должна сама расти до мобилизационного максимума в мирное время.
@@ -572,6 +634,7 @@ CountryDayResult applyCountryDay(
 
   final spendingLines = lines([
     EconomyLine('military', 'Армия', militarySpending),
+    EconomyLine('army_upkeep', 'Содержание армии', armyUpkeep),
     EconomyLine('social', 'Социальная сфера', socialSpending),
     EconomyLine('intel', 'Разведка', intelSpending),
     EconomyLine('infrastructure', 'Инфраструктура', infraSpending),
@@ -699,6 +762,7 @@ DaySummary previewCountryDay(
   double occupationSpending = 0,
   double rebelSpending = 0,
   double armyShareCap = peacetimeArmyShare,
+  double taxBaseShare = 1.0,
 }) {
   return applyCountryDay(
     country,
@@ -715,6 +779,7 @@ DaySummary previewCountryDay(
     occupationSpending: occupationSpending,
     rebelSpending: rebelSpending,
     armyShareCap: armyShareCap,
+    taxBaseShare: taxBaseShare,
   ).summary;
 }
 
@@ -744,7 +809,7 @@ ArmyRecruitPlan armyRecruitPlan(WorldState state, String countryId) {
       treasuryLimit: 0,
     );
   }
-  final costPerThousand = math.max(0.0005, country.gdp * 0.00002);
+  final costPerThousand = math.max(0.0005, country.gdp * 0.00004);
   final manpowerThousands = country.manpower * 1000;
   final armyLimit = math.max(0.0, country.population * 20 - country.army);
   final treasuryLimit = country.treasury / costPerThousand;
@@ -819,7 +884,16 @@ double regionalEconomicWeight(RegionState region) {
   final development = 0.8 + region.development / 100 * 0.6;
   final unrest = 1 - region.unrest / 100 * 0.15;
   final resource = region.resource != null ? 1.10 : 1.0;
-  return math.max(0.0001, region.gdp * development * unrest * resource);
+  // Разрушения и беженцы реально снижают вклад региона в экономику.
+  final destruction = 1 - (region.destruction / 100).clamp(0.0, 1.0) * 0.5;
+  final refugeeShare = region.population > 0
+      ? (region.refugees / region.population).clamp(0.0, 1.0)
+      : 0.0;
+  final refugees = 1 - refugeeShare * 0.3;
+  return math.max(
+    0.0001,
+    region.gdp * development * unrest * resource * destruction * refugees,
+  );
 }
 
 class RegionInvestmentOutcome {
@@ -887,12 +961,20 @@ RegionInvestmentOutcome investInRegionFor(
   final nextRegion = region.copyWith(
     development: (region.development + amount).clamp(0.0, 100.0),
   );
+  // Инвестиции не только перераспределяют ВВП между регионами, но и
+  // немного увеличивают общий экономический потенциал страны.
+  final effective = math.min(
+    amount,
+    math.max(0.0, 100.0 - region.development),
+  );
+  final gdpGain = country.gdp * effective * 0.00005;
   var next = state.copyWith(regions: {...state.regions, regionId: nextRegion});
   next = next.copyWith(
     countries: {
       ...next.countries,
       countryId: next.countries[countryId]!.copyWith(
         treasury: next.countries[countryId]!.treasury - cost,
+        gdp: next.countries[countryId]!.gdp + gdpGain,
       ),
     },
     news: withNews

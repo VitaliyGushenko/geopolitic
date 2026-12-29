@@ -144,7 +144,7 @@ function findRegion(countryId, lon, lat) {
 }
 
 // --- coastline grid -------------------------------------------------------
-const COAST_CELL = 0.001;
+const COAST_CELL = 0.0005;
 const coastCells = new Set();
 function addCoastPoint(x, y) {
   const gx = Math.floor(x / COAST_CELL);
@@ -168,8 +168,8 @@ for (const feature of coastline.features || []) {
 function nearCoast(x, y) {
   const gx = Math.floor(x / COAST_CELL);
   const gy = Math.floor(y / COAST_CELL);
-  for (let dy = -2; dy <= 2; dy += 1) {
-    for (let dx = -2; dx <= 2; dx += 1) {
+  for (let dy = -1; dy <= 1; dy += 1) {
+    for (let dx = -1; dx <= 1; dx += 1) {
       if (coastCells.has(`${gx + dx}:${gy + dy}`)) return true;
     }
   }
@@ -223,15 +223,29 @@ const terrainAreas = [
   { t: 'jungle', minLat: -5, maxLat: 5, minLon: 10, maxLon: 30 },
   { t: 'jungle', minLat: -10, maxLat: 10, minLon: 95, maxLon: 140 },
   { t: 'jungle', minLat: -10, maxLat: -2, minLon: 130, maxLon: 150 },
+  // hills
+  { t: 'hills', minLat: 33, maxLat: 45, minLon: -85, maxLon: -75 },
+  { t: 'hills', minLat: 12, maxLat: 22, minLon: 73, maxLon: 80 },
+  { t: 'hills', minLat: 50, maxLat: 57, minLon: 32, maxLon: 45 },
+  { t: 'hills', minLat: 48, maxLat: 52, minLon: 8, maxLon: 20 },
+  { t: 'hills', minLat: 45, maxLat: 55, minLon: 60, maxLon: 80 },
+  { t: 'hills', minLat: 52, maxLat: 58, minLon: -10, maxLon: -2 },
+  { t: 'hills', minLat: 35, maxLat: 42, minLon: 19, maxLon: 26 },
+  { t: 'hills', minLat: 35, maxLat: 39, minLon: 126, maxLon: 129.5 },
+  // boreal forest / taiga
+  { t: 'forest', minLat: 50, maxLat: 66, minLon: 20, maxLon: 140 },
+  { t: 'forest', minLat: 45, maxLat: 62, minLon: -125, maxLon: -60 },
+  // tundra
+  { t: 'tundra', minLat: 63, maxLat: 82, minLon: -140, maxLon: 180 },
 ];
 function terrainAt(lat, lon) {
-  // Порядок важен: горы и джунгли важнее пустынь, пустыни важнее равнин.
+  // Порядок важен: горы и джунгли важнее пустынь, пустыни важнее лесов.
   for (const area of terrainAreas) {
     if (lat >= area.minLat && lat <= area.maxLat && lon >= area.minLon && lon <= area.maxLon) {
       return area.t;
     }
   }
-  if (Math.abs(lat) > 65) return 'plains';
+  if (Math.abs(lat) > 66) return 'tundra';
   return 'plains';
 }
 

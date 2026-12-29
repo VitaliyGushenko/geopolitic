@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'models.dart';
 
 /// Сколько казны в день стоит содержание тысячи пленных.
-const double powUpkeepPerThousand = 0.004;
+const double powUpkeepPerThousand = 0.0002;
 
 /// Сколько платит страна происхождения за выкуп тысячи пленных.
 const double powRansomPerThousand = 0.5;

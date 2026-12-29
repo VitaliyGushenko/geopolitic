@@ -67,9 +67,9 @@ class InboxSheet extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.inbox_outlined,
-                          color: Color(0xFF3D5AFE),
+                          color: AppColors.primary,
                         ),
                         const SizedBox(width: 10),
                         const Expanded(
@@ -85,7 +85,7 @@ class InboxSheet extends StatelessWidget {
                           '${items.where((item) => item.requiresAction).length} '
                           'требуют решения',
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.55),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 12,
                           ),
                         ),
@@ -105,7 +105,7 @@ class InboxSheet extends StatelessWidget {
                           'Ещё ${controller.queuedNotes} писем ждут ответа '
                           'после текущего.',
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.55),
+                            color: AppColors.text.withValues(alpha: 0.72),
                             fontSize: 11,
                           ),
                         ),
@@ -258,11 +258,11 @@ class _InboxTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, icon) = switch (item.priority) {
-      InboxPriority.critical => (const Color(0xFFC0392B), Icons.priority_high),
-      InboxPriority.high => (const Color(0xFFB26A00), Icons.error_outline),
-      InboxPriority.normal => (const Color(0xFF3D5AFE), Icons.info_outline),
+      InboxPriority.critical => (AppColors.danger, Icons.priority_high),
+      InboxPriority.high => (AppColors.warning, Icons.error_outline),
+      InboxPriority.normal => (AppColors.primary, Icons.info_outline),
       InboxPriority.low => (
-        AppColors.text.withValues(alpha: 0.54),
+        AppColors.text.withValues(alpha: 0.72),
         Icons.notes,
       ),
     };
@@ -314,7 +314,7 @@ class _InboxTile extends StatelessWidget {
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: AppColors.text.withValues(alpha: 0.55),
+                          color: AppColors.text.withValues(alpha: 0.72),
                           fontSize: 11,
                           height: 1.35,
                         ),
@@ -379,7 +379,7 @@ class _InboxEmpty extends StatelessWidget {
           Text(
             'Входящие пусты. Мир спокоен — пока.',
             style: TextStyle(
-              color: AppColors.text.withValues(alpha: 0.5),
+              color: AppColors.text.withValues(alpha: 0.72),
               fontSize: 13,
             ),
           ),
