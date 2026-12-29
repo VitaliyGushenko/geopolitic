@@ -48,7 +48,7 @@ void main() {
     expect(ratio('RUS'), greaterThan(2.0));
     expect(ratio('CHN'), greaterThan(2.0));
     expect(ratio('IND'), greaterThan(2.0));
-    expect(ratio('DEU'), lessThan(2.0));
+    expect(ratio('DEU'), greaterThan(2.0));
   });
 
   test('порты не появляются у стран без выхода к морю', () {

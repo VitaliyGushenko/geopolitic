@@ -1669,20 +1669,35 @@ String? _tradeBlockReason(WorldState state, String a, String b) {
   return null;
 }
 
+final Expando<Map<String, List<RegionState>>> _tradeRegionsByController =
+    Expando<Map<String, List<RegionState>>>('tradeRegions');
+final Expando<Map<String, double>> _tradeGravityCache =
+    Expando<Map<String, double>>('tradeGravity');
+
+Map<String, List<RegionState>> _tradeRegionsIndex(WorldState state) {
+  final index = <String, List<RegionState>>{};
+  for (final region in state.regions.values) {
+    index.putIfAbsent(region.controllerId, () => <RegionState>[]).add(region);
+  }
+  return index;
+}
+
 /// Гравитационный множитель торговли: близость, порты и общая граница.
 ///
 /// Близкие партнёры с морскими портами торгуют заметно активнее, чем
 /// далёкие сухопутные страны; общая граница даёт дополнительный импульс.
 double _tradeGravity(WorldState state, String a, String b) {
-  final regionsA = [
-    for (final region in state.regions.values)
-      if (region.controllerId == a) region,
-  ];
-  final regionsB = [
-    for (final region in state.regions.values)
-      if (region.controllerId == b) region,
-  ];
-  if (regionsA.isEmpty || regionsB.isEmpty) return 1.0;
+  final cache = _tradeGravityCache[state] ??= <String, double>{};
+  final cacheKey = a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
+  final cached = cache[cacheKey];
+  if (cached != null) return cached;
+  final index = _tradeRegionsByController[state] ??= _tradeRegionsIndex(state);
+  final regionsA = index[a] ?? const <RegionState>[];
+  final regionsB = index[b] ?? const <RegionState>[];
+  if (regionsA.isEmpty || regionsB.isEmpty) {
+    cache[cacheKey] = 1.0;
+    return 1.0;
+  }
   RegionState hub(List<RegionState> list) {
     for (final region in list) {
       if (region.isCapital) return region;
@@ -1714,7 +1729,9 @@ double _tradeGravity(WorldState state, String a, String b) {
     if (sharesBorder) break;
   }
   if (sharesBorder) factor *= 1.2;
-  return factor.clamp(0.35, 1.6).toDouble();
+  final result = factor.clamp(0.35, 1.6).toDouble();
+  cache[cacheKey] = result;
+  return result;
 }
 
 /// Полная расшифровка торговых маршрутов страны.

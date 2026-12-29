@@ -153,6 +153,25 @@ const List<_HelpSection> _sections = [
   ),
 ];
 
+Future<void> _showMiniCoursesPicker(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => SimpleDialog(
+      title: const Text('Мини-курсы'),
+      children: [
+        for (final topic in MiniCourseTopic.values)
+          SimpleDialogOption(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              showMiniCourse(context, topic);
+            },
+            child: Text(topic.title),
+          ),
+      ],
+    ),
+  );
+}
+
 class HelpReferenceSheet extends StatefulWidget {
   const HelpReferenceSheet({super.key, this.controller});
 
@@ -257,20 +276,11 @@ class _HelpReferenceSheetState extends State<HelpReferenceSheet> {
                     icon: const Icon(Icons.menu_book_outlined, size: 17),
                     label: const Text('Глоссарий'),
                   ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final topic in MiniCourseTopic.values)
-                    OutlinedButton(
-                      onPressed: () => showMiniCourse(context, topic),
-                      child: Text('Мини-курс: ${topic.title}'),
-                    ),
+                  OutlinedButton.icon(
+                    onPressed: () => _showMiniCoursesPicker(context),
+                    icon: const Icon(Icons.school_outlined, size: 17),
+                    label: const Text('Мини-курсы'),
+                  ),
                 ],
               ),
             ),

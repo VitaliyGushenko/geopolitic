@@ -248,19 +248,25 @@ class GameAdvisorCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      TextButton.icon(
-                        onPressed: onAction,
-                        icon: const Icon(Icons.arrow_forward, size: 15),
-                        label: Text(actionLabel),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          visualDensity: VisualDensity.compact,
+                      Flexible(
+                        child: TextButton.icon(
+                          onPressed: onAction,
+                          icon: const Icon(Icons.arrow_forward, size: 15),
+                          label: Text(
+                            actionLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            visualDensity: VisualDensity.compact,
+                          ),
                         ),
                       ),
                       if (checklist != null) ...[
                         const SizedBox(width: 8),
-                        Expanded(
+                        Flexible(
                           child: Text(
                             checklist!,
                             maxLines: 1,

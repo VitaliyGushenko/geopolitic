@@ -149,6 +149,47 @@ Set<ResourceKind> resourceImports(String countryId, {WorldState? state}) {
   };
 }
 
+final Expando<Map<String, Map<ResourceKind, double>>> _productionSharesCache =
+    Expando<Map<String, Map<ResourceKind, double>>>('productionShares');
+
+Map<String, Map<ResourceKind, double>> _buildProductionShares(
+  WorldState state,
+) {
+  final totals = <String, Map<ResourceKind, int>>{};
+  final controlled = <String, Map<ResourceKind, int>>{};
+  void bump(Map<String, Map<ResourceKind, int>> map, String id, ResourceKind k) {
+    final byKind = map.putIfAbsent(id, () => <ResourceKind, int>{});
+    byKind[k] = (byKind[k] ?? 0) + 1;
+  }
+
+  for (final region in state.regions.values) {
+    final kind = region.resource;
+    if (kind == null) continue;
+    final owner = region.ownerId;
+    final controller = region.controllerId;
+    bump(totals, owner, kind);
+    if (controller == owner) {
+      bump(controlled, owner, kind);
+    } else {
+      bump(totals, controller, kind);
+      bump(controlled, controller, kind);
+    }
+  }
+  final result = <String, Map<ResourceKind, double>>{};
+  for (final entry in totals.entries) {
+    final shares = <ResourceKind, double>{};
+    for (final kindEntry in entry.value.entries) {
+      final total = kindEntry.value;
+      final ctrl = controlled[entry.key]?[kindEntry.key] ?? 0;
+      shares[kindEntry.key] = total > 0
+          ? (ctrl / total).clamp(0.0, 1.0).toDouble()
+          : 0.0;
+    }
+    result[entry.key] = shares;
+  }
+  return result;
+}
+
 /// Доля ресурсных регионов страны, которые она реально контролирует.
 ///
 /// Производственная матрица: каждый ресурс привязан к конкретным регионам.
@@ -159,25 +200,10 @@ double resourceProductionShare(
   String countryId,
   ResourceKind kind,
 ) {
-  var total = 0;
-  var controlled = 0;
-  for (final region in state.regions.values) {
-    if (region.resource != kind) continue;
-    final ownerId = region.ownerId;
-    final controllerId = region.controllerId;
-    if (ownerId == countryId) {
-      total += 1;
-      if (controllerId == countryId) controlled += 1;
-    } else if (controllerId == countryId && ownerId != countryId) {
-      // Оккупант получает производство занятого региона целиком.
-      total += 1;
-      controlled += 1;
-    }
-  }
-  if (total == 0) {
-    return resourceExports(countryId, state: state).contains(kind) ? 1.0 : 0.0;
-  }
-  return (controlled / total).clamp(0.0, 1.0).toDouble();
+  final matrix = _productionSharesCache[state] ??= _buildProductionShares(state);
+  final share = matrix[countryId]?[kind];
+  if (share != null) return share;
+  return resourceExports(countryId, state: state).contains(kind) ? 1.0 : 0.0;
 }
 
 /// 0 — страна ни от чего не зависит, 1 — импортирует всё.

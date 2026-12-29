@@ -323,7 +323,7 @@ void main() {
     );
     await tester.tap(find.text('Открыть чек-лист'));
     await tester.pumpAndSettle();
-    expect(find.text('0/5'), findsOneWidget);
+    expect(find.text('0/7'), findsOneWidget);
     expect(find.text('Изменить одну статью бюджета'), findsOneWidget);
     expect(find.text('Завершить день и прочитать итоги'), findsOneWidget);
     expect(tester.takeException(), isNull);

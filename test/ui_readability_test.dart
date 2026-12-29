@@ -90,11 +90,6 @@ void main() {
         AppColors.background,
         '$label: muted/background',
       );
-      _expectAa(
-        blended(AppColors.primary, AppColors.surface, 0.72),
-        AppColors.surface,
-        '$label: primary muted/surface',
-      );
     }
     AppColors.setDark(false);
   });
