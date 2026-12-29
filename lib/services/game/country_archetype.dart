@@ -1,3 +1,5 @@
+import 'package:geopolitica_sim/geopolitica_sim.dart' show isLandlockedCountryId;
+
 /// Страновой архетип: стартовая роль страны и советы к ней.
 ///
 /// Архетип не добавляет новых правил: он объясняет, какая стратегия уже
@@ -74,63 +76,20 @@ class CountryArchetype {
     'DOM',
   };
 
-  static const _landlockedStates = {
-    'AFG',
-    'AND',
-    'ARM',
-    'AUT',
-    'AZE',
-    'BLR',
-    'BOL',
-    'BTN',
-    'BWA',
-    'BFA',
-    'BDI',
-    'CAF',
-    'TCD',
-    'CZE',
-    'ETH',
-    'HUN',
-    'KAZ',
-    'KGZ',
-    'LAO',
-    'LIE',
-    'LSO',
-    'LUX',
-    'MKD',
-    'MWI',
-    'MLI',
-    'MDA',
-    'MNG',
-    'NPL',
-    'NER',
-    'PRY',
-    'RWA',
-    'SMR',
-    'SRB',
-    'SVK',
-    'SDS',
-    'SWZ',
-    'CHE',
-    'TJK',
-    'TKM',
-    'UGA',
-    'UZB',
-    'ZMB',
-    'ZWE',
-    'KOS',
-  };
-
   static const _guarantors = {'USA', 'GBR', 'FRA', 'DEU', 'JPN', 'AUS', 'CAN'};
 
   static const _revanchists = {'RUS', 'TUR', 'HUN', 'SRB', 'PRK', 'IRN', 'ARG'};
 
+  /// [gdp] — ВВП в миллиардах, [population] — население в миллионах.
+  /// [government] — код профиля ('democracy', 'authoritarian', 'hybrid');
+  /// пустая строка допустима для старых вызовов и тестовых карт.
   static CountryArchetype of({
     required String id,
     required double gdp,
     required double population,
     required String continent,
     required int regions,
+    String government = '',
   }) {
     if (_petroStates.contains(id)) {
       return const CountryArchetype(
@@ -143,6 +102,22 @@ class CountryArchetype {
           'Держи подушку в казне не меньше годовых расходов.',
           'Вкладывай в инфраструктуру и отрасли вне сырья.',
           'Не ссорься сразу со всеми покупателями ресурсов.',
+        ],
+      );
+    }
+    // Гаранты проверяются раньше tech/island, иначе США, Британия, Германия,
+    // Япония и Австралия никогда не получают этот архетип.
+    if (_guarantors.contains(id)) {
+      return const CountryArchetype(
+        code: 'guarantor',
+        title: 'Страна-гарант',
+        goal: 'Поддержать порядок и не утонуть в чужих конфликтах.',
+        bonus: 'Сильный стартовый вес в дипломатии.',
+        risk: 'Обязательства перед союзниками тянут в войны.',
+        advice: [
+          'Выбирай союзников, а не собирай всех подряд.',
+          'Держи резерв влияния на кризисы.',
+          'Не входи в войну без ясной цели.',
         ],
       );
     }
@@ -174,7 +149,7 @@ class CountryArchetype {
         ],
       );
     }
-    if (_landlockedStates.contains(id)) {
+    if (isLandlockedCountryId(id)) {
       return const CountryArchetype(
         code: 'landlocked',
         title: 'Страна без выхода к морю',
@@ -185,20 +160,6 @@ class CountryArchetype {
           'Заключай торговые и транзитные соглашения.',
           'Держи хорошие отношения хотя бы с одним соседом.',
           'Не начинай войну на два фронта.',
-        ],
-      );
-    }
-    if (_guarantors.contains(id)) {
-      return const CountryArchetype(
-        code: 'guarantor',
-        title: 'Страна-гарант',
-        goal: 'Поддержать порядок и не утонуть в чужих конфликтах.',
-        bonus: 'Сильный стартовый вес в дипломатии.',
-        risk: 'Обязательства перед союзниками тянут в войны.',
-        advice: [
-          'Выбирай союзников, а не собирай всех подряд.',
-          'Держи резерв влияния на кризисы.',
-          'Не входи в войну без ясной цели.',
         ],
       );
     }
@@ -244,7 +205,10 @@ class CountryArchetype {
         ],
       );
     }
-    if (continent == 'Africa' || continent == 'South America') {
+    if ((continent == 'Africa' || continent == 'South America') &&
+        (government.isEmpty ||
+            government == 'democracy' ||
+            government == 'hybrid')) {
       return const CountryArchetype(
         code: 'youngDemocracy',
         title: 'Молодая демократия',

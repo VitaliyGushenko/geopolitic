@@ -1250,7 +1250,7 @@ const List<GameEvent> gameEvents = [
         'сверхдоходы, но общество требует вложить их в развитие.',
     type: 'economy',
     weight: 8,
-    continent: 'Asia',
+    countryIds: {'SAU', 'ARE', 'QAT', 'KWT', 'IRN', 'IRQ', 'KAZ', 'AZE', 'TKM', 'OMN', 'BRN', 'IDN', 'MYS'},
     resource: ResourceKind.energy,
     choices: [
       EventChoice(
@@ -1281,7 +1281,7 @@ const List<GameEvent> gameEvents = [
         'соседи предлагают помощь на своих условиях.',
     type: 'economy',
     weight: 8,
-    continent: 'Africa',
+    countryIds: {'ZAF', 'NGA', 'ETH', 'KEN', 'EGY', 'MAR', 'DZA', 'TUN', 'GHA', 'CIV', 'SEN', 'TZA', 'UGA', 'ZMB', 'ZWE', 'MOZ', 'MDG', 'SDN', 'SDS'},
     requiresPeace: true,
     choices: [
       EventChoice(
@@ -1338,7 +1338,7 @@ const List<GameEvent> gameEvents = [
         'Города просят поддержки, приграничные регионы — контроля.',
     type: 'politics',
     weight: 7,
-    continent: 'Europe',
+    countryIds: {'DEU', 'FRA', 'GBR', 'ITA', 'ESP', 'GRC', 'SWE', 'AUT', 'NLD', 'BEL', 'POL', 'HUN', 'SRB', 'BIH', 'MKD', 'ALB', 'BGR', 'ROU', 'HRV', 'SVN', 'CHE', 'DNK', 'NOR', 'FIN', 'MLT', 'CYP', 'UKR', 'MDA'},
     choices: [
       EventChoice(
         label: 'Принять и интегрировать',
@@ -1401,7 +1401,7 @@ const List<GameEvent> gameEvents = [
         'конкурируют за один и тот же ресурс.',
     type: 'disaster',
     weight: 7,
-    continent: 'Africa',
+    countryIds: {'EGY', 'LBY', 'DZA', 'TUN', 'MAR', 'MRT', 'MLI', 'NER', 'TCD', 'SDN', 'SDS', 'ETH', 'ERI', 'SOM', 'KEN', 'DJI'},
     choices: [
       EventChoice(
         label: 'Аварийные поставки',
@@ -1427,7 +1427,7 @@ const List<GameEvent> gameEvents = [
         'под угрозой, бизнес требует вмешательства.',
     type: 'economy',
     weight: 6,
-    continent: 'South America',
+    countryIds: {'BRA', 'ARG', 'CHL', 'PER', 'COL', 'VEN', 'URY', 'PRY', 'ECU', 'BOL', 'GUY', 'SUR'},
     requiresPeace: true,
     choices: [
       EventChoice(
@@ -1607,7 +1607,7 @@ const List<GameEvent> gameEvents = [
     type: 'disaster',
     weight: 8,
     minDay: 30,
-    continent: 'Africa',
+    countryIds: {'EGY', 'LBY', 'DZA', 'TUN', 'MAR', 'MRT', 'MLI', 'NER', 'TCD', 'SDN', 'SDS', 'ETH', 'ERI', 'SOM', 'KEN', 'DJI', 'ZAF', 'NAM', 'BWA', 'ZWE', 'MOZ', 'MWI', 'ZMB', 'AGO'},
     choices: [
       EventChoice(
         label: 'Строить водную инфраструктуру',
@@ -2115,7 +2115,7 @@ const List<GameEvent> gameEvents = [
     type: 'disaster',
     weight: 9,
     minDay: 15,
-    continent: 'Asia',
+    countryIds: {'IND', 'PAK', 'BGD', 'NPL', 'LKA', 'BTN', 'MMR', 'THA', 'LAO', 'KHM', 'VNM', 'MYS', 'IDN', 'PHL'},
     choices: [
       EventChoice(
         label: 'Экстренные дамбы и помощь',
@@ -2142,7 +2142,7 @@ const List<GameEvent> gameEvents = [
     type: 'disaster',
     weight: 9,
     minDay: 15,
-    continent: 'Africa',
+    countryIds: {'MRT', 'MLI', 'NER', 'TCD', 'SDN', 'BFA', 'SEN', 'NGA', 'ERI', 'ETH'},
     choices: [
       EventChoice(
         label: 'Гуманитарная программа',
@@ -2169,7 +2169,7 @@ const List<GameEvent> gameEvents = [
     type: 'economy',
     weight: 8,
     minDay: 20,
-    continent: 'South America',
+    countryIds: {'BRA', 'BOL', 'PER', 'COL', 'ECU', 'VEN', 'GUY', 'SUR'},
     choices: [
       EventChoice(
         label: 'Ввести мораторий на вырубку',
@@ -2200,7 +2200,7 @@ const List<GameEvent> gameEvents = [
     type: 'diplomacy',
     weight: 8,
     minDay: 20,
-    continent: 'Europe',
+    countryIds: {'AUT', 'BEL', 'BGR', 'HRV', 'CYP', 'CZE', 'DNK', 'EST', 'FIN', 'FRA', 'DEU', 'GRC', 'HUN', 'IRL', 'ITA', 'LVA', 'LTU', 'LUX', 'MLT', 'NLD', 'POL', 'PRT', 'ROU', 'SVK', 'SVN', 'ESP', 'SWE', 'GBR', 'NOR', 'CHE', 'ISL', 'UKR', 'MDA', 'SRB', 'BIH', 'MNE', 'MKD', 'ALB'},
     choices: [
       EventChoice(
         label: 'Присоединиться к рынку',
@@ -2227,7 +2227,7 @@ const List<GameEvent> gameEvents = [
     type: 'disaster',
     weight: 9,
     minDay: 15,
-    continent: 'Oceania',
+    countryIds: {'PHL', 'VNM', 'THA', 'MYS', 'IDN', 'JPN', 'TWN', 'PNG', 'SLB', 'VUT', 'FJI', 'WSM', 'TON', 'TUV', 'KIR', 'MHL', 'FSM', 'PLW', 'NRU', 'AUS', 'NZL'},
     choices: [
       EventChoice(
         label: 'Восстановить порты',
@@ -2254,7 +2254,7 @@ const List<GameEvent> gameEvents = [
     type: 'disaster',
     weight: 8,
     minDay: 15,
-    continent: 'North America',
+    countryIds: {'USA', 'CAN'},
     choices: [
       EventChoice(
         label: 'Модернизировать сети',
@@ -2281,7 +2281,7 @@ const List<GameEvent> gameEvents = [
     type: 'economy',
     weight: 7,
     minDay: 30,
-    continent: 'Europe',
+    countryIds: {'RUS', 'NOR', 'ISL', 'GRL', 'DNK', 'CAN', 'USA', 'FIN', 'SWE'},
     choices: [
       EventChoice(
         label: 'Развивать северные порты',
@@ -2308,7 +2308,7 @@ const List<GameEvent> gameEvents = [
     type: 'disaster',
     weight: 8,
     minDay: 20,
-    continent: 'South America',
+    countryIds: {'PER', 'CHL', 'BOL', 'COL', 'ECU', 'ARG', 'VEN'},
     choices: [
       EventChoice(
         label: 'Крупная спасательная операция',
@@ -2335,7 +2335,7 @@ const List<GameEvent> gameEvents = [
     type: 'disaster',
     weight: 8,
     minDay: 25,
-    continent: 'Asia',
+    countryIds: {'RUS'},
     choices: [
       EventChoice(
         label: 'Бросить армию и авиацию на тушение',
@@ -3751,6 +3751,53 @@ double eventTreasuryDelta(CountryState country, EventEffects effects) {
   return raw.clamp(-cap, cap);
 }
 
+/// Детерминированная цель для события без явного соседа.
+///
+/// Раньше `relationDelta` у таких событий молча терялся. Теперь выбирается
+/// сосед (если он есть), иначе одна из крупнейших стран мира.
+String _eventRelationTarget(WorldState state, String countryId, int delta) {
+  final neighbors = <String>{};
+  for (final region in state.regions.values) {
+    if (region.ownerId != countryId && region.controllerId != countryId) {
+      continue;
+    }
+    for (final neighborId in region.neighbors) {
+      final neighbor = state.regions[neighborId];
+      if (neighbor == null) continue;
+      final other = neighbor.controllerId;
+      if (other == countryId) continue;
+      final country = state.countries[other];
+      if (country == null || country.collapsed || !country.sovereign) continue;
+      neighbors.add(other);
+    }
+  }
+  final List<String> candidates;
+  if (neighbors.isNotEmpty) {
+    candidates = neighbors.toList()..sort();
+  } else {
+    final ranked = state.countries.values
+        .where(
+          (item) =>
+              item.id != countryId && item.sovereign && !item.collapsed,
+        )
+        .toList()
+      ..sort((a, b) {
+        final byGdp = b.gdp.compareTo(a.gdp);
+        return byGdp != 0 ? byGdp : a.id.compareTo(b.id);
+      });
+    candidates = ranked.take(10).map((item) => item.id).toList();
+  }
+  if (candidates.isEmpty) return '';
+  final index = randomInt(
+    state.seed,
+    state.day,
+    'event-relation-target|$countryId|$delta',
+    0,
+    candidates.length - 1,
+  );
+  return candidates[index];
+}
+
 WorldState applyEventChoice(
   WorldState state,
   String countryId,
@@ -3813,16 +3860,25 @@ WorldState applyEventChoice(
     next = normalizeArmyDeployment(next, countryId);
   }
 
-  if (targetCountryId.isNotEmpty &&
-      targetCountryId != countryId &&
-      next.countries.containsKey(targetCountryId)) {
-    final key = relationKey(countryId, targetCountryId);
-    final value =
-        (relationBetween(next, countryId, targetCountryId) +
-                effects.relationDelta)
-            .clamp(-100, 100)
-            .toInt();
-    next = next.copyWith(relations: {...next.relations, key: value});
+  if (effects.relationDelta != 0) {
+    var target = targetCountryId;
+    if (target.isEmpty || target == countryId) {
+      target = _eventRelationTarget(
+        next,
+        countryId,
+        effects.relationDelta,
+      );
+    }
+    if (target.isNotEmpty &&
+        target != countryId &&
+        next.countries.containsKey(target)) {
+      final key = relationKey(countryId, target);
+      final value =
+          (relationBetween(next, countryId, target) + effects.relationDelta)
+              .clamp(-100, 100)
+              .toInt();
+      next = next.copyWith(relations: {...next.relations, key: value});
+    }
   }
 
   if (countryId == state.playerCountryId && effects.influence != 0) {

@@ -779,12 +779,31 @@ WorldState advanceRegionalUnrest(WorldState state) {
 
     final developmentRelief = (region.development - 50) / 100 * 0.01;
     final corruptionPressure = (owner.corruption - 25) / 100 * 0.01;
+    // Региональные факторы: суровый рельеф и ресурсное богатство при слабых
+    // социальных расходах дают дополнительное напряжение, а щедрая
+    // социальная политика в ресурсном регионе его смягчает.
+    final terrainPressure = switch (region.terrain) {
+      TerrainType.mountains ||
+      TerrainType.desert ||
+      TerrainType.tundra ||
+      TerrainType.jungle => 0.008,
+      TerrainType.forest => 0.003,
+      _ => 0.0,
+    };
+    final resourceGrievance = region.resource != null && owner.socialShare < 0.11
+        ? 0.012
+        : 0.0;
+    final resourceCalm = region.resource != null && owner.socialShare >= 0.14
+        ? -0.004
+        : 0.0;
     final separatismDelta =
         (region.unrest - 50) * 0.010 +
         (50 - owner.stability) * 0.010 +
         (owner.corruption - 25) * 0.005 -
         (owner.socialShare - 0.10) * 0.20 -
-        region.development / 100 * 0.005;
+        region.development / 100 * 0.005 +
+        terrainPressure * 0.5 +
+        resourceGrievance * 0.5;
     final separatism = (region.separatism + separatismDelta).clamp(0.0, 100.0);
     final separatismPressure = separatism > 70 ? 0.03 : 0.0;
     final unrest =
@@ -792,7 +811,10 @@ WorldState advanceRegionalUnrest(WorldState state) {
                 delta -
                 developmentRelief +
                 corruptionPressure +
-                separatismPressure)
+                separatismPressure +
+                terrainPressure +
+                resourceGrievance +
+                resourceCalm)
             .clamp(0.0, 100.0);
     if ((unrest - region.unrest).abs() < 1e-9 &&
         (separatism - region.separatism).abs() < 1e-9) {

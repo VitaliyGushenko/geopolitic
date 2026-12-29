@@ -57,17 +57,6 @@ class IntelOverviewSheet extends StatelessWidget {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
                 children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.text.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
                   Row(
                     children: [
                       const Expanded(

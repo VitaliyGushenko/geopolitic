@@ -262,6 +262,7 @@ class ResourceSupplySource {
     required this.share,
     required this.label,
     this.partnerId,
+    this.market = false,
   });
 
   final ResourceKind kind;
@@ -271,7 +272,11 @@ class ResourceSupplySource {
   /// `null` для мирового рынка и внутреннего производства.
   final String? partnerId;
 
-  bool get isMarket => partnerId == null && label == 'Мировой рынок';
+  /// Источник — открытый мировой рынок (а не собственное производство).
+  /// Признак хранится явно, чтобы не зависеть от локализованной подписи.
+  final bool market;
+
+  bool get isMarket => market;
 }
 
 /// Оценка морской блокады: кто блокирует и насколько сильно.
@@ -498,7 +503,12 @@ double _resourceSupplyInternal(
 
   if (market > 0.001) {
     collector?.add(
-      ResourceSupplySource(kind: kind, share: market, label: 'Мировой рынок'),
+      ResourceSupplySource(
+        kind: kind,
+        share: market,
+        label: 'Мировой рынок',
+        market: true,
+      ),
     );
   }
 

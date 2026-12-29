@@ -31,12 +31,10 @@ import '../game/intel_overview_sheet.dart';
 import '../game/war_sheet.dart';
 import '../game/war_room_sheet.dart';
 import '../game/diplomacy_desk_sheet.dart';
-import '../game/diplomacy_overview_sheet.dart';
 import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
 import '../start/difficulty_ui.dart';
 import '../start/game_setup_labels.dart';
-import '../tutorial/glossary_dialog.dart';
 import '../tutorial/help_reference_sheet.dart';
 import 'diplomacy_sheet.dart';
 import 'front_painter.dart';
@@ -1167,7 +1165,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       (context) => WarSheet(
         controller: game,
         mapEnabled: true,
-        initialIndex: 5,
+        worldOnly: true,
+        initialIndex: 0,
         onOpenCountry: _showForeignCountry,
       ),
     );
@@ -1577,7 +1576,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         .where(
           (country) =>
               _challenge != sim.GameChallenge.smallPower ||
-              country.gdp < 100,
+              country.gdpBillions < 100,
         )
         .toList(growable: false);
     final selected = await showModalBottomSheet<String>(
@@ -1585,6 +1584,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => _CountryPicker(
+        data: data,
         countries: playable.isEmpty
             ? data.countries.values.toList(growable: false)
             : playable,
@@ -1608,7 +1608,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
       return;
     }
-    if (_challenge == sim.GameChallenge.smallPower && country.gdp >= 100) {
+    if (_challenge == sim.GameChallenge.smallPower &&
+        country.gdpBillions >= 100) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -1645,13 +1646,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     final ambition = await showAmbitionDialog(
       context,
-      archetype: CountryArchetype.of(
-        id: country.id,
-        gdp: country.gdp,
-        population: country.population,
-        continent: country.continent,
-        regions: country.regionCount,
-      ),
+      archetype: _countryArchetypeFor(data, country),
     );
     if (ambition == null || !mounted) return;
     if (!await _confirmAutosaveReplacement()) return;
@@ -1787,24 +1782,33 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
         final navigator = Navigator.of(context);
-        final leave = await showDialog<bool>(
+        final leave = await showDialog<String>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Выйти без сохранения?'),
-            content: const Text('В партии есть несохранённые изменения.'),
+            title: Text(AppStrings.exitTitle),
+            content: Text(AppStrings.exitUnsaved),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Остаться'),
+                onPressed: () => Navigator.pop(context, 'stay'),
+                child: Text(AppStrings.exitStay),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, 'discard'),
+                child: Text(AppStrings.exitDiscard),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Сохранить и выйти'),
+                onPressed: () => Navigator.pop(context, 'save'),
+                child: Text(AppStrings.exitSave),
               ),
             ],
           ),
         );
-        if (leave == true) {
+        if (leave == 'discard') {
+          setState(() => _allowPop = true);
+          navigator.pop();
+          return;
+        }
+        if (leave == 'save') {
           await _quickSave();
           if (!mounted) return;
           setState(() => _allowPop = true);
@@ -2562,37 +2566,37 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             '${difficultyLabel(game.state.aiDifficulty)}',
         menuItems: [
           GameTopBarItem(
-            label: 'Быстрое сохранение',
+            label: AppStrings.menuQuickSave,
             icon: Icons.save_outlined,
             onSelected: _quickSave,
           ),
           GameTopBarItem(
-            label: 'Слоты сохранения',
+            label: AppStrings.menuSaveSlots,
             icon: Icons.save_as_outlined,
             onSelected: () => _openEconomy(initialSheet: 'save'),
           ),
           GameTopBarItem(
-            label: 'Слои карты',
+            label: AppStrings.menuMapLayers,
             icon: Icons.layers_outlined,
             onSelected: _openLayerPicker,
           ),
           GameTopBarItem(
-            label: 'Хроника мира',
+            label: AppStrings.menuChronicle,
             icon: Icons.history,
             onSelected: _openChronicle,
           ),
           GameTopBarItem(
-            label: 'Итоги дня',
+            label: AppStrings.menuDaySummary,
             icon: Icons.insights_outlined,
             onSelected: _openDaySummary,
           ),
           GameTopBarItem(
-            label: 'Советник',
+            label: AppStrings.menuAdvisor,
             icon: Icons.tips_and_updates_outlined,
             onSelected: _openAdvisor,
           ),
           GameTopBarItem(
-            label: 'Озвучить обзор',
+            label: AppStrings.menuVoiceOverview,
             icon: Icons.record_voice_over_outlined,
             onSelected: () {
               announceGameOverview(context, game);
@@ -2600,37 +2604,24 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             },
           ),
           GameTopBarItem(
-            label:
-                'Санкции против меня: '
-                '${game.state.sanctions.where((sanction) => sanction.targetId == game.state.playerCountryId && sanction.isActiveOn(game.state.day)).map((sanction) => sanction.senderId).toSet().length}',
-            icon: Icons.gavel,
-            onSelected: () => showFullScreenPage<void>(
-              context,
-              (_) => DiplomacyOverviewSheet(controller: game, initialTab: 2),
-            ),
-          ),
-          GameTopBarItem(
-            label: 'Настройки',
+            label: AppStrings.menuSettings,
             icon: Icons.tune,
             onSelected: () => showSettingsDialog(context),
           ),
           GameTopBarItem(
-            label: 'Как играть',
+            label: AppStrings.menuHelp,
             icon: Icons.school_outlined,
             onSelected: _openHelp,
           ),
           GameTopBarItem(
-            label: 'Глоссарий',
-            icon: Icons.menu_book_outlined,
-            onSelected: () => showGlossaryDialog(context),
-          ),
-          GameTopBarItem(
-            label: 'О игре',
+            label: AppStrings.menuAbout,
             icon: Icons.info_outline,
             onSelected: () => showAboutGame(context),
           ),
           GameTopBarItem(
-            label: 'Код мира: ${SeedCode.encode(game.state.seed)}',
+            label:
+                '${AppStrings.menuWorldCode}: ${SeedCode.encode(game.state.seed)}'
+                ' · нажми, чтобы скопировать',
             icon: Icons.copy,
             onSelected: () {
               Clipboard.setData(
@@ -4069,13 +4060,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final country = data.country(region.country);
     final archetype = country == null
         ? null
-        : CountryArchetype.of(
-            id: country.id,
-            gdp: country.gdp,
-            population: country.population,
-            continent: country.continent,
-            regions: country.regionCount,
-          );
+        : _countryArchetypeFor(data, country);
 
     return Positioned(
       left: 16,
@@ -4251,8 +4236,9 @@ class _MapControlButton extends StatelessWidget {
 }
 
 class _CountryPicker extends StatefulWidget {
-  const _CountryPicker({required this.countries});
+  const _CountryPicker({required this.data, required this.countries});
 
+  final WorldMapData data;
   final List<MapCountry> countries;
 
   @override
@@ -4363,14 +4349,28 @@ class _CountryPickerState extends State<_CountryPicker> {
   }
 
   Widget _buildRecommended() {
-    final recommended = _sorted
-        .where(
-          (country) =>
-              _countryDifficultyFor(country) == _CountryDifficulty.easy,
-        )
-        .take(4)
-        .toList(growable: false);
-    final list = recommended.isEmpty ? _sorted.take(4).toList() : recommended;
+    // Рекомендуем не первые по алфавиту, а разные по географии и типу
+    // крупные/средние страны, с которыми новичку проще познакомиться.
+    final picked = <MapCountry>[];
+    final usedContinents = <String>{};
+    for (final country in _sorted) {
+      if (_countryDifficultyFor(country) != _CountryDifficulty.easy) continue;
+      if (country.regionCount < 6) continue;
+      if (!usedContinents.add(country.continent)) continue;
+      picked.add(country);
+      if (picked.length == 4) break;
+    }
+    if (picked.length < 4) {
+      for (final country in _sorted) {
+        if (picked.contains(country)) continue;
+        if (_countryDifficultyFor(country) != _CountryDifficulty.easy) {
+          continue;
+        }
+        picked.add(country);
+        if (picked.length == 4) break;
+      }
+    }
+    final list = picked.isEmpty ? _sorted.take(4).toList() : picked;
     return SizedBox(
       height: 48,
       child: ListView.separated(
@@ -4380,18 +4380,13 @@ class _CountryPickerState extends State<_CountryPicker> {
         itemBuilder: (context, index) {
           final country = list[index];
           final difficulty = _countryDifficultyFor(country);
-          final archetype = CountryArchetype.of(
-            id: country.id,
-            gdp: country.gdp,
-            population: country.population,
-            continent: country.continent,
-            regions: country.regionCount,
-          );
+          final archetype = _countryArchetypeFor(widget.data, country);
           return Semantics(
             button: true,
             label:
                 '${country.nameRu}. ${archetype.title}. '
-                '${_difficultyLabel(difficulty)}. ВВП ${formatMoney(country.gdp)}.',
+                '${_difficultyLabel(difficulty)}. '
+                'ВВП ${formatMoney(country.gdpBillions)}.',
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: () => Navigator.of(context).pop(country.id),
@@ -4553,13 +4548,16 @@ class _CountryPickerState extends State<_CountryPicker> {
                         itemCount: countries.length,
                         itemBuilder: (context, index) {
                           final country = countries[index];
-                          final archetype = CountryArchetype.of(
-                            id: country.id,
-                            gdp: country.gdp,
-                            population: country.population,
-                            continent: country.continent,
-                            regions: country.regionCount,
+                          final archetype = _countryArchetypeFor(
+                            widget.data,
+                            country,
                           );
+                          final profile = widget.data.countryProfiles
+                              ?.profileOf(country.id);
+                          final profileNote = profile == null
+                              ? ''
+                              : ' · стаб. ${profile.stability.round()}'
+                                    ' · налог ${(profile.taxRate * 100).round()}%';
                           return ListTile(
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -4573,9 +4571,11 @@ class _CountryPickerState extends State<_CountryPicker> {
                             subtitle: Text(
                               '${archetype.title} · '
                               '${_difficultyLabel(_countryDifficultyFor(country))} · '
-                              'ВВП ${formatMoney(country.gdp)} · '
-                              '${(country.population / 1000000).toStringAsFixed(0)} млн',
-                              maxLines: 1,
+                              'ВВП ${formatMoney(country.gdpBillions)} · '
+                              '${country.populationMillions.toStringAsFixed(0)} млн'
+                              ' · регионов: ${country.regionCount}'
+                              '$profileNote',
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                             trailing: const Icon(Icons.chevron_right),
@@ -4616,13 +4616,28 @@ class _ContextHint {
 
 enum _CountryDifficulty { easy, medium, hard }
 
+CountryArchetype _countryArchetypeFor(
+  WorldMapData data,
+  MapCountry country,
+) {
+  final profile = data.countryProfiles?.profileOf(country.id);
+  return CountryArchetype.of(
+    id: country.id,
+    gdp: country.gdpBillions,
+    population: country.populationMillions,
+    continent: country.continent,
+    regions: country.regionCount,
+    government: profile?.government ?? '',
+  );
+}
+
 _CountryDifficulty _countryDifficultyFor(MapCountry country) {
-  if (country.gdp >= 2000 ||
+  if (country.gdpBillions >= 2000 ||
       country.population >= 100000000 ||
       country.regionCount >= 20) {
     return _CountryDifficulty.easy;
   }
-  if (country.gdp >= 300 ||
+  if (country.gdpBillions >= 300 ||
       country.population >= 30000000 ||
       country.regionCount >= 5) {
     return _CountryDifficulty.medium;
@@ -4654,17 +4669,18 @@ Color _relationColor(int relation, {bool colorblind = false}) {
 }
 
 Color _economyColor(double gdpPerCapita, {bool colorblind = false}) {
+  // gdpPerCapita приходит в долларах, поэтому пороги — 5/15/30/60 тысяч.
   if (colorblind) {
-    if (gdpPerCapita < 5) return const Color(0xFFF28E2B);
-    if (gdpPerCapita < 15) return const Color(0xFFEDC948);
-    if (gdpPerCapita < 30) return const Color(0xFF76B7B2);
-    if (gdpPerCapita < 60) return const Color(0xFF4E79A7);
+    if (gdpPerCapita < 5000) return const Color(0xFFF28E2B);
+    if (gdpPerCapita < 15000) return const Color(0xFFEDC948);
+    if (gdpPerCapita < 30000) return const Color(0xFF76B7B2);
+    if (gdpPerCapita < 60000) return const Color(0xFF4E79A7);
     return const Color(0xFF59A14F);
   }
-  if (gdpPerCapita < 5) return mapNegativeColor;
-  if (gdpPerCapita < 15) return const Color(0xFFFFB74D);
-  if (gdpPerCapita < 30) return mapWarmColor;
-  if (gdpPerCapita < 60) return const Color(0xFF9CCC65);
+  if (gdpPerCapita < 5000) return mapNegativeColor;
+  if (gdpPerCapita < 15000) return const Color(0xFFFFB74D);
+  if (gdpPerCapita < 30000) return mapWarmColor;
+  if (gdpPerCapita < 60000) return const Color(0xFF9CCC65);
   return mapPositiveColor;
 }
 

@@ -102,15 +102,15 @@ class GameStatChip extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                color: AppColors.text.withValues(alpha: 0.7),
-                fontSize: compact ? 11 : 12,
+                color: AppColors.text.withValues(alpha: 0.72),
+                fontSize: compact ? 12 : 13,
               ),
             ),
             const SizedBox(width: 5),
             Text(
               value,
               style: TextStyle(
-                fontSize: compact ? 12 : 13,
+                fontSize: compact ? 13 : 14,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -533,7 +533,7 @@ class GameTopBar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 17,
                             fontWeight: FontWeight.w700,
                             height: 1.05,
                           ),
@@ -545,8 +545,8 @@ class GameTopBar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: AppColors.text.withValues(alpha: 0.72),
-                            fontSize: 11,
+                            color: AppColors.text.withValues(alpha: 0.74),
+                            fontSize: 12,
                             height: 1.2,
                           ),
                         ),

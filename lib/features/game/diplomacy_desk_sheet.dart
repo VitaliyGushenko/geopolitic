@@ -198,19 +198,8 @@ class _DiplomacyDeskSheetState extends State<DiplomacyDeskSheet> {
 
               return Column(
                 children: [
-                  const SizedBox(height: 10),
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.text.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 6, 0),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 6, 0),
                     child: Row(
                       children: [
                         const Expanded(

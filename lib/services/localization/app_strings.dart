@@ -44,6 +44,41 @@ class AppStrings {
   static String get newspaperAnalytics => text('АНАЛИТИКА', 'ANALYSIS');
   static String get newspaperRumors => text('СЛУХИ', 'RUMORS');
 
+  static String get menuQuickSave => text('Быстрое сохранение', 'Quick save');
+  static String get menuSaveSlots => text('Слоты сохранения', 'Save slots');
+  static String get menuMapLayers => text('Слои карты', 'Map layers');
+  static String get menuChronicle => text('Хроника мира', 'World chronicle');
+  static String get menuDaySummary => text('Итоги дня', 'Day summary');
+  static String get menuAdvisor => text('Советник', 'Advisor');
+  static String get menuVoiceOverview => text(
+    'Озвучить обзор',
+    'Read overview',
+  );
+  static String get menuSettings => text('Настройки', 'Settings');
+  static String get menuHelp => text(
+    'Помощь и обучение',
+    'Help & tutorial',
+  );
+  static String get menuAbout => text('О игре', 'About');
+  static String get menuWorldCode => text('Код мира', 'World code');
+  static String get menuSave => text('Сохранить', 'Save');
+  static String get menuLoad => text('Загрузить', 'Load');
+
+  static String get exitTitle => text('Выйти из партии?', 'Leave the game?');
+  static String get exitUnsaved => text(
+    'В партии есть несохранённые изменения.',
+    'There are unsaved changes in this game.',
+  );
+  static String get exitStay => text('Остаться', 'Stay');
+  static String get exitDiscard => text(
+    'Выйти без сохранения',
+    'Leave without saving',
+  );
+  static String get exitSave => text(
+    'Сохранить и выйти',
+    'Save and leave',
+  );
+
   static String get appTitle => text('Геополитика', 'Geopolitica');
   static String get appSubtitle => text(
     'Современный мир · регионы · дипломатия',

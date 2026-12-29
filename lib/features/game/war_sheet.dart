@@ -30,6 +30,7 @@ class WarSheet extends StatefulWidget {
     this.mapEnabled = false,
     this.initialIndex = 0,
     this.onOpenCountry,
+    this.worldOnly = false,
   });
 
   final GameController controller;
@@ -39,6 +40,10 @@ class WarSheet extends StatefulWidget {
 
   /// Начальная вкладка: войны, конфликты, союзы, рейтинг, мир.
   final int initialIndex;
+
+  /// Режим раздела «Мир»: только мировой обзор, без «Моих войн» и
+  /// дублирующей вкладки «Дипломатия».
+  final bool worldOnly;
 
   /// Переход из рейтинга в карточку страны.
   final ValueChanged<String>? onOpenCountry;
@@ -62,6 +67,8 @@ class _WarSheetState extends State<WarSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final worldOnly = widget.worldOnly;
+    final tabCount = worldOnly ? 4 : 6;
     return FractionallySizedBox(
       heightFactor: 1.0,
       widthFactor: 1.0,
@@ -70,24 +77,13 @@ class _WarSheetState extends State<WarSheet> {
         child: SafeArea(
           top: true,
           child: DefaultTabController(
-            length: 6,
-            initialIndex: widget.initialIndex.clamp(0, 5),
+            length: tabCount,
+            initialIndex: widget.initialIndex.clamp(0, tabCount - 1),
             child: ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
                 return Column(
                   children: [
-                    const SizedBox(height: 10),
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppColors.text.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 10, 8, 0),
                       child: Row(
@@ -122,37 +118,63 @@ class _WarSheetState extends State<WarSheet> {
                         alpha: 0.54,
                       ),
                       indicatorColor: AppColors.primary,
-                      tabs: [
-                        Tab(text: 'Мои войны'),
-                        Tab(text: 'Мировые конфликты'),
-                        Tab(text: 'Союзы'),
-                        Tab(text: 'Дипломатия'),
-                        Tab(text: 'Рейтинг'),
-                        Tab(text: 'Мир'),
-                      ],
+                      tabs: worldOnly
+                          ? const [
+                              Tab(text: 'Обзор мира'),
+                              Tab(text: 'Рейтинг'),
+                              Tab(text: 'Конфликты'),
+                              Tab(text: 'Союзы'),
+                            ]
+                          : const [
+                              Tab(text: 'Мои войны'),
+                              Tab(text: 'Мировые конфликты'),
+                              Tab(text: 'Союзы'),
+                              Tab(text: 'Дипломатия'),
+                              Tab(text: 'Рейтинг'),
+                              Tab(text: 'Мир'),
+                            ],
                     ),
                     Expanded(
                       child: TabBarView(
-                        children: [
-                          _buildMyWarsList(),
-                          WorldConflictsTab(
-                            controller: controller,
-                            mapEnabled: widget.mapEnabled,
-                            onShowOnMap: _showWarOnMap,
-                          ),
-                          WorldAlliancesTab(
-                            controller: controller,
-                            onShowOnMap: widget.mapEnabled
-                                ? _showAllianceOnMap
-                                : null,
-                          ),
-                          WorldDiplomacyTab(controller: controller),
-                          WorldRankingTab(
-                            controller: controller,
-                            onOpenCountry: widget.onOpenCountry,
-                          ),
-                          WorldDashboardTab(controller: controller),
-                        ],
+                        children: worldOnly
+                            ? [
+                                WorldDashboardTab(controller: controller),
+                                WorldRankingTab(
+                                  controller: controller,
+                                  onOpenCountry: widget.onOpenCountry,
+                                ),
+                                WorldConflictsTab(
+                                  controller: controller,
+                                  mapEnabled: widget.mapEnabled,
+                                  onShowOnMap: _showWarOnMap,
+                                ),
+                                WorldAlliancesTab(
+                                  controller: controller,
+                                  onShowOnMap: widget.mapEnabled
+                                      ? _showAllianceOnMap
+                                      : null,
+                                ),
+                              ]
+                            : [
+                                _buildMyWarsList(),
+                                WorldConflictsTab(
+                                  controller: controller,
+                                  mapEnabled: widget.mapEnabled,
+                                  onShowOnMap: _showWarOnMap,
+                                ),
+                                WorldAlliancesTab(
+                                  controller: controller,
+                                  onShowOnMap: widget.mapEnabled
+                                      ? _showAllianceOnMap
+                                      : null,
+                                ),
+                                WorldDiplomacyTab(controller: controller),
+                                WorldRankingTab(
+                                  controller: controller,
+                                  onOpenCountry: widget.onOpenCountry,
+                                ),
+                                WorldDashboardTab(controller: controller),
+                              ],
                       ),
                     ),
                   ],

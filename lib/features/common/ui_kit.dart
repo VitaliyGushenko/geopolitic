@@ -286,8 +286,8 @@ class UiMetric extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: AppColors.text.withValues(alpha: 0.72),
-                    fontSize: 11,
+                    color: AppColors.text.withValues(alpha: 0.74),
+                    fontSize: 12,
                   ),
                 ),
               ),
@@ -314,7 +314,7 @@ class UiMetric extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: color,
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
           ),

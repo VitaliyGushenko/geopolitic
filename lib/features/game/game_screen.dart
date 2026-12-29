@@ -9,6 +9,7 @@ import '../../services/game/seed_code.dart';
 import '../about/about_dialog.dart';
 import '../../services/settings/feedback_service.dart';
 import '../../services/game/world_factory.dart';
+import '../../services/localization/app_strings.dart';
 import '../common/format.dart';
 import '../common/game_hud.dart';
 import '../common/ui_kit.dart';
@@ -18,7 +19,6 @@ import '../map/map_focus.dart';
 import '../map/map_data.dart';
 import '../news/news_details_dialog.dart';
 import '../settings/settings_dialog.dart';
-import '../tutorial/glossary_dialog.dart';
 import '../tutorial/help_reference_sheet.dart';
 import 'advisor_sheet.dart';
 import 'command_center.dart';
@@ -26,7 +26,6 @@ import 'budget_draft_dialog.dart';
 import 'day_summary_sheet.dart';
 import 'diplomacy_desk_sheet.dart';
 import 'economy_breakdown_sheet.dart';
-import 'diplomacy_overview_sheet.dart';
 import 'game_flow.dart';
 import 'history_dialog.dart';
 import 'inbox_sheet.dart';
@@ -510,7 +509,8 @@ class _GameScreenState extends State<GameScreen> {
       (context) => WarSheet(
         controller: controller,
         mapEnabled: mapEnabled,
-        initialIndex: 5,
+        worldOnly: true,
+        initialIndex: 0,
         onOpenCountry: data == null
             ? null
             : (countryId) => showFullScreenPage<void>(
@@ -743,63 +743,49 @@ class _GameScreenState extends State<GameScreen> {
           '${controller.state.day + 1} · регионов: $regionCount',
       menuItems: [
         GameTopBarItem(
-          label: 'Сохранить',
+          label: AppStrings.menuSave,
           icon: Icons.save_outlined,
           onSelected: _save,
         ),
         GameTopBarItem(
-          label: 'Загрузить',
+          label: AppStrings.menuLoad,
           icon: Icons.folder_open,
           onSelected: _load,
         ),
         GameTopBarItem(
-          label: 'Советник',
+          label: AppStrings.menuAdvisor,
           icon: Icons.tips_and_updates_outlined,
           onSelected: _openAdvisor,
         ),
         GameTopBarItem(
-          label: 'Настройки',
+          label: AppStrings.menuSettings,
           icon: Icons.tune,
           onSelected: () => showSettingsDialog(context),
         ),
         GameTopBarItem(
-          label: 'Озвучить обзор',
+          label: AppStrings.menuVoiceOverview,
           icon: Icons.record_voice_over_outlined,
           onSelected: () {
             announceGameOverview(context, controller);
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('Обзор мира озвучен')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Обзор мира озвучен')),
+            );
           },
         ),
         GameTopBarItem(
-          label:
-              'Санкции против меня: '
-              '${controller.state.sanctions.where((sanction) => sanction.targetId == controller.state.playerCountryId && sanction.isActiveOn(controller.state.day)).map((sanction) => sanction.senderId).toSet().length}',
-          icon: Icons.gavel,
-          onSelected: () => showFullScreenPage<void>(
-            context,
-            (_) =>
-                DiplomacyOverviewSheet(controller: controller, initialTab: 2),
-          ),
-        ),
-        GameTopBarItem(
-          label: 'Как играть',
+          label: AppStrings.menuHelp,
           icon: Icons.school_outlined,
           onSelected: _openHelp,
         ),
         GameTopBarItem(
-          label: 'Глоссарий',
-          icon: Icons.menu_book_outlined,
-          onSelected: () => showGlossaryDialog(context),
-        ),
-        GameTopBarItem(
-          label: 'О игре',
+          label: AppStrings.menuAbout,
           icon: Icons.info_outline,
           onSelected: () => showAboutGame(context),
         ),
         GameTopBarItem(
-          label: 'Код мира: ${SeedCode.encode(controller.state.seed)}',
+          label:
+              '${AppStrings.menuWorldCode}: '
+              '${SeedCode.encode(controller.state.seed)}',
           icon: Icons.copy,
           onSelected: () {
             Clipboard.setData(

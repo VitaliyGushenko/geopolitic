@@ -103,7 +103,8 @@ const Map<String, String> dependentTerritoryParents = {
   'CLP': 'FRA',
   'MAC': 'CHN',
   'ATC': 'AUS',
-  'ESB': 'ESP',
+  // Декелия — британская военная база на Кипре, а не Испания.
+  'ESB': 'GBR',
   'KAB': 'KAZ',
 };
 

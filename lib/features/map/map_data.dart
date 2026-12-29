@@ -78,6 +78,13 @@ class MapCountry {
   final double population;
   final double gdp;
 
+  /// ВВП страны в миллиардах долларов: в world.json значение хранится
+  /// в миллионах, а симуляция и форматирование работают с миллиардами.
+  double get gdpBillions => gdp / 1000;
+
+  /// Население страны в миллионах человек.
+  double get populationMillions => population / 1000000;
+
   /// Площадь страны в км² из Natural Earth (0 — если данных нет).
   final double areaKm2;
   final bool sovereign;

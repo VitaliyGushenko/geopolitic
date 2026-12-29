@@ -303,6 +303,7 @@ class WorldFactory {
         population: populationM,
         continent: country.continent,
         regions: regionsByCountry[country.id]?.length ?? 1,
+        government: profile?.government ?? '',
       );
       var shaped = tuned;
       switch (archetype.code) {
@@ -471,14 +472,37 @@ class WorldFactory {
     String? profileTerrain, {
     required bool singleRegion,
   }) {
-    final stored = profileTerrain == null
-        ? _terrainFor(region)
-        : TerrainType.fromCode(profileTerrain);
-    if (profileTerrain == null || !singleRegion) return stored;
-    if (stored != TerrainType.urban) return stored;
+    if (profileTerrain == null) return _terrainFor(region);
+    final stored = TerrainType.fromCode(profileTerrain);
+    // Старый ассет strategic_sites.json не содержал forest/tundra.
+    // Уточняем равнинные регионы по координатам, не ломая явные горы,
+    // пустыни и джунгли из данных.
+    if (stored == TerrainType.plains) {
+      final geo = _terrainFromGeo(region);
+      if (geo != TerrainType.plains) return geo;
+    }
+    if (!singleRegion || stored != TerrainType.urban) return stored;
     final area = map.country(region.country)?.areaKm2 ?? 0;
     if (area > 0 && area <= 15000) return stored;
     return _terrainFromGeo(region);
+  }
+
+  /// Уточнение рельефа для сохранений: те же правила, что при создании мира,
+  /// но по нормализованным координатам региона.
+  static TerrainType _terrainFromStored(
+    String? profileTerrain,
+    double mapX,
+    double mapY,
+  ) {
+    if (profileTerrain == null) return TerrainType.plains;
+    final stored = TerrainType.fromCode(profileTerrain);
+    if (stored == TerrainType.plains) {
+      final lon = mapX * 360 - 180;
+      final lat = _mercatorYToLat(mapY);
+      final geo = _terrainAtLatLon(lat, lon);
+      if (geo != TerrainType.plains) return geo;
+    }
+    return stored;
   }
 
   static TerrainType _terrainFromGeo(MapRegion region) {
@@ -636,18 +660,30 @@ class WorldFactory {
       final country = entry.value;
       if (country.collapsed) continue;
       final jitter = _seedUnit(seed, 'state|${country.id}') - 0.5;
+      final taxJitter = _seedUnit(seed, 'tax|${country.id}') - 0.5;
+      final socialJitter = _seedUnit(seed, 'social|${country.id}') - 0.5;
       final nextStability = (country.stability + jitter * 2).clamp(0.0, 100.0);
       final nextCorruption = (country.corruption + jitter * 1.5).clamp(
         0.0,
         100.0,
       );
+      final nextTaxRate = (country.taxRate + taxJitter * 0.03).clamp(
+        0.15,
+        0.45,
+      );
+      final nextSocialShare =
+          (country.socialShare + socialJitter * 0.01).clamp(0.05, 0.25);
       if ((nextStability - country.stability).abs() < 1e-9 &&
-          (nextCorruption - country.corruption).abs() < 1e-9) {
+          (nextCorruption - country.corruption).abs() < 1e-9 &&
+          (nextTaxRate - country.taxRate).abs() < 1e-9 &&
+          (nextSocialShare - country.socialShare).abs() < 1e-9) {
         continue;
       }
       countries[country.id] = country.copyWith(
         stability: nextStability,
         corruption: nextCorruption,
+        taxRate: nextTaxRate,
+        socialShare: nextSocialShare,
       );
       changed = true;
     }
@@ -794,15 +830,32 @@ class WorldFactory {
   static WorldState _applyScenario(WorldState state, WorldScenario scenario) {
     if (scenario == WorldScenario.standard) return state;
 
+    // «Региональный кризис» — не одинаковый штраф всему миру, а несколько
+    // реальных очагов: самые враждебные пары из стартовых отношений.
+    final hotspots = <String>{};
+    if (scenario == WorldScenario.regionalCrisis) {
+      for (final entry in state.relations.entries) {
+        if (entry.value > -55) continue;
+        final parts = entry.key.split('|');
+        if (parts.length != 2) continue;
+        hotspots.addAll(parts);
+      }
+    }
+
     final countries = <String, CountryState>{};
     for (final entry in state.countries.entries) {
       final country = entry.value;
+      final isHotspot = hotspots.contains(entry.key);
       final updated = switch (scenario) {
         WorldScenario.regionalCrisis => country.copyWith(
-          stability: (country.stability - 8).clamp(0.0, 100.0),
-          legitimacy: (country.legitimacy - 6).clamp(0.0, 100.0),
-          corruption: (country.corruption + 5).clamp(0.0, 100.0),
-          militaryShare: (country.militaryShare + 0.006).clamp(0.01, 0.10),
+          stability:
+              (country.stability - (isHotspot ? 11 : 3)).clamp(0.0, 100.0),
+          legitimacy:
+              (country.legitimacy - (isHotspot ? 8 : 2)).clamp(0.0, 100.0),
+          corruption:
+              (country.corruption + (isHotspot ? 6 : 2)).clamp(0.0, 100.0),
+          militaryShare: (country.militaryShare + (isHotspot ? 0.008 : 0.002))
+              .clamp(0.01, 0.10),
         ),
         WorldScenario.blocConfrontation => country.copyWith(
           stability: (country.stability - 3).clamp(0.0, 100.0),
@@ -820,32 +873,48 @@ class WorldFactory {
       countries[entry.key] = updated;
     }
 
-    final relationDelta = switch (scenario) {
-      WorldScenario.regionalCrisis => -8,
-      WorldScenario.blocConfrontation => -20,
-      WorldScenario.peaceful => 8,
-      WorldScenario.standard => 0,
-    };
-    final relations = <String, int>{
-      for (final entry in state.relations.entries)
-        entry.key: (entry.value + relationDelta).clamp(-100, 100),
-    };
-    // Сценарий должен быть заметен игроку: меняем его отношения со всеми,
-    // не раздувая сохранение полным графом отношений.
-    for (final id in state.countries.keys) {
-      if (id == state.playerCountryId) continue;
-      final key = relationKey(state.playerCountryId, id);
-      relations[key] =
-          (relationBetween(state, state.playerCountryId, id) + relationDelta)
-              .clamp(-100, 100);
+    final relations = <String, int>{...state.relations};
+    if (scenario == WorldScenario.blocConfrontation) {
+      // Охлаждаем только нейтральные и враждебные связи; дружественные
+      // внутриблоковые отношения не должны падать от «противостояния блоков».
+      for (final entry in state.relations.entries) {
+        if (entry.value <= 20) {
+          relations[entry.key] = (entry.value - 20).clamp(-100, 100);
+        }
+      }
+      for (final id in state.countries.keys) {
+        if (id == state.playerCountryId) continue;
+        final base = relationBetween(state, state.playerCountryId, id);
+        if (base <= 20) {
+          relations[relationKey(state.playerCountryId, id)] =
+              (base - 20).clamp(-100, 100);
+        }
+      }
+    } else {
+      final relationDelta = scenario == WorldScenario.peaceful ? 8 : -3;
+      for (final entry in state.relations.entries) {
+        relations[entry.key] = (entry.value + relationDelta).clamp(-100, 100);
+      }
+      for (final id in state.countries.keys) {
+        if (id == state.playerCountryId) continue;
+        final key = relationKey(state.playerCountryId, id);
+        relations[key] =
+            (relationBetween(state, state.playerCountryId, id) + relationDelta)
+                .clamp(-100, 100);
+      }
     }
 
     final regions = <String, RegionState>{};
     for (final entry in state.regions.entries) {
       final region = entry.value;
-      regions[entry.key] = scenario == WorldScenario.regionalCrisis
-          ? region.copyWith(unrest: (region.unrest + 8).clamp(0.0, 100.0))
-          : region;
+      if (scenario != WorldScenario.regionalCrisis) {
+        regions[entry.key] = region;
+        continue;
+      }
+      final isHotspot = hotspots.contains(region.ownerId);
+      regions[entry.key] = region.copyWith(
+        unrest: (region.unrest + (isHotspot ? 14 : 2)).clamp(0.0, 100.0),
+      );
     }
 
     return state.copyWith(
@@ -1004,7 +1073,7 @@ class WorldFactory {
       final coastal = landlocked ? false : (profile?.isCoastal ?? true);
       final terrain = profile == null
           ? region.terrain
-          : TerrainType.fromCode(profile.terrain);
+          : _terrainFromStored(profile.terrain, region.mapX, region.mapY);
       final cityName = profile?.cityName ?? region.cityName;
       final cityPopulation = profile?.cityPopulation ?? region.cityPopulation;
       if (region.isCapital != isCapital ||

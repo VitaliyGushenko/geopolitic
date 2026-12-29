@@ -76,17 +76,6 @@ class _RegionInspectorSheet extends StatelessWidget {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
                 children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.text.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
                   Row(
                     children: [
                       if (owner != null)
@@ -283,7 +272,8 @@ class _RegionInspectorSheet extends StatelessWidget {
                               danger: intelKnown && region.separatism > 60,
                               tip:
                                   'Стремление региона отделиться. Растёт при высоком '
-                                  'недовольстве и слабой стабильности страны.',
+                                  'недовольстве, слабой стабильности, суровом рельефе '
+                                  'и бедности; выше 70 начинает усиливать недовольство.',
                             ),
                             UiMetric(
                               label: 'Беженцы',
