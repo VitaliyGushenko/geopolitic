@@ -4,6 +4,7 @@ import 'ai_log.dart';
 import 'alliances.dart';
 import 'army_orders.dart';
 import 'diplomacy.dart';
+import 'difficulty.dart';
 import 'economy.dart';
 import 'events.dart';
 import 'geography.dart';
@@ -310,9 +311,13 @@ WorldState refreshAiPlan(
     picture: picture,
     interests: interests,
   );
-  final reviewIn = plan.goal == AiGoal.survive
+  final baseReviewIn = plan.goal == AiGoal.survive
       ? 14
       : (plan.aggression >= 0.6 ? 45 : 90);
+  final reviewIn = math.max(
+    7,
+    (baseReviewIn * state.aiDifficulty.rules.aiPlanReviewScale).round(),
+  );
   final nextPlan = plan.copyWith(
     createdDay: state.day,
     reviewDay: state.day + reviewIn,
@@ -472,8 +477,10 @@ double aiArmyEstimate(
   );
   if (hasReveal) return actual;
 
-  final uncertainty = (0.30 - observer.intelShare * 20 + target.intelShare * 8)
+  final baseUncertainty = (0.30 - observer.intelShare * 20 + target.intelShare * 8)
       .clamp(0.06, 0.35);
+  final uncertainty = (baseUncertainty * state.aiDifficulty.rules.aiEstimateNoise)
+      .clamp(0.04, 0.50);
   final noise =
       (random01(
                 state.seed,
@@ -512,9 +519,11 @@ double aiKnowledgeEstimate(
   );
   if (hasReveal) return actual;
 
-  final uncertainty =
+  final baseNoise =
       (baseUncertainty - observer.intelShare * 15 + target.intelShare * 6)
           .clamp(0.05, 0.40);
+  final uncertainty = (baseNoise * state.aiDifficulty.rules.aiEstimateNoise)
+      .clamp(0.03, 0.55);
   final noise =
       (random01(
                 state.seed,
@@ -1126,6 +1135,14 @@ WorldState _aiBudget(
 }) {
   final country = state.countries[countryId];
   if (country == null) return state;
+  final budgetRules = state.aiDifficulty.rules;
+  // Лёгкий ИИ иногда «не успевает» пересобрать кабинет: решения остаются
+  // прежними до следующего цикла. Это качество решений, не чит.
+  if (budgetRules.aiBudgetSkill < 1.0 &&
+      random01(state.seed, state.day, 'ai-budget-skip|$countryId') >
+          budgetRules.aiBudgetSkill) {
+    return state;
+  }
   final interests = nationalInterestsFor(state, countryId, picture: picture);
   final plan =
       country.aiPlan ?? nationalPlanFor(state, countryId, picture: picture);
@@ -1194,6 +1211,19 @@ WorldState _aiBudget(
   if (country.treasury < country.gdp * 0.005) {
     tax += 0.02;
     social -= 0.01;
+  }
+  // Сложный ИИ точнее балансирует: в устойчивом мире больше вкладывает в
+  // развитие, а при высоком долге раньше начинает оздоровление бюджета.
+  if (budgetRules.aiBudgetSkill > 1.0) {
+    if (!atWar && country.stability >= 55 && country.debtRatio < 0.6) {
+      infra += 0.003;
+      research += 0.002;
+      social += 0.002;
+    }
+    if (country.debtRatio > 1.0 && country.stability >= 45) {
+      tax += 0.01;
+      social -= 0.005;
+    }
   }
 
   final focus = _researchFocusFor(country, plan, atWar: atWar);
@@ -1372,6 +1402,12 @@ WorldState _aiDiplomacy(
   final country = state.countries[countryId];
   if (country == null) return state;
   if (country.aiProfile == AiProfile.isolationist) return state;
+  final diplomacyRules = state.aiDifficulty.rules;
+  if (diplomacyRules.aiDiplomacyReach < 1.0 &&
+      random01(state.seed, state.day, 'ai-diplomacy-skip|$countryId') >
+          diplomacyRules.aiDiplomacyReach) {
+    return state;
+  }
   final interests = nationalInterestsFor(state, countryId, picture: picture);
   final TreatyType treatyType =
       country.aiProfile == AiProfile.aggressor ||
@@ -1447,6 +1483,10 @@ WorldState _aiDiplomacy(
   );
   final partners = partnerIds.toList(growable: false);
   if (partners.isEmpty) return state;
+  final partnerCandidates =
+      diplomacyRules.aiDiplomacyReach < 1.0 && partners.length > 3
+      ? partners.take(3).toList(growable: false)
+      : partners;
 
   final plan =
       country.aiPlan ??
@@ -1480,9 +1520,9 @@ WorldState _aiDiplomacy(
     return relation / 20 + complement * 1.2 + border + planBonus + economyBonus;
   }
 
-  var target = partners.first;
+  var target = partnerCandidates.first;
   var bestScore = partnerScore(target);
-  for (final other in partners.skip(1)) {
+  for (final other in partnerCandidates.skip(1)) {
     final score = partnerScore(other);
     final better = delta > 0 ? score > bestScore : score < bestScore;
     if (better) {
@@ -2065,11 +2105,13 @@ WorldState _maybeAiCounterintel(WorldState state, String countryId) {
     AiProfile.trader => 0.05,
     AiProfile.isolationist => 0.015,
   };
-  final chance = exposed != null
+  final rawChance = exposed != null
       ? 0.30
       : underAttack
       ? 0.15
       : baseChance;
+  final chance =
+      (rawChance * state.aiDifficulty.rules.aiIntelActivity).clamp(0.0, 0.9);
   if (random01(state.seed, state.day, 'ai-counterintel-trigger|$countryId') >=
       chance) {
     return state;
@@ -2087,13 +2129,15 @@ WorldState _maybeAiIntel(WorldState state, String countryId) {
     return state;
   }
 
-  final chance = switch (country.aiProfile) {
+  final baseChance = switch (country.aiProfile) {
     AiProfile.aggressor => 0.08,
     AiProfile.opportunist => 0.06,
     AiProfile.defender => 0.025,
     AiProfile.trader => 0.02,
     AiProfile.isolationist => 0.0,
   };
+  final chance = (baseChance * state.aiDifficulty.rules.aiIntelActivity)
+      .clamp(0.0, 0.9);
   if (chance <= 0 ||
       random01(state.seed, state.day, 'ai-intel-trigger|$countryId') >=
           chance) {
@@ -2154,6 +2198,12 @@ _WarCandidate? _aiWarCandidate(
       country.aiPlan ?? nationalPlanFor(state, countryId, picture: picture);
   if (!_isWarPlan(plan.goal)) return null;
   if (institutionForbidsOffensiveWar(state, countryId)) return null;
+  final warRules = state.aiDifficulty.rules;
+  if (warRules.aiWarSkipChance > 0 &&
+      random01(state.seed, state.day, 'ai-war-skip|$countryId') <
+          warRules.aiWarSkipChance) {
+    return null;
+  }
   // Война требует подготовки: страна должна показать намерение и сосредоточить
   // силы. Без этого война выглядит как случайный бросок.
   final basePreparation = country.aiProfile == AiProfile.aggressor ? 30 : 45;
@@ -2304,7 +2354,7 @@ _WarCandidate? _aiWarCandidate(
             resourceBonus -
             alliancePenalty -
             debtPenalty +
-            (jitter * 2 - 1)) *
+            (jitter * 2 - 1) * warRules.aiWarNoise) *
         state.aiDifficulty.aggression *
         plan.aggression;
     if (utility <= 0) continue;

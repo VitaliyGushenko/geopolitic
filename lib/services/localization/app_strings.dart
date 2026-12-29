@@ -92,4 +92,103 @@ class AppStrings {
   static String get aboutCreditEngine => text('Движок', 'Engine');
   static String get aboutCreditMap => text('Карта и данные', 'Map and data');
   static String get aboutCreditSound => text('Звук', 'Sound');
+
+  // Стартовая страница.
+  static String get startContinue => text('Продолжить', 'Continue');
+  static String get startNewGame => text('Новая игра', 'New game');
+  static String get startLoad => text('Загрузить', 'Load');
+  static String get startNoSaves => text(
+    'Сохранений пока нет',
+    'No saves yet',
+  );
+  static String get startHistory => text(
+    'История и достижения',
+    'History & achievements',
+  );
+  static String get startHowToPlay => text('Как играть', 'How to play');
+  static String get startSettings => text('Настройки', 'Settings');
+  static String get startAbout => text('Об игре', 'About');
+  static String get startUpdates => text('Обновления', 'Updates');
+  static String get back => text('Назад', 'Back');
+  static String get close => text('Закрыть', 'Close');
+  static String get cancel => text('Отмена', 'Cancel');
+  static String get delete => text('Удалить', 'Delete');
+  static String get day => text('день', 'day');
+
+  // Новая игра и сложность.
+  static String get newGameTitle => text('Новая игра', 'New game');
+  static String get chooseDifficulty => text(
+    'Выбери сложность',
+    'Choose difficulty',
+  );
+  static String get difficultyHint => text(
+    'Сложность меняет экономику игрока и качество решений ИИ. '
+        'В ходе партии её изменить нельзя.',
+    'Difficulty changes the player economy and the quality of AI '
+        'decisions. It cannot be changed mid-game.',
+  );
+  static String get difficultyEconomy => text('Экономика', 'Economy');
+  static String get difficultyAi => text('ИИ', 'AI');
+  static String get advanced => text('Дополнительно', 'Advanced');
+  static String get scenarioLabel => text('Сценарий мира', 'World scenario');
+  static String get challengeLabel => text('Испытание', 'Challenge');
+  static String get horizonLabel => text('Длина партии', 'Game length');
+  static String get seedLabel => text(
+    'Код мира (необязательно)',
+    'World code (optional)',
+  );
+  static String get seedHint => text('например, 2E7X9K', 'e.g. 2E7X9K');
+  static String get seedHelper => text(
+    'Один и тот же код — один и тот же мир.',
+    'Same code — same world.',
+  );
+  static String get chooseCountry => text(
+    'Выбрать страну',
+    'Choose country',
+  );
+  static String get newGameMapHint => text(
+    'Выбери страну на карте',
+    'Pick a country on the map',
+  );
+  static String get difficultyLocked => text(
+    'Сложность партии',
+    'Game difficulty',
+  );
+
+  // Загрузка сохранений.
+  static String get loadTitle => text('Загрузка', 'Load game');
+  static String get loadEmpty => text('Сохранений нет', 'No saves');
+  static String get autoSave => text('Автосохранение', 'Autosave');
+  static String get slot => text('Слот', 'Slot');
+  static String get emptySlot => text('Пусто', 'Empty');
+  static String get deleteSaveTitle => text(
+    'Удалить сохранение?',
+    'Delete save?',
+  );
+  static String get deleteAutosaveBody => text(
+    'Автосохранение будет удалено. Партию нельзя будет продолжить.',
+    'Autosave will be deleted. This run will not be available to continue.',
+  );
+  static String get saveOverwriteTitle => text(
+    'Начать новую игру?',
+    'Start a new game?',
+  );
+  static String get saveOverwriteBody => text(
+    'Автосохранение текущей партии будет заменено.',
+    'The current autosave will be replaced.',
+  );
+  static String get saveToSlotAndStart => text(
+    'Сохранить в слот и начать',
+    'Save to slot and start',
+  );
+  static String get startWithoutSaving => text(
+    'Начать без сохранения',
+    'Start without saving',
+  );
+  static String get noFreeSlot => text(
+    'Свободных слотов нет: можно начать только без сохранения '
+        'или отменить.',
+    'No free slots: you can only start without saving or cancel.',
+  );
 }
+

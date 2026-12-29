@@ -5,6 +5,7 @@ export 'src/ai_log.dart';
 export 'src/army_orders.dart';
 export 'src/alliances.dart';
 export 'src/decisions.dart';
+export 'src/difficulty.dart';
 export 'src/diplomacy.dart';
 export 'src/economy.dart';
 export 'src/endgame.dart';

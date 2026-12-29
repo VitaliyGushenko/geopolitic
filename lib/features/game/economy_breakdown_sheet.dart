@@ -2,9 +2,11 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/localization/app_strings.dart';
 import '../common/app_colors.dart';
 import '../common/format.dart';
 import '../common/ui_kit.dart';
+import '../start/difficulty_ui.dart';
 
 /// Полная расшифровка экономики: доходы, расходы, долг, санкции и торговля.
 ///
@@ -123,6 +125,40 @@ class _EconomyBreakdownSheetState extends State<_EconomyBreakdownSheet> {
                       ),
                       const SizedBox(height: 10),
                     ],
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.flag_outlined,
+                            size: 15,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${AppStrings.difficultyLocked}: '
+                              '${difficultyLabel(state.aiDifficulty)} · '
+                              '${difficultyEconomyLines(state.aiDifficulty).join(' · ')}',
+                              style: TextStyle(
+                                color: AppColors.text.withValues(alpha: 0.8),
+                                fontSize: 11,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     _TreasuryCard(
                       summary: summary,
                       player: player,

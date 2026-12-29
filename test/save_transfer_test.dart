@@ -76,4 +76,20 @@ void main() {
     expect(restored!.day, 12);
     expect(restored.playerCountryId, 'AAA');
   });
+
+  test('метаданные слота пишутся вместе с сохранением и чистятся', () async {
+    final saves = SaveRepository();
+    await saves.save(99, testState());
+
+    final info = await saves.info(99);
+    expect(info, isNotNull);
+    expect(info!.countryName, 'Тестландия');
+    expect(info.day, 12);
+    expect(info.difficulty, 'normal');
+    expect(info.scenario, 'standard');
+    expect(info.savedAt, isNotNull);
+
+    await saves.delete(99);
+    expect(await saves.info(99), isNull);
+  });
 }

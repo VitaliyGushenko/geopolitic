@@ -290,6 +290,9 @@ CountryDayResult applyCountryDay(
   double rebelSpending = 0,
   double armyShareCap = peacetimeArmyShare,
   double taxBaseShare = 1.0,
+  double taxMultiplier = 1.0,
+  double spendingMultiplier = 1.0,
+  double interestRateDelta = 0.0,
 }) {
   final stabilityFactor = 0.7 + 0.3 * (country.stability / 100);
   final coalitionGrowth = coalitionGrowthBonus(country);
@@ -313,16 +316,25 @@ CountryDayResult applyCountryDay(
       stabilityFactor *
       legitimacyFactor *
       corruptionFactor *
-      civilWarFactor;
+      civilWarFactor *
+      taxMultiplier;
   final revenue = taxRevenue + extraRevenue;
-  final militarySpending = country.gdp * country.militaryShare / 365;
-  final socialSpending = country.gdp * country.socialShare / 365;
-  final intelSpending = country.gdp * country.intelShare / 365;
-  final infraSpending = country.gdp * country.infraShare / 365;
-  final researchSpending = country.gdp * country.researchShare / 365;
+  final militarySpending =
+      country.gdp * country.militaryShare / 365 * spendingMultiplier;
+  final socialSpending =
+      country.gdp * country.socialShare / 365 * spendingMultiplier;
+  final intelSpending =
+      country.gdp * country.intelShare / 365 * spendingMultiplier;
+  final infraSpending =
+      country.gdp * country.infraShare / 365 * spendingMultiplier;
+  final researchSpending =
+      country.gdp * country.researchShare / 365 * spendingMultiplier;
   // Содержание армии: чем больше солдат, тем дороже она обходится казне.
   final armyUpkeep =
-      math.max(0.0, country.army) * math.max(0.0, country.gdp) * 0.0000004;
+      math.max(0.0, country.army) *
+      math.max(0.0, country.gdp) *
+      0.0000004 *
+      spendingMultiplier;
   final baseSpending =
       militarySpending +
       socialSpending +
@@ -333,8 +345,9 @@ CountryDayResult applyCountryDay(
   final spending = baseSpending + mobilizationSpending + extraSpending;
   // Рынок требует премию за риск: чем выше долг к ВВП, тем дороже
   // обслуживание. Так рост долга постепенно становится ощутимым стоком.
+  // Сложность сдвигает базовую ставку для страны игрока.
   final effectiveInterestRate =
-      (config.interestRate *
+      ((config.interestRate + interestRateDelta) *
               (1 + country.debtRatio.clamp(0.0, 2.0).toDouble() * 0.75))
           .clamp(0.01, 0.18)
           .toDouble();
@@ -763,6 +776,9 @@ DaySummary previewCountryDay(
   double rebelSpending = 0,
   double armyShareCap = peacetimeArmyShare,
   double taxBaseShare = 1.0,
+  double taxMultiplier = 1.0,
+  double spendingMultiplier = 1.0,
+  double interestRateDelta = 0.0,
 }) {
   return applyCountryDay(
     country,
@@ -780,6 +796,9 @@ DaySummary previewCountryDay(
     rebelSpending: rebelSpending,
     armyShareCap: armyShareCap,
     taxBaseShare: taxBaseShare,
+    taxMultiplier: taxMultiplier,
+    spendingMultiplier: spendingMultiplier,
+    interestRateDelta: interestRateDelta,
   ).summary;
 }
 

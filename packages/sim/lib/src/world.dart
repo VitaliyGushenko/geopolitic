@@ -4,6 +4,7 @@ import 'ai.dart';
 import 'alliances.dart';
 import 'army_orders.dart';
 import 'diplomacy.dart';
+import 'difficulty.dart';
 import 'economy.dart';
 import 'endgame.dart';
 import 'events.dart';
@@ -84,6 +85,8 @@ WorldTickResult advanceDay(WorldState state) {
     final resourceRevenue = resourceExportIncome(state, country.id);
     final occupationSpending = occupationUpkeepByCountry[country.id] ?? 0;
     final rebelSpending = rebelLossByCountry[country.id] ?? 0;
+    final isPlayer = country.id == state.playerCountryId;
+    final difficultyRules = difficultyRulesFor(state.aiDifficulty);
     final result = applyCountryDay(
       country,
       state.config,
@@ -112,6 +115,9 @@ WorldTickResult advanceDay(WorldState state) {
       rebelSpending: rebelSpending,
       armyShareCap: atWar ? wartimeArmyShare : peacetimeArmyShare,
       taxBaseShare: 1 - occupiedGdpShare(state, country.id),
+      taxMultiplier: isPlayer ? difficultyRules.taxMultiplier : 1.0,
+      spendingMultiplier: isPlayer ? difficultyRules.spendingMultiplier : 1.0,
+      interestRateDelta: isPlayer ? difficultyRules.interestRateDelta : 0.0,
     );
     countries[country.id] = result.country;
     if (country.id == state.playerCountryId) {

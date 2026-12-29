@@ -6,10 +6,12 @@ import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/game/game_controller.dart';
+import '../../services/game/new_game_setup.dart';
 import '../../services/game/save_repository.dart';
 import '../../services/game/country_archetype.dart';
 import '../../services/game/seed_code.dart';
 import '../../services/game/world_factory.dart';
+import '../../services/localization/app_strings.dart';
 import '../about/about_dialog.dart';
 import '../../services/settings/app_settings.dart';
 import '../../services/settings/feedback_service.dart';
@@ -32,6 +34,8 @@ import '../game/diplomacy_desk_sheet.dart';
 import '../game/diplomacy_overview_sheet.dart';
 import '../news/world_chronicle_sheet.dart';
 import '../settings/settings_dialog.dart';
+import '../start/difficulty_ui.dart';
+import '../start/game_setup_labels.dart';
 import '../tutorial/glossary_dialog.dart';
 import '../tutorial/help_reference_sheet.dart';
 import 'diplomacy_sheet.dart';
@@ -60,6 +64,7 @@ class MapScreen extends StatefulWidget {
     this.challenge = sim.GameChallenge.none,
     this.horizonDays = 1825,
     this.seed,
+    this.newGame,
   });
 
   final bool continueGame;
@@ -75,12 +80,25 @@ class MapScreen extends StatefulWidget {
   final int horizonDays;
   final int? seed;
 
+  /// Параметры, выбранные на экране «Новая игра». Если заданы, карта
+  /// открывается в режиме выбора страны для новой партии.
+  final NewGameSetup? newGame;
+
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
 
 class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   static const double _mapSize = 2048;
+
+  sim.AiDifficulty get _difficulty =>
+      widget.newGame?.difficulty ?? widget.aiDifficulty;
+  WorldScenario get _scenario =>
+      widget.newGame?.scenario ?? widget.scenario;
+  sim.GameChallenge get _challenge =>
+      widget.newGame?.challenge ?? widget.challenge;
+  int get _horizonDays => widget.newGame?.horizonDays ?? widget.horizonDays;
+  int? get _seed => widget.newGame?.seed ?? widget.seed;
 
   final TransformationController _controller = TransformationController();
   late final SaveRepository _saves;
@@ -1558,7 +1576,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         .where((country) => country.sovereign)
         .where(
           (country) =>
-              widget.challenge != sim.GameChallenge.smallPower ||
+              _challenge != sim.GameChallenge.smallPower ||
               country.gdp < 100,
         )
         .toList(growable: false);
@@ -1590,8 +1608,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
       return;
     }
-    if (widget.challenge == sim.GameChallenge.smallPower &&
-        country.gdp >= 100) {
+    if (_challenge == sim.GameChallenge.smallPower && country.gdp >= 100) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -1637,18 +1654,88 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ),
     );
     if (ambition == null || !mounted) return;
+    if (!await _confirmAutosaveReplacement()) return;
+    if (!mounted) return;
 
     final state = WorldFactory.create(
       data,
       countryId,
-      difficulty: widget.aiDifficulty,
+      difficulty: _difficulty,
       ambition: ambition,
-      scenario: widget.scenario,
-      challenge: widget.challenge,
-      horizonDays: widget.horizonDays,
-      seed: widget.seed ?? (DateTime.now().millisecondsSinceEpoch & 0x7fffffff),
+      scenario: _scenario,
+      challenge: _challenge,
+      horizonDays: _horizonDays,
+      seed: _seed ?? (DateTime.now().millisecondsSinceEpoch & 0x7fffffff),
     );
     _installGame(state);
+  }
+
+  Future<int?> _freeManualSlot() async {
+    for (var slot = 1; slot <= SaveRepository.manualSlots; slot += 1) {
+      final info = await _saves.info(slot);
+      if (info == null) return slot;
+    }
+    return null;
+  }
+
+  /// Новая партия не должна молча затирать автосохранение.
+  Future<bool> _confirmAutosaveReplacement() async {
+    if (!await _saves.hasAutosave()) return true;
+    if (!mounted) return false;
+    final freeSlot = await _freeManualSlot();
+    if (!mounted) return false;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(AppStrings.saveOverwriteTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(AppStrings.saveOverwriteBody),
+            const SizedBox(height: 8),
+            Text(
+              freeSlot != null
+                  ? AppStrings.text(
+                      'Свободный слот: $freeSlot. Текущая партия будет '
+                          'сохранена в него.',
+                      'Free slot: $freeSlot. The current run will be saved '
+                          'there.',
+                    )
+                  : AppStrings.noFreeSlot,
+              style: TextStyle(
+                color: AppColors.text.withValues(alpha: 0.72),
+                fontSize: 12,
+                height: 1.3,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('cancel'),
+            child: Text(AppStrings.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('discard'),
+            child: Text(AppStrings.startWithoutSaving),
+          ),
+          if (freeSlot != null)
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop('save'),
+              child: Text(AppStrings.saveToSlotAndStart),
+            ),
+        ],
+      ),
+    );
+    if (action == null || action == 'cancel') return false;
+    if (action == 'save' && freeSlot != null) {
+      final previous = await _saves.load(SaveRepository.autosaveSlot);
+      if (previous != null) {
+        await _saves.save(freeSlot, previous);
+      }
+    }
+    return true;
   }
 
   void _installGame(sim.WorldState state) {
@@ -1675,7 +1762,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (data == null) return;
     final scenario = WorldScenario.values.firstWhere(
       (item) => item.name == previous.scenarioCode,
-      orElse: () => widget.scenario,
+      orElse: () => _scenario,
     );
     final state = WorldFactory.create(
       data,
@@ -2471,7 +2558,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         onBack: () => Navigator.of(context).pop(),
         onOpenGoal: () => showGoalProgress(context, controller: game),
         subtitle:
-            '${_formatDate(game.state.date)} · день ${game.state.day + 1}',
+            '${_formatDate(game.state.date)} · день ${game.state.day + 1} · '
+            '${difficultyLabel(game.state.aiDifficulty)}',
         menuItems: [
           GameTopBarItem(
             label: 'Быстрое сохранение',
@@ -3901,24 +3989,47 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Карта мира',
-                      style: TextStyle(
+                    Text(
+                      widget.newGame != null
+                          ? AppStrings.newGameTitle
+                          : 'Карта мира',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
-                      country?.nameRu ?? 'Выбери страну или регион',
+                      country?.nameRu ??
+                          (widget.newGame != null
+                              ? AppStrings.newGameMapHint
+                              : 'Выбери страну или регион'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: AppColors.text.withValues(alpha: 0.6),
                         fontSize: 12,
                       ),
                     ),
-                    if (widget.challenge != sim.GameChallenge.none)
+                    if (widget.newGame != null)
                       Text(
-                        'Испытание: ${widget.challenge.label} · '
-                        '${widget.horizonDays} дн.',
+                        '${difficultyLabel(_difficulty)} · '
+                        '${scenarioLabel(_scenario)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.primary.withValues(alpha: 0.85),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    if (_challenge != sim.GameChallenge.none)
+                      Text(
+                        'Испытание: ${challengeLabel(_challenge)} · '
+                        '$_horizonDays дн.',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: AppColors.primary.withValues(alpha: 0.8),
                           fontSize: 11,

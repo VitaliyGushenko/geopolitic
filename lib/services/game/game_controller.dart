@@ -120,6 +120,7 @@ class GameController extends ChangeNotifier {
     final occupationRevenue = sim.occupationIncome(_state, id);
     final occupationSpending = sim.occupationUpkeep(_state, id);
     final rebelSpending = sim.rebelLoss(_state, id);
+    final difficultyRules = sim.difficultyRulesFor(_state.aiDifficulty);
     return sim.previewCountryDay(
       player,
       _state.config,
@@ -147,6 +148,9 @@ class GameController extends ChangeNotifier {
           ? sim.wartimeArmyShare
           : sim.peacetimeArmyShare,
       taxBaseShare: 1 - sim.occupiedGdpShare(_state, id),
+      taxMultiplier: difficultyRules.taxMultiplier,
+      spendingMultiplier: difficultyRules.spendingMultiplier,
+      interestRateDelta: difficultyRules.interestRateDelta,
     );
   }
 
@@ -169,6 +173,7 @@ class GameController extends ChangeNotifier {
     final occupationRevenue = sim.occupationIncome(_state, id);
     final occupationSpending = sim.occupationUpkeep(_state, id);
     final rebelSpending = sim.rebelLoss(_state, id);
+    final difficultyRules = sim.difficultyRulesFor(_state.aiDifficulty);
     _forecastCache = forecastBudget(
       _state.player,
       _state.config,
@@ -195,6 +200,9 @@ class GameController extends ChangeNotifier {
           ? sim.wartimeArmyShare
           : sim.peacetimeArmyShare,
       taxBaseShare: 1 - sim.occupiedGdpShare(_state, id),
+      taxMultiplier: difficultyRules.taxMultiplier,
+      spendingMultiplier: difficultyRules.spendingMultiplier,
+      interestRateDelta: difficultyRules.interestRateDelta,
       startDay: _state.day,
     );
     return _forecastCache!;

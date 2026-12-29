@@ -5,27 +5,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geopolitica_sim/geopolitica_sim.dart' as sim;
 
+import 'save_slot_info.dart';
+
+export 'save_slot_info.dart';
+
 String _encodeWorldState(sim.WorldState state) =>
     jsonEncode(sim.SaveCodec.encode(state));
 
 List<int> _gzipEncoded(String text) =>
     GZipCodec().encode(utf8.encode(text));
-
-class SaveSlotInfo {
-  const SaveSlotInfo({
-    required this.slot,
-    required this.countryName,
-    required this.day,
-    required this.date,
-    required this.isAutosave,
-  });
-
-  final int slot;
-  final String countryName;
-  final int day;
-  final DateTime date;
-  final bool isAutosave;
-}
 
 class SaveRepository {
   static const int autosaveSlot = 0;
@@ -65,15 +53,27 @@ class SaveRepository {
     return File('${directory.path}${Platform.pathSeparator}$name');
   }
 
+  Future<File> _metaFile(int slot) async {
+    final directory = await _directory();
+    final name = slot == autosaveSlot
+        ? 'autosave.meta.json'
+        : 'slot_$slot.meta.json';
+    return File('${directory.path}${Platform.pathSeparator}$name');
+  }
+
   Future<void> save(int slot, sim.WorldState state) async {
     // Сериализация в JSON быстрее, чем передача всего графа WorldState
     // в isolate. В isolate отправляем уже готовую строку и сжимаем там:
     // это убирает многомесячную задержку на больших мирах.
     final encoded = _encodeWorldState(state);
+    final meta = _infoFromState(slot, state, DateTime.now());
     final bytes = await compute(_gzipEncoded, encoded);
     // Записи в один слот выполняются строго по очереди: иначе автосейв,
     // запущенный во время ручного сохранения, может перетереть `.tmp`.
-    final task = _writeChain.then((_) => _writeBytes(slot, bytes));
+    final task = _writeChain.then((_) async {
+      await _writeBytes(slot, bytes);
+      await _writeMeta(slot, meta);
+    });
     _writeChain = task.catchError((_) {});
     return task;
   }
@@ -88,9 +88,30 @@ class SaveRepository {
     await temp.rename(file.path);
   }
 
+  Future<void> _writeMeta(int slot, SaveSlotInfo info) async {
+    try {
+      final file = await _metaFile(slot);
+      final temp = File('${file.path}.$pid.tmp');
+      await temp.writeAsString(jsonEncode(info.toJson()), flush: true);
+      if (await file.exists()) {
+        await file.copy('${file.path}.bak');
+      }
+      await temp.rename(file.path);
+    } catch (_) {
+      // Метаданные — ускорение и подсказки. Если их не удалось записать,
+      // слот всё равно читается через fallback-декодирование сохранения.
+    }
+  }
+
   Future<void> delete(int slot) async {
     final file = await _file(slot);
-    for (final path in [file.path, '${file.path}.bak']) {
+    final meta = await _metaFile(slot);
+    for (final path in [
+      file.path,
+      '${file.path}.bak',
+      meta.path,
+      '${meta.path}.bak',
+    ]) {
       final target = File(path);
       if (await target.exists()) await target.delete();
     }
@@ -125,16 +146,64 @@ class SaveRepository {
 
   Future<bool> hasAutosave() async => (await _file(autosaveSlot)).exists();
 
-  Future<SaveSlotInfo?> info(int slot) async {
-    final state = await load(slot);
-    if (state == null) return null;
+  SaveSlotInfo _infoFromState(
+    int slot,
+    sim.WorldState state,
+    DateTime? savedAt,
+  ) {
     return SaveSlotInfo(
       slot: slot,
       countryName: state.player.name,
       day: state.day,
       date: state.date,
       isAutosave: slot == autosaveSlot,
+      difficulty: state.aiDifficulty.code,
+      scenario: state.scenarioCode,
+      challenge: state.challenge.code,
+      savedAt: savedAt,
     );
+  }
+
+  Future<SaveSlotInfo?> _readMeta(int slot) async {
+    try {
+      final file = await _metaFile(slot);
+      if (!await file.exists()) return null;
+      final json = jsonDecode(await file.readAsString());
+      if (json is! Map<String, dynamic>) return null;
+      return SaveSlotInfo.fromJson(json, slot: slot);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<DateTime?> _modifiedTime(int slot) async {
+    try {
+      final file = await _file(slot);
+      if (await file.exists()) return (await file.stat()).modified;
+      final backup = File('${file.path}.bak');
+      if (await backup.exists()) return (await backup.stat()).modified;
+    } catch (_) {
+      // Время модификации — только подсказка для сортировки.
+    }
+    return null;
+  }
+
+  Future<SaveSlotInfo?> info(int slot) async {
+    final file = await _file(slot);
+    final backup = File('${file.path}.bak');
+    final exists = await file.exists() || await backup.exists();
+    if (exists) {
+      final meta = await _readMeta(slot);
+      if (meta != null) return meta;
+    }
+    // Старый сейв без метаданных (или тестовый репозиторий в памяти):
+    // декодируем состояние и для настоящего файла сохраняем метаданные.
+    final state = await load(slot);
+    if (state == null) return null;
+    final savedAt = exists ? await _modifiedTime(slot) : null;
+    final info = _infoFromState(slot, state, savedAt);
+    if (exists) await _writeMeta(slot, info);
+    return info;
   }
 
   /// Информация по всем слотам для главного экрана.
@@ -144,5 +213,29 @@ class SaveRepository {
       result.add(await info(slot));
     }
     return result;
+  }
+
+  /// Самый свежий слот для кнопки «Продолжить».
+  ///
+  /// Старые сейвы без `savedAt` получают время модификации файла; если
+  /// и его нет, приоритет остаётся у первого найденного слота (автосейв).
+  Future<int?> latestSlot() async {
+    int? bestSlot;
+    DateTime? bestTime;
+    for (final slot in slots) {
+      final item = await info(slot);
+      if (item == null) continue;
+      final time = item.savedAt;
+      if (bestSlot == null) {
+        bestSlot = slot;
+        bestTime = time;
+        continue;
+      }
+      if (time != null && (bestTime == null || time.isAfter(bestTime))) {
+        bestSlot = slot;
+        bestTime = time;
+      }
+    }
+    return bestSlot;
   }
 }

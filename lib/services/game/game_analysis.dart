@@ -191,6 +191,9 @@ List<BudgetForecast> forecastBudget(
   double rebelSpending = 0,
   double armyShareCap = sim.peacetimeArmyShare,
   double taxBaseShare = 1.0,
+  double taxMultiplier = 1.0,
+  double spendingMultiplier = 1.0,
+  double interestRateDelta = 0.0,
   int startDay = 0,
 }) {
   var candidate = country;
@@ -212,6 +215,9 @@ List<BudgetForecast> forecastBudget(
       rebelSpending: rebelSpending,
       armyShareCap: armyShareCap,
       taxBaseShare: taxBaseShare,
+      taxMultiplier: taxMultiplier,
+      spendingMultiplier: spendingMultiplier,
+      interestRateDelta: interestRateDelta,
     );
 
     // Годовой шаг вместо 365 дневных вызовов: прогноз нужен для интерфейса,
